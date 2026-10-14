@@ -2,6 +2,7 @@ import { Injectable, signal, computed, effect, inject } from '@angular/core';
 import { StorageService, Document, Chapter, ChatMessage, ChatSession, WordCountHistoryPoint, WritingGoals, Block, CensorshipConfig } from './storage.service';
 import { RagService } from './rag.service';
 import { ReadabilityService, ReadabilityMetrics, AudienceMatchResult } from './readability.service';
+import { HistoryService, DocumentSnapshot } from './history.service';
 import JSZip from 'jszip';
 
 export const DEFAULT_SENSITIVE_TERMS = [
@@ -84,6 +85,7 @@ export class BlockService {
   private storage = inject(StorageService);
   ragService = inject(RagService);
   readabilityService = inject(ReadabilityService);
+  historyService = inject(HistoryService);
 
   // State
   readonly isLoading = signal(true);
@@ -678,23 +680,95 @@ export class BlockService {
 
   updateActiveChapterContent(content: string) {
       const id = this.activeChapterId();
-      if (!id) return;
+      const currentDoc = this.currentDoc();
+      if (!id || !currentDoc) return;
 
       this.currentDoc.update(doc => {
           if (!doc) return null;
+          let chapterTitle = 'Chapter';
           const newChapters = doc.chapters.map(c => {
               if (c.id === id) {
-                  // Try to extract title from first h1/h2
-                  let title = c.title;
-                  // Simple check if content changed significantly enough to re-parse title? 
-                  // Maybe too expensive. Let's just keep title manual or updated on specific events.
-                  // For now, keep content sync.
+                  chapterTitle = c.title;
                   return { ...c, content, lastModified: Date.now() };
               }
               return c;
           });
+
+          // Queue debounced auto-milestone snapshot
+          this.historyService.queueAutoMilestone({
+            documentId: doc.id,
+            chapterId: id,
+            title: doc.title,
+            chapterTitle,
+            content
+          });
+
           return { ...doc, chapters: newChapters, lastModified: Date.now() };
       });
+  }
+
+  async restoreChapterSnapshot(snapshot: DocumentSnapshot): Promise<boolean> {
+    const doc = this.currentDoc();
+    if (!doc) return false;
+
+    const currentContent = this.activeChapterContent();
+    const currentChapter = this.activeChapter();
+
+    // Take safety snapshot of current state before rollback
+    if (currentContent && currentChapter) {
+      await this.historyService.createSnapshot({
+        documentId: doc.id,
+        chapterId: currentChapter.id,
+        title: doc.title,
+        chapterTitle: currentChapter.title,
+        content: currentContent,
+        type: 'manual_named',
+        name: `Pre-restore checkpoint (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`
+      });
+    }
+
+    // Apply restored content to target chapter or active chapter
+    const targetChapterId = snapshot.chapterId || this.activeChapterId();
+    if (!targetChapterId) return false;
+
+    this.currentDoc.update(d => {
+      if (!d) return null;
+      const updatedChapters = d.chapters.map(c => {
+        if (c.id === targetChapterId) {
+          return { ...c, content: snapshot.content, lastModified: Date.now() };
+        }
+        return c;
+      });
+      return { ...d, chapters: updatedChapters, lastModified: Date.now() };
+    });
+
+    return true;
+  }
+
+  forkSnapshotAsDocument(snapshot: DocumentSnapshot): Document {
+    const newDocId = crypto.randomUUID();
+    const newChapterId = crypto.randomUUID();
+    const forkedChapter: Chapter = {
+      id: newChapterId,
+      title: snapshot.chapterTitle || 'Chapter 1',
+      content: snapshot.content,
+      lastModified: Date.now()
+    };
+    const forkedDoc: Document = {
+      id: newDocId,
+      title: `${snapshot.title || 'Manuscript'} (Fork from ${snapshot.name || 'Snapshot'})`,
+      lastModified: Date.now(),
+      chapters: [forkedChapter],
+      chatSessions: [],
+      wordCountHistory: [
+        { timestamp: Date.now(), wordCount: snapshot.wordCount, chapterTitle: forkedChapter.title }
+      ],
+      isUncensored: this.isUncensored()
+    };
+
+    this.documents.update(docs => [forkedDoc, ...docs]);
+    this.selectDocument(newDocId);
+    return forkedDoc;
   }
   
   updateActiveChapterTitle(title: string) {

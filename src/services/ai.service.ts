@@ -434,4 +434,82 @@ export class AiService {
       };
     }
   }
+
+  /**
+   * Unified AI Content Assistance: Grammar Checking, Style Suggestions & Generative Drafting
+   */
+  async contentAssist(req: {
+    action: 'grammar' | 'style' | 'generate';
+    text?: string;
+    prompt?: string;
+    stylePreset?: 'vivid' | 'concise' | 'dramatic' | 'poetic' | 'academic' | 'dialogue';
+    contextBefore?: string;
+    contextAfter?: string;
+    documentTitle?: string;
+    isUncensored?: boolean;
+  }): Promise<{
+    ok: boolean;
+    correctedText?: string;
+    suggestions?: Suggestion[];
+    summary?: string;
+    styledText?: string;
+    stylePreset?: string;
+    explanation?: string;
+    generatedText?: string;
+    prompt?: string;
+    error?: string;
+  }> {
+    try {
+      const customKey = this.getCustomKey();
+      const resp = await fetch('/api/ai/content-assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: req.action,
+          text: req.text,
+          prompt: req.prompt,
+          stylePreset: req.stylePreset || 'vivid',
+          contextBefore: req.contextBefore,
+          contextAfter: req.contextAfter,
+          documentTitle: req.documentTitle,
+          isUncensored: req.isUncensored,
+          customKey
+        })
+      });
+
+      if (resp.ok) {
+        return await resp.json();
+      }
+      const errData = await resp.json().catch(() => ({}));
+      throw new Error(errData.error || `HTTP ${resp.status}`);
+    } catch (err: any) {
+      console.warn('Content assist API error, using local fallback:', err);
+      // Offline fallback handling
+      if (req.action === 'grammar') {
+        const text = req.text || '';
+        const localSuggestions = this.localLinguisticReview(text);
+        return {
+          ok: true,
+          correctedText: text,
+          suggestions: localSuggestions,
+          summary: localSuggestions.length > 0 ? `Detected ${localSuggestions.length} potential improvements (offline engine).` : 'No grammatical errors detected.'
+        };
+      } else if (req.action === 'style') {
+        const text = req.text || '';
+        return {
+          ok: true,
+          styledText: text,
+          stylePreset: req.stylePreset || 'vivid',
+          explanation: `Offline mode: Text preserved in ${req.stylePreset || 'vivid'} style.`
+        };
+      } else {
+        return {
+          ok: true,
+          generatedText: `[Note: Reconnect to network to generate live AI continuation for: "${req.prompt}"]`,
+          prompt: req.prompt
+        };
+      }
+    }
+  }
 }
+

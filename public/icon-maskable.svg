@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="gradMask" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6d28d9" />
+      <stop offset="100%" stop-color="#3b0764" />
+    </linearGradient>
+  </defs>
+  <!-- Full background for maskable safe zone -->
+  <rect width="512" height="512" fill="url(#gradMask)" />
+  <!-- Center content inside 70% safe circle -->
+  <g transform="translate(64, 64) scale(0.75)">
+    <path d="M140 372V140h115c42 0 74 24 74 58 0 24-13 42-35 50 28 8 44 29 44 55 0 40-34 69-82 69H140zm58-126h52c16 0 26-8 26-21s-10-21-26-21h-52v42zm0 84h58c18 0 31-10 31-24s-13-24-31-24h-58v48z" fill="#ffffff" />
+    <circle cx="372" cy="140" r="26" fill="#34d399" />
+  </g>
+</svg>

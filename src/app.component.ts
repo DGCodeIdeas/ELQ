@@ -16,7 +16,12 @@ import { PrivacyModalComponent } from './components/privacy-modal/privacy-modal.
 import { AuthModalComponent } from './components/auth-modal/auth-modal.component';
 import { ExportModalComponent } from './components/export-modal/export-modal.component';
 import { BackupModalComponent } from './components/backup-modal/backup-modal.component';
+import { FontPickerModalComponent } from './components/font-picker-modal/font-picker-modal.component';
+import { OfflineModalComponent } from './components/offline-modal/offline-modal.component';
+import { VersionHistoryModalComponent } from './components/version-history-modal/version-history-modal.component';
 import { BackupService } from './services/backup.service';
+import { FontService } from './services/font.service';
+import { OfflineService } from './services/offline.service';
 
 @Component({
   selector: 'app-root',
@@ -31,7 +36,10 @@ import { BackupService } from './services/backup.service';
     PrivacyModalComponent,
     AuthModalComponent,
     ExportModalComponent,
-    BackupModalComponent
+    BackupModalComponent,
+    FontPickerModalComponent,
+    OfflineModalComponent,
+    VersionHistoryModalComponent
   ],
   templateUrl: './app.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,6 +56,8 @@ export class AppComponent {
   privacyService = inject(PrivacyService);
   themeService = inject(ThemeService);
   backupService = inject(BackupService);
+  fontService = inject(FontService);
+  offlineService = inject(OfflineService);
 
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
   @ViewChild(EditorComponent) editorComponent!: EditorComponent;
@@ -69,6 +79,9 @@ export class AppComponent {
   showAuthModal = signal(false);
   showExportModal = signal(false);
   showBackupModal = signal(false);
+  showFontModal = signal(false);
+  showOfflineModal = signal(false);
+  showHistoryModal = signal(false);
 
   toggleToolsMenu() {
     this.showToolsMenu.update(v => !v);
@@ -78,7 +91,7 @@ export class AppComponent {
     this.showToolsMenu.set(false);
   }
 
-  openModal(modal: 'metrics' | 'models' | 'byok' | 'privacy' | 'auth' | 'export' | 'backup') {
+  openModal(modal: 'metrics' | 'models' | 'byok' | 'privacy' | 'auth' | 'export' | 'backup' | 'font' | 'offline' | 'history') {
     this.showToolsMenu.set(false);
     this.showMobileMenu.set(false);
     if (modal === 'metrics') this.showMetricsModal.set(true);
@@ -88,6 +101,23 @@ export class AppComponent {
     if (modal === 'auth') this.showAuthModal.set(true);
     if (modal === 'export') this.showExportModal.set(true);
     if (modal === 'backup') this.showBackupModal.set(true);
+    if (modal === 'font') this.showFontModal.set(true);
+    if (modal === 'offline') this.showOfflineModal.set(true);
+    if (modal === 'history') this.showHistoryModal.set(true);
+  }
+
+  undo() {
+    document.execCommand('undo');
+  }
+
+  redo() {
+    document.execCommand('redo');
+  }
+
+  openInlineAi() {
+    if (this.editorComponent) {
+      this.editorComponent.openAiBubble();
+    }
   }
 
   toggleLeftSidebar() {
@@ -116,6 +146,18 @@ export class AppComponent {
 
   handleKeyboardShortcuts(event: KeyboardEvent) {
     if (event.key === 'Escape') {
+      if (this.showFontModal()) {
+        this.showFontModal.set(false);
+        return;
+      }
+      if (this.showOfflineModal()) {
+        this.showOfflineModal.set(false);
+        return;
+      }
+      if (this.showHistoryModal()) {
+        this.showHistoryModal.set(false);
+        return;
+      }
       if (this.showBackupModal()) {
         this.showBackupModal.set(false);
         return;
@@ -136,6 +178,34 @@ export class AppComponent {
         this.showMobileChat.set(false);
         return;
       }
+      if (this.isFocusMode()) {
+        this.isFocusMode.set(false);
+        return;
+      }
+    }
+    // Ctrl+Shift+H or Cmd+Shift+H opens Version History
+    if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'h' || event.key === 'H')) {
+      event.preventDefault();
+      this.openModal('history');
+      return;
+    }
+    // Ctrl+Shift+F or Cmd+Shift+F opens Font Studio
+    if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'f' || event.key === 'F')) {
+      event.preventDefault();
+      this.openModal('font');
+      return;
+    }
+    // Ctrl+Shift+O or Cmd+Shift+O opens Offline & PWA Studio
+    if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'o' || event.key === 'O')) {
+      event.preventDefault();
+      this.openModal('offline');
+      return;
+    }
+    // Ctrl+Shift+Z or Cmd+Shift+Z toggles Focus / Zen Mode
+    if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'z' || event.key === 'Z')) {
+      event.preventDefault();
+      this.toggleFocusMode();
+      return;
     }
     // Ctrl+Shift+B or Cmd+Shift+B opens Backup Hub
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'b' || event.key === 'B')) {
@@ -255,5 +325,9 @@ export class AppComponent {
 
   handleFocusMode(active: boolean) {
     this.isFocusMode.set(active);
+  }
+
+  toggleFocusMode() {
+    this.isFocusMode.update(v => !v);
   }
 }

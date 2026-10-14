@@ -36,9 +36,9 @@ function getSafetySettings(isUncensored = false) {
   ];
 }
 
-// Fallback rule-based linguistic reviewer
+// Fallback rule-based linguistic reviewer with modern gemini models
 async function generateContentWithFailover(client, options) {
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-flash-8b'];
+  const models = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'];
   let lastErr = null;
   for (const model of models) {
     try {
@@ -1745,5 +1745,219 @@ apiRouter.post('/backup/remote/webhook', async (req, res) => {
   }
 });
 
+// 6. AI Content Assistance API (Grammar Checking, Style Suggestions & Generative Drafting)
+apiRouter.post('/ai/content-assist', async (req, res) => {
+  try {
+    const {
+      action = 'grammar',
+      text = '',
+      prompt = '',
+      stylePreset = 'vivid',
+      contextBefore = '',
+      contextAfter = '',
+      documentTitle = '',
+      isUncensored = false,
+      customKey = ''
+    } = req.body;
+
+    const client = getGenAIClient(customKey);
+    const safetySettings = getSafetySettings(isUncensored);
+
+    if (action === 'grammar') {
+      const targetText = text.trim();
+      if (!targetText) {
+        return res.status(400).json({ ok: false, error: 'Text to proofread is required' });
+      }
+
+      const systemInstruction = `You are an elite literary editor, proofreader, and linguist.
+Your goal is to identify and correct grammatical mistakes, punctuation anomalies, spelling errors, and awkward phrasing.
+Preserve the author's original voice, artistic intent, vocabulary level, and tone.
+Return ONLY valid JSON matching this schema:
+{
+  "correctedText": "The fully corrected text",
+  "suggestions": [
+    {
+      "original": "original snippet",
+      "suggestion": "corrected replacement",
+      "type": "Grammar" | "Spelling" | "Punctuation" | "Clarity" | "Style",
+      "explanation": "Brief 1-sentence reason"
+    }
+  ],
+  "summary": "1-sentence summary of enhancements"
+}`;
+
+      const userPrompt = `Document: "${documentTitle || 'Untitled'}"
+Context before: "${contextBefore.slice(-300)}"
+Target text to proofread and correct:
+"""
+${targetText}
+"""
+Context after: "${contextAfter.slice(0, 300)}"
+
+Analyze the target text, correct all errors, and output JSON.`;
+
+      let aiResponse;
+      try {
+        aiResponse = await client.models.generateContent({
+          model: 'gemini-3.8-flash',
+          contents: userPrompt,
+          config: {
+            systemInstruction,
+            temperature: 0.2,
+            responseMimeType: 'application/json'
+          }
+        });
+      } catch (e) {
+        console.warn('Direct gemini-3.8-flash grammar call failed, trying failover...', e);
+        aiResponse = await generateContentWithFailover(client, {
+          contents: userPrompt,
+          config: { systemInstruction, temperature: 0.2, responseMimeType: 'application/json' }
+        });
+      }
+
+      const rawJson = aiResponse.text?.trim() || '{}';
+      try {
+        const parsed = JSON.parse(rawJson);
+        return res.json({
+          ok: true,
+          correctedText: parsed.correctedText || targetText,
+          suggestions: parsed.suggestions || [],
+          summary: parsed.summary || 'Proofreading complete.'
+        });
+      } catch (pe) {
+        return res.json({
+          ok: true,
+          correctedText: rawJson.replace(/```json|```/g, '').trim(),
+          suggestions: [],
+          summary: 'Proofread text generated.'
+        });
+      }
+    } else if (action === 'style') {
+      const targetText = text.trim();
+      if (!targetText) {
+        return res.status(400).json({ ok: false, error: 'Text to polish is required' });
+      }
+
+      const styleGuides = {
+        vivid: 'Rich sensory imagery, evocative verbs, show-don\'t-tell, immersive atmosphere.',
+        concise: 'Lean, punchy, eliminating fluff, taut sentence structures, high information density.',
+        dramatic: 'Heightened tension, visceral pacing, suspenseful rhythm, emotional resonance.',
+        poetic: 'Lyrical cadence, subtle assonance/alliteration, figurative metaphor, rhythmic phrasing.',
+        academic: 'Scholarly precision, objective analytical clarity, sophisticated transitions, rigorous vocabulary.',
+        dialogue: 'Naturalistic speech, sharp subtext, characteristic cadence, expressive beats.'
+      };
+
+      const selectedGuide = styleGuides[stylePreset] || styleGuides.vivid;
+      const systemInstruction = `You are a master stylist and author. Rewrite the target text adhering to the '${stylePreset}' register:
+${selectedGuide}
+Maintain core meaning and narrative sequence while elevating prose quality.
+Return ONLY valid JSON matching this schema:
+{
+  "styledText": "The rewritten polished prose",
+  "explanation": "Brief 1-2 sentence description of stylistic transformations applied"
+}`;
+
+      const userPrompt = `Document: "${documentTitle || 'Untitled'}"
+Context before: "${contextBefore.slice(-300)}"
+Target text:
+"""
+${targetText}
+"""
+Context after: "${contextAfter.slice(0, 300)}"
+
+Apply ${stylePreset.toUpperCase()} style enhancement.`;
+
+      let aiResponse;
+      try {
+        aiResponse = await client.models.generateContent({
+          model: 'gemini-3.8-flash',
+          contents: userPrompt,
+          config: {
+            systemInstruction,
+            temperature: 0.7,
+            responseMimeType: 'application/json'
+          }
+        });
+      } catch (e) {
+        aiResponse = await generateContentWithFailover(client, {
+          contents: userPrompt,
+          config: { systemInstruction, temperature: 0.7, responseMimeType: 'application/json' }
+        });
+      }
+
+      const rawJson = aiResponse.text?.trim() || '{}';
+      try {
+        const parsed = JSON.parse(rawJson);
+        return res.json({
+          ok: true,
+          styledText: parsed.styledText || targetText,
+          stylePreset,
+          explanation: parsed.explanation || `Polished in ${stylePreset} style.`
+        });
+      } catch {
+        return res.json({
+          ok: true,
+          styledText: rawJson.replace(/```json|```/g, '').trim(),
+          stylePreset,
+          explanation: `Polished in ${stylePreset} style.`
+        });
+      }
+    } else if (action === 'generate') {
+      const userInstruction = (prompt || '').trim();
+      if (!userInstruction && !text) {
+        return res.status(400).json({ ok: false, error: 'Prompt or prompt instruction required' });
+      }
+
+      const systemInstruction = `You are an elite co-author and narrative assistant in Eloqui.
+Write captivating, fluid prose directly continuing or expanding upon the scene.
+Do NOT include conversational preambles like "Sure! Here is...", "Here you go:".
+Output ONLY the requested prose so it can be seamlessly inserted into the manuscript.`;
+
+      const userPrompt = `Document: "${documentTitle || 'Untitled'}"
+Preceding chapter text:
+"""
+${contextBefore.slice(-1000) || text.slice(0, 600)}
+"""
+User prompt: "${userInstruction || 'Continue the scene with compelling narrative momentum'}"
+Following chapter text (if any):
+"""
+${contextAfter.slice(0, 500)}
+"""
+
+Write the prose now:`;
+
+      let aiResponse;
+      try {
+        aiResponse = await client.models.generateContent({
+          model: 'gemini-3.8-flash',
+          contents: userPrompt,
+          config: {
+            systemInstruction,
+            temperature: 0.8
+          }
+        });
+      } catch (e) {
+        aiResponse = await generateContentWithFailover(client, {
+          contents: userPrompt,
+          config: { systemInstruction, temperature: 0.8 }
+        });
+      }
+
+      const generated = aiResponse.text?.trim() || '';
+      return res.json({
+        ok: true,
+        generatedText: generated,
+        prompt: userInstruction
+      });
+    } else {
+      return res.status(400).json({ ok: false, error: `Unsupported action: ${action}` });
+    }
+  } catch (err) {
+    console.error('AI content-assist error:', err);
+    return res.status(500).json({ ok: false, error: err.message || 'AI Content Assist failed' });
+  }
+});
+
 module.exports = { apiRouter };
+
 

@@ -5,13 +5,15 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { BlockService } from '../../services/block.service';
 import { AiService, Suggestion } from '../../services/ai.service';
 import { AuthService } from '../../services/auth.service';
+import { FontService } from '../../services/font.service';
 import { ParaphraseModalComponent } from '../paraphrase/paraphrase-modal.component';
+import { EditorAiBubbleComponent } from './editor-ai-bubble.component';
 
 @Component({
   selector: 'app-editor',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, ParaphraseModalComponent],
+  imports: [CommonModule, FormsModule, ParaphraseModalComponent, EditorAiBubbleComponent],
   host: {
     '(window:keydown)': 'onWindowKeyDown($event)',
     '(document:selectionchange)': 'onDocumentSelectionChange()'
@@ -33,12 +35,14 @@ export class EditorComponent {
   blockService = inject(BlockService);
   aiService = inject(AiService);
   authService = inject(AuthService);
+  fontService = inject(FontService);
   sanitizer = inject(DomSanitizer);
   cdr = inject(ChangeDetectorRef);
 
   @ViewChild('editor') editorRef!: ElementRef<HTMLDivElement>;
   @Output() focusModeChange = new EventEmitter<boolean>();
   @Output() requestExport = new EventEmitter<void>();
+  @Output() requestFontPicker = new EventEmitter<void>();
   
   editorContent = signal<string>('');
   safeContent = computed(() => this.sanitizer.bypassSecurityTrustHtml(this.editorContent()));
@@ -60,6 +64,9 @@ export class EditorComponent {
   floatingPillTop = signal<number>(0);
   floatingPillLeft = signal<number>(0);
   showParaphraseModal = signal<boolean>(false);
+  showAiBubble = signal<boolean>(false);
+  aiBubbleTop = signal<number>(100);
+  aiBubbleLeft = signal<number>(100);
   savedRange: Range | null = null;
   savedSelectedText: string = '';
 
@@ -411,6 +418,52 @@ export class EditorComponent {
 
   closeParaphraseModal() {
     this.showParaphraseModal.set(false);
+  }
+
+  openAiBubble(fallbackText?: string) {
+    if (fallbackText && !this.selectedText()) {
+      this.selectedText.set(fallbackText);
+      this.savedSelectedText = fallbackText;
+    } else if (!this.selectedText()) {
+      const raw = this.editorRef?.nativeElement?.innerText?.trim() || '';
+      if (raw) {
+        const paragraphs = raw.split(/\n{2,}/);
+        const candidate = paragraphs[0]?.trim() || raw;
+        this.selectedText.set(candidate);
+        this.savedSelectedText = candidate;
+      }
+    }
+    
+    if (this.floatingPillTop() > 0) {
+      this.aiBubbleTop.set(Math.max(20, this.floatingPillTop() - 30));
+      this.aiBubbleLeft.set(Math.max(20, this.floatingPillLeft() - 100));
+    } else {
+      this.aiBubbleTop.set(120);
+      const winWidth = typeof window !== 'undefined' ? window.innerWidth : 800;
+      this.aiBubbleLeft.set(winWidth > 600 ? Math.floor(winWidth / 2) - 180 : 16);
+    }
+    this.showFloatingPill.set(false);
+    this.showAiBubble.set(true);
+  }
+
+  closeAiBubble() {
+    this.showAiBubble.set(false);
+  }
+
+  applyAiText(newText: string) {
+    this.applyParaphraseReplacement(newText);
+  }
+
+  insertBelowAiText(newText: string) {
+    this.isTyping = true;
+    const formatted = `<p>${newText.replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>`;
+    const current = this.blockService.activeChapterContent();
+    const updated = current + formatted;
+    this.blockService.updateActiveChapterContent(updated);
+    if (this.editorRef?.nativeElement) {
+      this.editorRef.nativeElement.innerHTML = updated;
+    }
+    this.cdr.markForCheck();
   }
 
   applyParaphraseReplacement(newText: string) {
