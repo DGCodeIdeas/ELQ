@@ -30,7 +30,7 @@ export type StylePreset = 'vivid' | 'concise' | 'dramatic' | 'poetic' | 'academi
           </span>
           <button 
             (click)="close.emit()" 
-            class="h-6 w-6 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-[#363430] transition-colors cursor-pointer"
+            class="h-6 w-6 rounded-lg flex items-center justify-center text-gray-500 dark:text-[#b5aea2] hover:text-gray-800 dark:hover:text-[#faf8f5] hover:bg-gray-100 dark:hover:bg-[#363430] transition-colors cursor-pointer"
             title="Close">
             ✕
           </button>
@@ -91,13 +91,13 @@ export type StylePreset = 'vivid' | 'concise' | 'dramatic' | 'poetic' | 'academi
 
           <!-- Suggestions Breakdown -->
           <div *ngIf="grammarSuggestions().length > 0" class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-            <div *ngFor="let s of grammarSuggestions()" class="p-2 rounded-lg bg-purple-50/60 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/30 text-[11px] flex items-start justify-between gap-2">
+            <div *ngFor="let s of grammarSuggestions()" class="p-2 rounded-lg bg-purple-50/60 dark:bg-purple-950/40 border border-purple-100 dark:border-purple-800/50 text-[11px] flex items-start justify-between gap-2">
               <div>
-                <span class="line-through text-red-500 dark:text-red-400 mr-1.5">{{ s.original }}</span>
-                <span class="font-semibold text-emerald-600 dark:text-emerald-400">→ {{ s.suggestion }}</span>
+                <span class="line-through text-red-500 dark:text-red-300 mr-1.5">{{ s.original }}</span>
+                <span class="font-semibold text-emerald-600 dark:text-emerald-300">→ {{ s.suggestion }}</span>
                 <p class="text-[10px] text-gray-500 dark:text-[#d6d0c4] mt-0.5">{{ s.explanation }}</p>
               </div>
-              <span class="px-1.5 py-0.5 rounded text-[9px] bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-200 shrink-0">{{ s.type }}</span>
+              <span class="px-1.5 py-0.5 rounded text-[9px] bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-200 dark:border dark:border-purple-800/50 shrink-0">{{ s.type }}</span>
             </div>
           </div>
         </div>
@@ -147,7 +147,7 @@ export type StylePreset = 'vivid' | 'concise' | 'dramatic' | 'poetic' | 'academi
             [(ngModel)]="promptInput" 
             placeholder="e.g. Continue the scene with high tension, describe the setting in rich detail..."
             rows="2"
-            class="w-full px-2.5 py-2 rounded-xl border border-gray-200 dark:border-[#363430] bg-gray-50/50 dark:bg-[#22211e] text-xs focus:outline-hidden focus:ring-2 focus:ring-purple-500 text-gray-900 dark:text-[#f3efe6] resize-none"></textarea>
+            class="w-full px-2.5 py-2 rounded-xl border border-gray-200 dark:border-[#363430] bg-gray-50/50 dark:bg-[#22211e] text-xs focus:outline-hidden focus:ring-2 focus:ring-purple-500 text-gray-900 dark:text-[#f3efe6] placeholder-gray-400 dark:placeholder-[#a8a195] resize-none"></textarea>
         </div>
 
         <!-- Quick prompt chips -->
@@ -188,7 +188,7 @@ export type StylePreset = 'vivid' | 'concise' | 'dramatic' | 'poetic' | 'academi
         <div class="flex items-center gap-1.5">
           <button 
             (click)="insertBelow()"
-            class="px-2.5 py-1.5 rounded-xl text-xs text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 font-medium transition-colors cursor-pointer">
+            class="px-2.5 py-1.5 rounded-xl text-xs text-purple-700 dark:text-purple-200 bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 dark:hover:bg-purple-900/50 border border-transparent dark:border-purple-800/50 font-medium transition-colors cursor-pointer">
             Insert Below
           </button>
           <button 

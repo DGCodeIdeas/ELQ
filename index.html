@@ -2,18 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Eloqui - Private AI Writing Assistant & Block Editor</title>
   <meta name="description" content="A Notion-style block editor with Linguix-style quality inspector, document-aware AI paraphrasing across fiction (SFW/NSFW), academic, and legal registers, BYOK zero-knowledge privacy, and writing productivity analytics.">
   <meta property="og:title" content="Eloqui - Private AI Writing Assistant & Block Editor">
   <meta property="og:description" content="A Notion-style block editor with Linguix-style quality inspector, document-aware AI paraphrasing across fiction (SFW/NSFW), academic, and legal registers, BYOK zero-knowledge privacy, and writing productivity analytics.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✍️</text></svg>">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png">
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#7c3aed">
+  <meta name="theme-color" id="pwaThemeColor" content="#faf8f5">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Eloqui">
-  <link rel="apple-touch-icon" href="/icon-192.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <!-- Added typography plugin -->
   <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
   <script>
@@ -47,7 +49,54 @@
               900: '#272522',
               925: '#22211e',
               950: '#1a1917',
+            },
+            canvas: 'var(--ds-bg-canvas)',
+            surface: 'var(--ds-bg-surface)',
+            elevated: 'var(--ds-bg-elevated)',
+            subtle: 'var(--ds-bg-subtle)',
+            hover: 'var(--ds-bg-hover)',
+            ink: {
+              DEFAULT: 'var(--ds-text-primary)',
+              secondary: 'var(--ds-text-secondary)',
+              muted: 'var(--ds-text-muted)',
+              inverse: 'var(--ds-text-inverse)',
+            },
+            hairline: {
+              DEFAULT: 'var(--ds-border-subtle)',
+              strong: 'var(--ds-border-strong)',
+            },
+            accent: {
+              DEFAULT: 'var(--ds-accent)',
+              hover: 'var(--ds-accent-hover)',
+              fg: 'var(--ds-accent-fg)',
+              soft: 'var(--ds-accent-soft)',
+              border: 'var(--ds-accent-border)',
+              text: 'var(--ds-accent-text)',
+            },
+            status: {
+              success: 'var(--ds-success)',
+              'success-soft': 'var(--ds-success-soft)',
+              'success-border': 'var(--ds-success-border)',
+              'success-text': 'var(--ds-success-text)',
+              warning: 'var(--ds-warning)',
+              'warning-soft': 'var(--ds-warning-soft)',
+              'warning-border': 'var(--ds-warning-border)',
+              'warning-text': 'var(--ds-warning-text)',
+              danger: 'var(--ds-danger)',
+              'danger-soft': 'var(--ds-danger-soft)',
+              'danger-border': 'var(--ds-danger-border)',
+              'danger-text': 'var(--ds-danger-text)',
+              info: 'var(--ds-info)',
+              'info-soft': 'var(--ds-info-soft)',
+              'info-border': 'var(--ds-info-border)',
+              'info-text': 'var(--ds-info-text)',
             }
+          },
+          borderRadius: {
+            'ds-sm': 'var(--ds-radius-sm)',
+            'ds-md': 'var(--ds-radius-md)',
+            'ds-lg': 'var(--ds-radius-lg)',
+            'ds-xl': 'var(--ds-radius-xl)',
           },
           animation: {
             'bounce-slow': 'bounce 3s infinite',
@@ -61,6 +110,9 @@
           },
           boxShadow: {
             'card': '0 10px 40px -10px rgba(0,0,0,0.15), 0 0 10px -5px rgba(0,0,0,0.05)',
+            'ds-xs': 'var(--ds-shadow-xs)',
+            'ds-card': 'var(--ds-shadow-card)',
+            'ds-modal': 'var(--ds-shadow-modal)',
           }
         }
       }
@@ -70,17 +122,173 @@
       try {
         var saved = localStorage.getItem('eloqui_theme');
         var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var themeMeta = document.getElementById('pwaThemeColor');
         if (saved === 'dark' || (!saved && systemDark) || (saved === 'system' && systemDark)) {
           document.documentElement.classList.add('dark');
           document.documentElement.style.colorScheme = 'dark';
+          if (themeMeta) themeMeta.setAttribute('content', '#1a1917');
         } else {
           document.documentElement.classList.remove('dark');
           document.documentElement.style.colorScheme = 'light';
+          if (themeMeta) themeMeta.setAttribute('content', '#faf8f5');
         }
       } catch(e) {}
     })();
   </script>
   <style>
+    /* ========================================================================
+       Eloqui Editorial Design System Tokens (CSS Custom Properties)
+       Synced with Tailwind theme utilities in tailwind.config
+       ======================================================================== */
+    :root {
+      /* Surfaces (Warm Parchment Light Mode) */
+      --ds-bg-canvas: #faf8f5;
+      --ds-bg-surface: #ffffff;
+      --ds-bg-elevated: #fcfbfa;
+      --ds-bg-subtle: #f3efe6;
+      --ds-bg-hover: #ebe4d6;
+
+      /* Typography Ink Hierarchy */
+      --ds-text-primary: #2c2824;
+      --ds-text-secondary: #5c574e;
+      --ds-text-muted: #7a7469;
+      --ds-text-inverse: #faf8f5;
+
+      /* Hairline Borders & Focus */
+      --ds-border-subtle: #e5dfd2;
+      --ds-border-strong: #d6d0c4;
+      --ds-border-focus: #7c3aed;
+
+      /* Primary Editorial Violet Accent */
+      --ds-accent: #7c3aed;
+      --ds-accent-hover: #6d28d9;
+      --ds-accent-fg: #ffffff;
+      --ds-accent-soft: rgba(124, 58, 237, 0.10);
+      --ds-accent-border: rgba(124, 58, 237, 0.28);
+      --ds-accent-text: #6d28d9;
+
+      /* Semantic Status Tokens */
+      --ds-success: #059669;
+      --ds-success-soft: rgba(16, 185, 129, 0.10);
+      --ds-success-border: rgba(5, 150, 105, 0.28);
+      --ds-success-text: #065f46;
+
+      --ds-warning: #d97706;
+      --ds-warning-soft: rgba(245, 158, 11, 0.11);
+      --ds-warning-border: rgba(217, 119, 6, 0.30);
+      --ds-warning-text: #92400e;
+
+      --ds-danger: #dc2626;
+      --ds-danger-soft: rgba(239, 68, 68, 0.10);
+      --ds-danger-border: rgba(220, 38, 38, 0.28);
+      --ds-danger-text: #991b1b;
+
+      --ds-info: #4f46e5;
+      --ds-info-soft: rgba(79, 70, 229, 0.10);
+      --ds-info-border: rgba(79, 70, 229, 0.28);
+      --ds-info-text: #3730a3;
+
+      /* Geometry & Density Scale */
+      --ds-radius-sm: 0.375rem;
+      --ds-radius-md: 0.625rem;
+      --ds-radius-lg: 0.875rem;
+      --ds-radius-xl: 1.125rem;
+      --ds-density-scale: 1;
+
+      /* Single-Elevation Shadows */
+      --ds-shadow-xs: 0 1px 2px rgba(44, 40, 36, 0.04);
+      --ds-shadow-card: 0 4px 16px -4px rgba(44, 40, 36, 0.08), 0 1px 3px rgba(44, 40, 36, 0.04);
+      --ds-shadow-modal: 0 24px 48px -12px rgba(26, 25, 23, 0.22), 0 0 0 1px rgba(44, 40, 36, 0.06);
+      --ds-focus-ring: 0 0 0 2px var(--ds-bg-surface), 0 0 0 4px var(--ds-accent);
+    }
+
+    .dark {
+      /* Surfaces (Warm Editorial Charcoal Dark Mode) */
+      --ds-bg-canvas: #1a1917;
+      --ds-bg-surface: #1f1e1b;
+      --ds-bg-elevated: #272522;
+      --ds-bg-subtle: #2e2c28;
+      --ds-bg-hover: #363430;
+
+      /* Softened Warm Cream Ink Hierarchy */
+      --ds-text-primary: #f3efe6;
+      --ds-text-secondary: #d6d0c4;
+      --ds-text-muted: #a8a195;
+      --ds-text-inverse: #1a1917;
+
+      /* Warm Charcoal Hairline Borders & Focus */
+      --ds-border-subtle: #363430;
+      --ds-border-strong: #423f38;
+      --ds-border-focus: #a78bfa;
+
+      /* Luminous Editorial Violet Accent */
+      --ds-accent: #8b5cf6;
+      --ds-accent-hover: #7c3aed;
+      --ds-accent-fg: #faf8f5;
+      --ds-accent-soft: rgba(139, 92, 246, 0.16);
+      --ds-accent-border: rgba(167, 139, 250, 0.35);
+      --ds-accent-text: #c4b5fd;
+
+      /* Dark Semantic Status Tokens */
+      --ds-success: #34d399;
+      --ds-success-soft: rgba(16, 185, 129, 0.14);
+      --ds-success-border: rgba(52, 211, 153, 0.32);
+      --ds-success-text: #6ee7b7;
+
+      --ds-warning: #fbbf24;
+      --ds-warning-soft: rgba(245, 158, 11, 0.14);
+      --ds-warning-border: rgba(251, 191, 36, 0.32);
+      --ds-warning-text: #fde68a;
+
+      --ds-danger: #f87171;
+      --ds-danger-soft: rgba(239, 68, 68, 0.15);
+      --ds-danger-border: rgba(248, 113, 113, 0.35);
+      --ds-danger-text: #fecaca;
+
+      --ds-info: #818cf8;
+      --ds-info-soft: rgba(99, 102, 241, 0.16);
+      --ds-info-border: rgba(129, 140, 248, 0.35);
+      --ds-info-text: #c7d2fe;
+
+      /* Dark Elevation Shadows */
+      --ds-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+      --ds-shadow-card: 0 8px 24px -6px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(243, 239, 230, 0.04);
+      --ds-shadow-modal: 0 24px 60px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(243, 239, 230, 0.06);
+      --ds-focus-ring: 0 0 0 2px var(--ds-bg-surface), 0 0 0 4px var(--ds-border-focus);
+    }
+
+    .ds-focus-ring:focus-visible {
+      outline: none;
+      box-shadow: var(--ds-focus-ring);
+    }
+
+    /* Full PWA Standalone Mobile Viewport, Safe-Area Insets & Bounce Containment */
+    html, body {
+      overscroll-behavior-y: contain;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .pwa-safe-top {
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    .pwa-safe-bottom {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .pwa-safe-x {
+      padding-left: env(safe-area-inset-left, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
     /* Custom scrollbar for minimalism */
     ::-webkit-scrollbar {
       width: 6px;
@@ -111,9 +319,127 @@
       color: #a8a195;
     }
 
-    /* Dark mode markdown styling with softened cream contrast */
-    .dark .markdown-body h1, .dark .markdown-body h2, .dark .markdown-body h3 {
+    /* Dark mode markdown & prose styling with Warm Charcoal & Softened Cream contrast */
+    .dark .prose,
+    .dark .prose-invert {
       color: #f3efe6;
+      --tw-prose-body: #f3efe6;
+      --tw-prose-headings: #faf8f5;
+      --tw-prose-lead: #d6d0c4;
+      --tw-prose-links: #c4b5fd;
+      --tw-prose-bold: #faf8f5;
+      --tw-prose-counters: #b5aea2;
+      --tw-prose-bullets: #b5aea2;
+      --tw-prose-hr: #423f38;
+      --tw-prose-quotes: #e5dfd2;
+      --tw-prose-quote-borders: #8b5cf6;
+      --tw-prose-captions: #b5aea2;
+      --tw-prose-code: #f3efe6;
+      --tw-prose-pre-code: #f3efe6;
+      --tw-prose-pre-bg: #272522;
+      --tw-prose-th-borders: #423f38;
+      --tw-prose-td-borders: #363430;
+      --tw-prose-invert-body: #f3efe6;
+      --tw-prose-invert-headings: #faf8f5;
+      --tw-prose-invert-lead: #d6d0c4;
+      --tw-prose-invert-links: #c4b5fd;
+      --tw-prose-invert-bold: #faf8f5;
+      --tw-prose-invert-counters: #b5aea2;
+      --tw-prose-invert-bullets: #b5aea2;
+      --tw-prose-invert-hr: #423f38;
+      --tw-prose-invert-quotes: #e5dfd2;
+      --tw-prose-invert-quote-borders: #8b5cf6;
+      --tw-prose-invert-captions: #b5aea2;
+      --tw-prose-invert-code: #f3efe6;
+      --tw-prose-invert-pre-code: #f3efe6;
+      --tw-prose-invert-pre-bg: #272522;
+      --tw-prose-invert-th-borders: #423f38;
+      --tw-prose-invert-td-borders: #363430;
+    }
+
+    /* Ensure native select dropdown menus stay readable in dark mode */
+    .dark select option,
+    .dark select optgroup {
+      background-color: #272522;
+      color: #f3efe6;
+    }
+
+    /* Dark mode support for both newly imported and cached AO3 prefaces/notes */
+    .dark .ao3-preface-container .border-gray-100,
+    .dark .ao3-preface-container .border-gray-200 {
+      border-color: #363430;
+    }
+    .dark .ao3-preface-container h1,
+    .dark .ao3-preface-container .text-gray-900 {
+      color: #faf8f5;
+    }
+    .dark .ao3-preface-container .text-gray-800 {
+      color: #f3efe6;
+    }
+    .dark .ao3-preface-container .text-gray-600 {
+      color: #d6d0c4;
+    }
+    .dark .ao3-preface-container .text-gray-500,
+    .dark .ao3-preface-container .text-gray-400 {
+      color: #a8a195;
+    }
+    .dark .ao3-preface-container .text-purple-700,
+    .dark .ao3-preface-container .text-purple-600 {
+      color: #c4b5fd;
+    }
+    .dark .ao3-preface-container .bg-gray-50\/90 {
+      background-color: rgba(39, 37, 34, 0.92);
+    }
+    .dark .ao3-preface-container .bg-purple-50\/50 {
+      background-color: rgba(88, 28, 135, 0.22);
+    }
+    .dark .ao3-preface-container .bg-purple-100 {
+      background-color: rgba(109, 40, 217, 0.28);
+      color: #ddd6fe;
+    }
+    .dark .ao3-preface-container .bg-blue-50 {
+      background-color: rgba(30, 58, 138, 0.35);
+      border-color: rgba(59, 130, 246, 0.45);
+      color: #bfdbfe;
+    }
+    .dark .ao3-preface-container .bg-red-50 {
+      background-color: rgba(127, 29, 29, 0.35);
+      border-color: rgba(248, 113, 113, 0.45);
+      color: #fecaca;
+    }
+    .dark .ao3-preface-container .bg-gray-200 {
+      background-color: #2e2c28;
+      color: #d6d0c4;
+      border: 1px solid #423f38;
+    }
+    .dark .ao3-preface-container .bg-emerald-100 {
+      background-color: rgba(6, 78, 59, 0.45);
+      color: #6ee7b7;
+    }
+    .dark .ao3-preface-container .bg-amber-100 {
+      background-color: rgba(120, 53, 15, 0.45);
+      color: #fcd34d;
+    }
+    .dark .ao3-preface-container .bg-orange-100 {
+      background-color: rgba(124, 45, 18, 0.45);
+      color: #fdba74;
+    }
+    .dark .ao3-preface-container .bg-rose-100 {
+      background-color: rgba(136, 19, 55, 0.45);
+      color: #fda4af;
+    }
+    .dark .ao3-chapter-notes,
+    .dark .prose .bg-amber-50\/70 {
+      background-color: rgba(120, 53, 15, 0.25);
+      border-color: rgba(217, 119, 6, 0.45);
+      color: #fde68a;
+    }
+    .dark .prose hr.border-gray-300 {
+      border-color: #423f38;
+    }
+
+    .dark .markdown-body h1, .dark .markdown-body h2, .dark .markdown-body h3 {
+      color: #faf8f5;
     }
     .dark .markdown-body pre {
       background-color: #272522;
@@ -127,6 +453,9 @@
     .dark .markdown-body blockquote {
       border-left-color: #423f38;
       color: #d6d0c4;
+    }
+    .dark .markdown-body a {
+      color: #c4b5fd;
     }
     .dark .markdown-body th, .dark .markdown-body td {
       border-color: #363430;
@@ -310,6 +639,24 @@
       font-weight: 700;
       color: #6b7280;
     }
+    .dark .censored-spoiler {
+      background-color: #363430;
+    }
+    .dark .censored-spoiler:hover, .dark .censored-spoiler.revealed {
+      background-color: #2e2c28;
+      color: #f3efe6 !important;
+    }
+    .dark .censored-blackbar {
+      background-color: #0f0e0d;
+    }
+    .dark .censored-pill {
+      background-color: rgba(127, 29, 29, 0.38);
+      color: #fca5a5;
+      border-color: rgba(248, 113, 113, 0.55);
+    }
+    .dark .censored-asterisks {
+      color: #a8a195;
+    }
   </style>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&display=swap" rel="stylesheet">
 <script type="importmap">
@@ -333,7 +680,7 @@
 }
 </script>
 </head>
-<body class="bg-[#faf8f5] dark:bg-[#1a1917] text-[#2c2824] dark:text-[#f3efe6] h-screen w-screen overflow-hidden transition-colors duration-200">
+<body class="bg-[#faf8f5] dark:bg-[#1a1917] text-[#2c2824] dark:text-[#f3efe6] h-[100dvh] w-screen overflow-hidden transition-colors duration-200">
   <app-root></app-root>
 </body>
 </html>

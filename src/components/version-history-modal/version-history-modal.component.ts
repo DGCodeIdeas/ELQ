@@ -17,7 +17,7 @@ import { BlockService } from '../../services/block.service';
         <!-- Modal Header -->
         <div class="px-5 py-3.5 bg-white dark:bg-[#22211e] border-b border-gray-200 dark:border-[#363430] flex items-center justify-between shrink-0">
           <div class="flex items-center gap-3">
-            <div class="h-9 w-9 rounded-xl bg-purple-600/10 text-purple-600 dark:text-purple-400 flex items-center justify-center text-lg shadow-2xs font-bold">
+            <div class="h-9 w-9 rounded-xl bg-purple-600/15 text-purple-600 dark:text-purple-300 flex items-center justify-center text-lg shadow-2xs font-bold">
               ⏱️
             </div>
             <div>
@@ -59,7 +59,7 @@ import { BlockService } from '../../services/block.service';
               </button>
               <button 
                 (click)="showNewSnapshotInput.set(false)"
-                class="px-2 py-1.5 rounded-xl bg-gray-100 dark:bg-[#2e2c28] text-gray-600 dark:text-[#d6d0c4] text-xs hover:bg-gray-200 cursor-pointer">
+                class="px-2 py-1.5 rounded-xl bg-gray-100 dark:bg-[#2e2c28] text-gray-600 dark:text-[#d6d0c4] text-xs hover:bg-gray-200 dark:hover:bg-[#363430] cursor-pointer">
                 ✕
               </button>
             </div>
@@ -67,7 +67,7 @@ import { BlockService } from '../../services/block.service';
             <!-- Close Button -->
             <button 
               (click)="close.emit()"
-              class="h-8 w-8 rounded-xl flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-[#2e2c28] transition-colors cursor-pointer"
+              class="h-8 w-8 rounded-xl flex items-center justify-center text-gray-400 dark:text-[#b5aea2] hover:text-gray-700 dark:hover:text-[#faf8f5] hover:bg-gray-100 dark:hover:bg-[#2e2c28] transition-colors cursor-pointer"
               title="Close (Esc)">
               ✕
             </button>
@@ -122,13 +122,13 @@ import { BlockService } from '../../services/block.service';
                   <span>{{ s.wordCount }} words</span>
                   <div class="flex items-center gap-1.5">
                     <span *ngIf="getWordDelta(s) !== 0" 
-                      [class]="getWordDelta(s) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'"
+                      [class]="getWordDelta(s) > 0 ? 'text-emerald-600 dark:text-emerald-300' : 'text-red-500 dark:text-red-300'"
                       class="font-mono text-[10px]">
                       {{ getWordDelta(s) > 0 ? '+' : '' }}{{ getWordDelta(s) }}w
                     </span>
                     <button 
                       (click)="deleteSnapshot(s.id, $event)"
-                      class="opacity-0 group-hover:opacity-100 hover:text-red-500 p-0.5 rounded transition-opacity"
+                      class="opacity-0 group-hover:opacity-100 hover:text-red-500 dark:hover:text-red-300 p-0.5 rounded transition-opacity"
                       title="Delete snapshot">
                       🗑️
                     </button>
@@ -200,12 +200,12 @@ import { BlockService } from '../../services/block.service';
 
               <!-- Mode 1: Visual Diff View -->
               <div *ngIf="selectedSnapshot() && viewMode() === 'diff'" class="space-y-4">
-                <div class="flex items-center gap-3 text-xs p-2.5 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/30 text-purple-900 dark:text-purple-200">
+                <div class="flex items-center gap-3 text-xs p-2.5 rounded-xl bg-purple-50/70 dark:bg-purple-950/40 border border-purple-100 dark:border-purple-800/70 text-purple-900 dark:text-purple-200">
                   <span>💡 Comparing snapshot to current editor content:</span>
-                  <span class="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
+                  <span class="flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-medium">
                     <span class="inline-block w-2.5 h-2.5 rounded bg-emerald-500/30 border border-emerald-500"></span> Added
                   </span>
-                  <span class="flex items-center gap-1 text-red-600 dark:text-red-400 font-medium">
+                  <span class="flex items-center gap-1 text-red-600 dark:text-red-300 font-medium">
                     <span class="inline-block w-2.5 h-2.5 rounded bg-red-500/30 border border-red-500"></span> Removed
                   </span>
                 </div>
@@ -214,7 +214,7 @@ import { BlockService } from '../../services/block.service';
                   <ng-container *ngFor="let seg of diffSegments()">
                     <span *ngIf="seg.type === 'unchanged'">{{ seg.text }} </span>
                     <span *ngIf="seg.type === 'added'" class="bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 px-1 py-0.5 rounded font-medium">{{ seg.text }} </span>
-                    <span *ngIf="seg.type === 'removed'" class="bg-red-500/20 text-red-800 dark:text-red-400 line-through px-1 py-0.5 rounded opacity-80">{{ seg.text }} </span>
+                    <span *ngIf="seg.type === 'removed'" class="bg-red-500/20 text-red-800 dark:text-red-300 line-through px-1 py-0.5 rounded">{{ seg.text }} </span>
                   </ng-container>
                 </div>
               </div>

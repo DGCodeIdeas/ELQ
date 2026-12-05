@@ -38,7 +38,7 @@ function getSafetySettings(isUncensored = false) {
 
 // Fallback rule-based linguistic reviewer with modern gemini models
 async function generateContentWithFailover(client, options) {
-  const models = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'];
+  const models = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-flash-latest'];
   let lastErr = null;
   for (const model of models) {
     try {
@@ -123,6 +123,9 @@ async function executeUnifiedModelPrompt({
     try {
       let pollinationsModel = 'openai-fast';
       if (normalizedId.includes('deepseek')) pollinationsModel = 'deepseek';
+      else if (normalizedId.includes('gemini')) pollinationsModel = 'gemini';
+      else if (normalizedId.includes('phi')) pollinationsModel = 'phi';
+      else if (normalizedId.includes('searchgpt')) pollinationsModel = 'searchgpt';
       else if (normalizedId.includes('mistral')) pollinationsModel = 'mistral';
       else if (normalizedId.includes('qwen')) pollinationsModel = 'qwen';
       else if (normalizedId.includes('llama')) pollinationsModel = 'llama';
@@ -153,12 +156,20 @@ async function executeUnifiedModelPrompt({
   }
 
   // 3. Groq Cloud Free Tier (Ultra-Fast 300-800 tok/s)
-  if (normalizedId.includes('groq') || ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it'].includes(normalizedId)) {
+  const groqKnownModels = [
+    'llama-3.3-70b-versatile',
+    'llama-3.1-8b-instant',
+    'deepseek-r1-distill-llama-70b',
+    'qwen-2.5-32b',
+    'mixtral-8x7b-32768',
+    'gemma2-9b-it'
+  ];
+  if (normalizedId.includes('groq') || groqKnownModels.includes(normalizedId)) {
     const groqKey = customKey || process.env.GROQ_API_KEY;
     if (groqKey) {
       try {
         let groqModel = normalizedId;
-        if (!['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it'].includes(groqModel)) {
+        if (!groqKnownModels.includes(groqModel)) {
           groqModel = 'llama-3.3-70b-versatile';
         }
 
@@ -270,9 +281,14 @@ async function executeUnifiedModelPrompt({
     }
   }
 
-  // 6. Resilient Anchor: Google AI Studio (Gemini 3.8 / 2.5 / 3.1)
+  // 6. Resilient Anchor: Google AI Studio (Gemini 2.5 Flash / 2.5 Pro)
   const client = getGenAIClient(customKey);
-  const geminiModel = normalizedId.startsWith('gemini') ? modelId : 'gemini-2.5-flash';
+  let geminiModel = 'gemini-2.5-flash';
+  if (normalizedId.includes('2.5-pro') || normalizedId.includes('pro')) {
+    geminiModel = 'gemini-2.5-pro';
+  } else if (normalizedId.startsWith('gemini')) {
+    geminiModel = 'gemini-2.5-flash';
+  }
   const contents = prompt;
   const config = {
     temperature,
@@ -1269,16 +1285,446 @@ apiRouter.post('/ai/embed', async (req, res) => {
 });
 
 // ==========================================
-// REMOTE BACKUP ENDPOINTS (GitHub, S3, WebDAV, Webhooks)
+// REMOTE BACKUP ENDPOINTS (Google Drive, OneDrive, Dropbox, MEGA, pCloud, Box, GitHub, S3, WebDAV, Custom HTTP, Webhooks)
 // ==========================================
 const crypto = require('crypto');
+const pathModule = require('path');
+const { Storage: MegaStorage } = require('megajs');
+
+function sanitizeFilename(raw, fallback = 'eloqui-backup.json') {
+  const base = pathModule.basename(String(raw || fallback)).replace(/[\r\n\0\/\\]/g, '_').trim();
+  if (!base || base === '.' || base === '..') return fallback;
+  return base.slice(0, 180);
+}
+
+function isPrivateOrBlockedHost(hostname) {
+  const host = (hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (
+    host === 'localhost' ||
+    host === 'metadata.google.internal' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.internal')
+  ) {
+    return true;
+  }
+  // IPv4 literal check
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const [, a, b] = ipv4Match.map(Number);
+    if (a === 10) return true;
+    if (a === 127) return true;
+    if (a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+  }
+  // IPv6 loopback / link-local / ULA
+  if (host === '::1' || host === '::' || host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')) {
+    return true;
+  }
+  return false;
+}
+
+function validateExternalUrl(rawUrl, options = {}) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) {
+    throw new Error('URL is required');
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('Invalid URL format');
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('Only http:// and https:// URLs are supported');
+  }
+  if (!options.allowPrivate && isPrivateOrBlockedHost(parsed.hostname)) {
+    throw new Error('Private, loopback, or metadata network addresses are not permitted');
+  }
+  return parsed;
+}
+
+function contentToBuffer(content, isBase64) {
+  if (isBase64 && typeof content === 'string') {
+    return Buffer.from(content, 'base64');
+  }
+  if (typeof content === 'string') {
+    return Buffer.from(content, 'utf8');
+  }
+  return Buffer.from(JSON.stringify(content || {}, null, 2), 'utf8');
+}
+
+function extractBearerToken(req) {
+  const authHeader = req.headers.authorization || '';
+  if (authHeader.startsWith('Bearer ')) {
+    return authHeader.slice(7).trim();
+  }
+  return '';
+}
+
+function buildS3UrlValidated(endpoint, bucket, key, region = 'us-east-1') {
+  const built = buildS3Url(endpoint, bucket, key, region);
+  validateExternalUrl(built);
+  return built;
+}
+
+// ------------------------------------------
+// 3P OAuth Popup Flow (Dropbox & OneDrive)
+// ------------------------------------------
+const oauthPendingStates = new Map(); // state -> { provider, clientId, codeVerifier, redirectUri, createdAt }
+const oauthHandoffCodes = new Map(); // handoffCode -> { provider, accessToken, expiresIn, createdAt }
+
+function cleanupOAuthMaps() {
+  const now = Date.now();
+  for (const [k, v] of oauthPendingStates.entries()) {
+    if (now - v.createdAt > 10 * 60 * 1000) oauthPendingStates.delete(k);
+  }
+  for (const [k, v] of oauthHandoffCodes.entries()) {
+    if (now - v.createdAt > 2 * 60 * 1000) oauthHandoffCodes.delete(k);
+  }
+}
+
+function getOAuthRedirectUri(req) {
+  const envAppUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (envAppUrl) {
+    return `${envAppUrl}/auth/callback`;
+  }
+  const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const host = (req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000').split(',')[0].trim();
+  return `${proto}://${host}/auth/callback`;
+}
+
+apiRouter.get('/oauth/:provider/url', (req, res) => {
+  try {
+    cleanupOAuthMaps();
+    const provider = String(req.params.provider || '').toLowerCase();
+    const customClientId = String(req.query.clientId || '').trim();
+    const redirectUri = getOAuthRedirectUri(req);
+
+    if (provider !== 'dropbox' && provider !== 'onedrive') {
+      return res.status(400).json({ ok: false, error: `Unsupported OAuth provider "${provider}"` });
+    }
+
+    const clientId =
+      customClientId ||
+      (provider === 'dropbox' ? process.env.DROPBOX_CLIENT_ID : process.env.ONEDRIVE_CLIENT_ID) ||
+      '';
+
+    if (!clientId) {
+      return res.status(400).json({
+        ok: false,
+        needsClientId: true,
+        redirectUri,
+        error:
+          provider === 'dropbox'
+            ? 'Enter your Dropbox App Key (Client ID) or set DROPBOX_CLIENT_ID in environment secrets, or paste a generated Dropbox access token directly.'
+            : 'Enter your Microsoft Azure App Client ID or set ONEDRIVE_CLIENT_ID in environment secrets, or paste a OneDrive access token directly.'
+      });
+    }
+
+    const state = crypto.randomBytes(20).toString('hex');
+    const codeVerifier = crypto.randomBytes(32).toString('base64url');
+    const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+
+    oauthPendingStates.set(state, {
+      provider,
+      clientId,
+      codeVerifier,
+      redirectUri,
+      createdAt: Date.now()
+    });
+
+    let authUrl = '';
+    if (provider === 'dropbox') {
+      const params = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        state,
+        code_challenge: codeChallenge,
+        code_challenge_method: 'S256',
+        token_access_type: 'online'
+      });
+      authUrl = `https://www.dropbox.com/oauth2/authorize?${params.toString()}`;
+    } else {
+      const params = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        response_mode: 'query',
+        scope: 'Files.ReadWrite.All User.Read',
+        state,
+        code_challenge: codeChallenge,
+        code_challenge_method: 'S256'
+      });
+      authUrl = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`;
+    }
+
+    return res.json({ ok: true, url: authUrl, redirectUri });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message || 'Failed to build OAuth URL' });
+  }
+});
+
+async function oauthCallbackHandler(req, res) {
+  cleanupOAuthMaps();
+  const escapeHtml = (val) =>
+    String(val || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const sendPopupResult = (payload, status = 200) => {
+    const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+    const msg = payload.ok
+      ? 'Authentication successful. You can close this window.'
+      : escapeHtml(payload.error || 'Authentication failed.');
+    return res.status(status).send(`<!DOCTYPE html>
+<html>
+  <head><meta charset="utf-8"><title>Eloqui Storage Connection</title></head>
+  <body style="font-family: system-ui, sans-serif; padding: 24px; color: #1f2937;">
+    <p>${msg}</p>
+    <script>
+      (function () {
+        var data = ${safeJson};
+        if (window.opener) {
+          window.opener.postMessage(data, '*');
+          if (data.ok) window.close();
+        }
+      })();
+    </script>
+  </body>
+</html>`);
+  };
+
+  try {
+    const code = String(req.query.code || '');
+    const state = String(req.query.state || '');
+    const oauthErr = String(req.query.error_description || req.query.error || '');
+
+    if (oauthErr) {
+      return sendPopupResult({ type: 'OAUTH_AUTH_ERROR', ok: false, error: oauthErr }, 400);
+    }
+    if (!code || !state) {
+      return sendPopupResult({ type: 'OAUTH_AUTH_ERROR', ok: false, error: 'Missing authorization code or state' }, 400);
+    }
+
+    const pending = oauthPendingStates.get(state);
+    oauthPendingStates.delete(state);
+    if (!pending) {
+      return sendPopupResult({ type: 'OAUTH_AUTH_ERROR', ok: false, error: 'Invalid or expired OAuth state' }, 400);
+    }
+
+    const { provider, clientId, codeVerifier, redirectUri } = pending;
+    const tokenEndpoint =
+      provider === 'dropbox'
+        ? 'https://api.dropboxapi.com/oauth2/token'
+        : 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
+
+    const form = new URLSearchParams({
+      client_id: clientId,
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: redirectUri,
+      code_verifier: codeVerifier
+    });
+
+    const clientSecret =
+      provider === 'dropbox' ? process.env.DROPBOX_CLIENT_SECRET : process.env.ONEDRIVE_CLIENT_SECRET;
+    if (clientSecret && clientSecret.trim()) {
+      form.set('client_secret', clientSecret.trim());
+    }
+
+    const tokenRes = await fetch(tokenEndpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form.toString()
+    });
+    const tokenData = await tokenRes.json();
+
+    if (!tokenRes.ok || !tokenData.access_token) {
+      return sendPopupResult(
+        {
+          type: 'OAUTH_AUTH_ERROR',
+          ok: false,
+          provider,
+          error: tokenData.error_description || tokenData.error || 'Token exchange failed'
+        },
+        400
+      );
+    }
+
+    const handoffCode = crypto.randomBytes(24).toString('hex');
+    oauthHandoffCodes.set(handoffCode, {
+      provider,
+      accessToken: tokenData.access_token,
+      expiresIn: tokenData.expires_in || 3600,
+      createdAt: Date.now()
+    });
+
+    return sendPopupResult({
+      type: 'OAUTH_AUTH_SUCCESS',
+      ok: true,
+      provider,
+      handoffCode
+    });
+  } catch (err) {
+    return sendPopupResult({ type: 'OAUTH_AUTH_ERROR', ok: false, error: err.message || 'OAuth callback failure' }, 500);
+  }
+}
+
+apiRouter.post('/oauth/exchange', (req, res) => {
+  cleanupOAuthMaps();
+  const handoffCode = String(req.body?.handoffCode || '').trim();
+  if (!handoffCode) {
+    return res.status(400).json({ ok: false, error: 'Missing handoff code' });
+  }
+  const entry = oauthHandoffCodes.get(handoffCode);
+  oauthHandoffCodes.delete(handoffCode);
+  if (!entry) {
+    return res.status(404).json({ ok: false, error: 'OAuth handoff code expired or invalid' });
+  }
+  return res.json({
+    ok: true,
+    provider: entry.provider,
+    accessToken: entry.accessToken,
+    expiresIn: entry.expiresIn
+  });
+});
 
 // 1. Connection Test Endpoint
 apiRouter.post('/backup/remote/test-connection', async (req, res) => {
   try {
-    const { remoteType, config } = req.body;
-    if (!remoteType || !config) {
-      return res.status(400).json({ ok: false, error: 'Missing remoteType or config' });
+    const { remoteType, config = {} } = req.body || {};
+    if (!remoteType) {
+      return res.status(400).json({ ok: false, error: 'Missing remoteType' });
+    }
+    const bearerToken = extractBearerToken(req);
+
+    if (remoteType === 'google_drive') {
+      if (!bearerToken) {
+        return res.status(401).json({ ok: false, error: 'Google Drive session is not connected. Sign in with Google Drive permission first.' });
+      }
+      const aboutRes = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress),storageQuota', {
+        headers: { Authorization: `Bearer ${bearerToken}` }
+      });
+      if (!aboutRes.ok) {
+        const errText = await aboutRes.text();
+        return res.status(aboutRes.status).json({ ok: false, error: `Google Drive error (${aboutRes.status}): ${errText.substring(0, 220)}` });
+      }
+      const aboutData = await aboutRes.json();
+      return res.json({
+        ok: true,
+        message: `Connected to Google Drive (${aboutData.user?.emailAddress || aboutData.user?.displayName || 'Authorized'})`
+      });
+    }
+
+    if (remoteType === 'onedrive') {
+      if (!bearerToken) {
+        return res.status(401).json({ ok: false, error: 'OneDrive is not connected in this session. Connect via OAuth or enter an access token.' });
+      }
+      const odRes = await fetch('https://graph.microsoft.com/v1.0/me/drive', {
+        headers: { Authorization: `Bearer ${bearerToken}` }
+      });
+      if (!odRes.ok) {
+        const errText = await odRes.text();
+        return res.status(odRes.status).json({ ok: false, error: `OneDrive error (${odRes.status}): ${errText.substring(0, 220)}` });
+      }
+      const odData = await odRes.json();
+      return res.json({
+        ok: true,
+        message: `Connected to OneDrive (${odData.owner?.user?.displayName || odData.driveType || 'Personal'})`
+      });
+    }
+
+    if (remoteType === 'dropbox') {
+      if (!bearerToken) {
+        return res.status(401).json({ ok: false, error: 'Dropbox is not connected in this session. Connect via OAuth or enter an access token.' });
+      }
+      const dbxRes = await fetch('https://api.dropboxapi.com/2/users/get_current_account', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${bearerToken}` }
+      });
+      if (!dbxRes.ok) {
+        const errText = await dbxRes.text();
+        return res.status(dbxRes.status).json({ ok: false, error: `Dropbox error (${dbxRes.status}): ${errText.substring(0, 220)}` });
+      }
+      const dbxData = await dbxRes.json();
+      return res.json({
+        ok: true,
+        message: `Connected to Dropbox (${dbxData.email || dbxData.name?.display_name || 'Account verified'})`
+      });
+    }
+
+    if (remoteType === 'mega') {
+      const { email, password } = config;
+      if (!email || !password) {
+        return res.status(400).json({ ok: false, error: 'MEGA email and session password are required.' });
+      }
+      const storage = new MegaStorage({ email: String(email).trim(), password: String(password), autologin: true });
+      try {
+        await storage.ready;
+        const info = await storage.getAccountInfo();
+        const usedGb = ((info?.spaceUsed || 0) / (1024 ** 3)).toFixed(2);
+        const totalGb = ((info?.spaceTotal || 0) / (1024 ** 3)).toFixed(1);
+        return res.json({
+          ok: true,
+          message: `Connected to MEGA (${email.trim()}) — ${usedGb} GB / ${totalGb} GB used`
+        });
+      } finally {
+        try { storage.close(); } catch {}
+      }
+    }
+
+    if (remoteType === 'pcloud') {
+      const token = bearerToken || String(config.accessToken || '').trim();
+      if (!token) return res.status(401).json({ ok: false, error: 'pCloud access token is required.' });
+      const host = config.region === 'eu' ? 'https://eapi.pcloud.com' : 'https://api.pcloud.com';
+      const pcRes = await fetch(`${host}/userinfo`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const pcData = await pcRes.json();
+      if (!pcRes.ok || pcData.error) {
+        return res.status(400).json({ ok: false, error: pcData.error || `pCloud error HTTP ${pcRes.status}` });
+      }
+      return res.json({ ok: true, message: `Connected to pCloud (${pcData.email || 'Authorized'})` });
+    }
+
+    if (remoteType === 'box') {
+      const token = bearerToken || String(config.accessToken || '').trim();
+      if (!token) return res.status(401).json({ ok: false, error: 'Box access token is required.' });
+      const boxRes = await fetch('https://api.box.com/2.0/users/me', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!boxRes.ok) {
+        const errText = await boxRes.text();
+        return res.status(boxRes.status).json({ ok: false, error: `Box error (${boxRes.status}): ${errText.substring(0, 220)}` });
+      }
+      const boxData = await boxRes.json();
+      return res.json({ ok: true, message: `Connected to Box (${boxData.login || boxData.name || 'Verified'})` });
+    }
+
+    if (remoteType === 'custom_http') {
+      const { endpointUrl } = config;
+      const parsed = validateExternalUrl(endpointUrl);
+      const testUrl = parsed.toString().replace(/\{filename\}|%7Bfilename%7D/g, 'eloqui-ping.json');
+      const headers = { 'User-Agent': 'Eloqui-Backup-Engine' };
+      if (config.authType === 'bearer' && config.authToken) {
+        headers['Authorization'] = `Bearer ${String(config.authToken).trim()}`;
+      } else if (config.authType === 'basic' && config.username) {
+        headers['Authorization'] = `Basic ${Buffer.from(`${config.username}:${config.password || ''}`).toString('base64')}`;
+      } else if (config.authType === 'header' && config.customHeaderName && config.authToken) {
+        headers[String(config.customHeaderName).trim()] = String(config.authToken).trim();
+      }
+      const headRes = await fetch(testUrl, { method: 'HEAD', headers });
+      if (headRes.status < 500) {
+        return res.json({ ok: true, message: `Custom endpoint reachable (HTTP ${headRes.status})` });
+      }
+      return res.status(headRes.status).json({ ok: false, error: `Endpoint returned HTTP ${headRes.status}` });
     }
 
     if (remoteType === 'github') {
@@ -1330,6 +1776,7 @@ apiRouter.post('/backup/remote/test-connection', async (req, res) => {
         headers['Authorization'] = `Basic ${credentials}`;
       }
 
+      validateExternalUrl(serverUrl.trim());
       // Check server using PROPFIND or OPTIONS
       const davRes = await fetch(serverUrl.trim(), {
         method: 'OPTIONS',
@@ -1351,7 +1798,7 @@ apiRouter.post('/backup/remote/test-connection', async (req, res) => {
       }
       
       // Perform S3 HEAD bucket or list query
-      const s3Url = buildS3Url(endpoint, bucket, '', region);
+      const s3Url = buildS3UrlValidated(endpoint, bucket, '', region);
       const urlObj = new URL(s3Url);
       const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
       const dateStamp = amzDate.substring(0, 8);
@@ -1406,6 +1853,7 @@ apiRouter.post('/backup/remote/test-connection', async (req, res) => {
         headers['X-Eloqui-Signature'] = `sha256=${sig}`;
       }
 
+      validateExternalUrl(endpointUrl.trim());
       const whRes = await fetch(endpointUrl.trim(), {
         method: method.toUpperCase(),
         headers,
@@ -1580,19 +2028,13 @@ apiRouter.post('/backup/remote/s3', async (req, res) => {
     }
 
     const cleanPrefix = prefix ? prefix.replace(/^\/+|\/+$/g, '') : '';
-    const key = cleanPrefix ? `${cleanPrefix}/${filename}` : filename;
+    const safeName = sanitizeFilename(filename);
+    const key = cleanPrefix ? `${cleanPrefix}/${safeName}` : safeName;
 
     // Buffer conversion
-    let buffer;
-    if (isBase64) {
-      buffer = Buffer.from(content, 'base64');
-    } else if (typeof content === 'string') {
-      buffer = Buffer.from(content, 'utf8');
-    } else {
-      buffer = Buffer.from(JSON.stringify(content, null, 2), 'utf8');
-    }
+    const buffer = contentToBuffer(content, isBase64);
 
-    const s3Url = buildS3Url(endpoint, bucket, key, region);
+    const s3Url = buildS3UrlValidated(endpoint, bucket, key, region);
     const urlObj = new URL(s3Url);
     const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
     const dateStamp = amzDate.substring(0, 8);
@@ -1658,9 +2100,11 @@ apiRouter.post('/backup/remote/webdav', async (req, res) => {
       buffer = Buffer.from(JSON.stringify(content, null, 2), 'utf8');
     }
 
+    validateExternalUrl(serverUrl.trim());
+    const safeName = sanitizeFilename(filename);
     const cleanBase = serverUrl.trim().replace(/\/+$/, '');
     const cleanPath = path ? path.replace(/^\/+|\/+$/g, '') : '';
-    const fileUrl = cleanPath ? `${cleanBase}/${cleanPath}/${encodeURIComponent(filename)}` : `${cleanBase}/${encodeURIComponent(filename)}`;
+    const fileUrl = cleanPath ? `${cleanBase}/${cleanPath}/${encodeURIComponent(safeName)}` : `${cleanBase}/${encodeURIComponent(safeName)}`;
 
     const headers = {
       'User-Agent': 'Eloqui-Backup-Engine',
@@ -1719,6 +2163,7 @@ apiRouter.post('/backup/remote/webhook', async (req, res) => {
       reqHeaders['X-Eloqui-Signature'] = `sha256=${sig}`;
     }
 
+    validateExternalUrl(endpointUrl.trim());
     const whRes = await fetch(endpointUrl.trim(), {
       method: method.toUpperCase(),
       headers: reqHeaders,
@@ -1741,6 +2186,612 @@ apiRouter.post('/backup/remote/webhook', async (req, res) => {
     }
   } catch (err) {
     console.error('Webhook backup error:', err);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// 5b. Google Drive Remote (Upload, List, Download, Delete)
+async function getOrCreateGoogleDriveFolder(token, folderName) {
+  const safeFolder = String(folderName || 'Eloqui Backups').replace(/['\\]/g, '').trim() || 'Eloqui Backups';
+  const q = `mimeType='application/vnd.google-apps.folder' and name='${safeFolder}' and trashed=false`;
+  const searchRes = await fetch(
+    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=5`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  if (!searchRes.ok) {
+    const errText = await searchRes.text();
+    throw new Error(`Google Drive folder lookup failed (${searchRes.status}): ${errText.substring(0, 200)}`);
+  }
+  const searchData = await searchRes.json();
+  if (searchData.files && searchData.files.length > 0) {
+    return searchData.files[0].id;
+  }
+
+  const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      name: safeFolder,
+      mimeType: 'application/vnd.google-apps.folder'
+    })
+  });
+  if (!createRes.ok) {
+    const errText = await createRes.text();
+    throw new Error(`Google Drive folder creation failed (${createRes.status}): ${errText.substring(0, 200)}`);
+  }
+  const folder = await createRes.json();
+  return folder.id;
+}
+
+apiRouter.post('/backup/remote/google-drive', async (req, res) => {
+  try {
+    const token = extractBearerToken(req);
+    if (!token) return res.status(401).json({ ok: false, error: 'Google Drive authorization required' });
+
+    const { folderName = 'Eloqui Backups', filename, content, isBase64, contentType = 'application/json', overwriteExisting = false } = req.body || {};
+    if (!filename || content === undefined) {
+      return res.status(400).json({ ok: false, error: 'Filename and content are required' });
+    }
+
+    const safeName = sanitizeFilename(filename);
+    const folderId = await getOrCreateGoogleDriveFolder(token, folderName);
+    const buffer = contentToBuffer(content, isBase64);
+
+    // Check if matching file already exists inside folder
+    const escapedName = safeName.replace(/['\\]/g, '');
+    const existingRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(`'${folderId}' in parents and name='${escapedName}' and trashed=false`)}&fields=files(id,name,webViewLink)`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    const existingData = existingRes.ok ? await existingRes.json() : { files: [] };
+    const existingFile = existingData.files?.[0];
+
+    const boundary = `eloqui_${crypto.randomBytes(12).toString('hex')}`;
+    const metadata = existingFile && overwriteExisting
+      ? { name: safeName }
+      : { name: safeName, parents: [folderId] };
+
+    const pre = Buffer.from(
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: ${contentType}\r\n\r\n`,
+      'utf8'
+    );
+    const post = Buffer.from(`\r\n--${boundary}--`, 'utf8');
+    const multipartBody = Buffer.concat([pre, buffer, post]);
+
+    const uploadUrl = existingFile && overwriteExisting
+      ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingFile.id)}?uploadType=multipart&fields=id,name,webViewLink,size`
+      : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink,size';
+
+    const uploadRes = await fetch(uploadUrl, {
+      method: existingFile && overwriteExisting ? 'PATCH' : 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': `multipart/related; boundary=${boundary}`,
+        'Content-Length': multipartBody.length.toString()
+      },
+      body: multipartBody
+    });
+
+    if (!uploadRes.ok) {
+      const errText = await uploadRes.text();
+      return res.status(uploadRes.status).json({ ok: false, error: `Google Drive upload failed (${uploadRes.status}): ${errText.substring(0, 240)}` });
+    }
+    const fileData = await uploadRes.json();
+    return res.json({
+      ok: true,
+      fileId: fileData.id,
+      filename: fileData.name,
+      htmlUrl: fileData.webViewLink || `https://drive.google.com/file/d/${fileData.id}/view`
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+apiRouter.get('/backup/remote/google-drive/list', async (req, res) => {
+  try {
+    const token = extractBearerToken(req);
+    if (!token) return res.status(401).json({ ok: false, error: 'Google Drive authorization required' });
+    const folderName = String(req.query.folderName || 'Eloqui Backups');
+    const folderId = await getOrCreateGoogleDriveFolder(token, folderName);
+    const listRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(`'${folderId}' in parents and trashed=false`)}&orderBy=modifiedTime desc&pageSize=30&fields=files(id,name,size,modifiedTime,webViewLink)`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (!listRes.ok) {
+      const errText = await listRes.text();
+      return res.status(listRes.status).json({ ok: false, error: `Google Drive list failed (${listRes.status}): ${errText.substring(0, 200)}` });
+    }
+    const data = await listRes.json();
+    return res.json({
+      ok: true,
+      files: (data.files || []).map((f) => ({
+        id: f.id,
+        name: f.name,
+        size: Number(f.size || 0),
+        modifiedTime: f.modifiedTime,
+        webUrl: f.webViewLink
+      }))
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+apiRouter.post('/backup/remote/google-drive/download', async (req, res) => {
+  try {
+    const token = extractBearerToken(req);
+    if (!token) return res.status(401).json({ ok: false, error: 'Google Drive authorization required' });
+    const fileId = String(req.body?.fileId || '').trim();
+    if (!fileId) return res.status(400).json({ ok: false, error: 'fileId is required' });
+    const dlRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (!dlRes.ok) {
+      const errText = await dlRes.text();
+      return res.status(dlRes.status).json({ ok: false, error: `Google Drive download failed (${dlRes.status}): ${errText.substring(0, 200)}` });
+    }
+    const arrBuf = await dlRes.arrayBuffer();
+    return res.json({ ok: true, contentBase64: Buffer.from(arrBuf).toString('base64') });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+apiRouter.delete('/backup/remote/google-drive/file/:fileId', async (req, res) => {
+  try {
+    const token = extractBearerToken(req);
+    if (!token) return res.status(401).json({ ok: false, error: 'Google Drive authorization required' });
+    const fileId = String(req.params.fileId || '').trim();
+    if (!fileId) return res.status(400).json({ ok: false, error: 'fileId is required' });
+    const delRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!delRes.ok && delRes.status !== 204) {
+      const errText = await delRes.text();
+      return res.status(delRes.status).json({ ok: false, error: `Google Drive delete failed (${delRes.status}): ${errText.substring(0, 200)}` });
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// 5c. Dropbox Remote (Upload, List, Download)
+apiRouter.post('/backup/remote/dropbox', async (req, res) => {
+  try {
+    const token = extractBearerToken(req);
+    if (!token) return res.status(401).json({ ok: false, error: 'Dropbox access token required' });
+
+    const { folderPath = '/Eloqui Backups', filename, content, isBase64 } = req.body || {};
+    if (!filename || content === undefined) {
+      return res.status(400).json({ ok: false, error: 'Filename and content are required' });
+    }
+
+    const safeName = sanitizeFilename(filename);
+    const cleanFolder = '/' + String(folderPath || 'Eloqui Backups').replace(/^\/+|\/+$/g, '');
+    const dropboxPath = cleanFolder === '/' ? `/${safeName}` : `${cleanFolder}/${safeName}`;
+    const buffer = contentToBuffer(content, isBase64);
+
+    const upRes = await fetch('https://content.dropboxapi.com/2/files/upload', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/octet-stream',
+        'Dropbox-API-Arg': JSON.stringify({
+          path: dropboxPath,
+          mode: 'overwrite',
+          autorename: false,
+          mute: true
+        })
+      },
+      body: buffer
+    });
+
+    const upData = await upRes.json();
+    if (!upRes.ok) {
+      return res.status(upRes.status).json({ ok: false, error: upData.error_summary || `Dropbox upload failed (${upRes.status})` });
+    }
+    return res.json({
+      ok: true,
+      id: upData.id,
+      path: upData.path_display,
+      htmlUrl: `https://www.dropbox.com/home${encodeURI(upData.path_display || dropboxPath)}`
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+apiRouter.get('/backup/remote/dropbox/list', async (req, res) => {
+  try {
+    const token = extractBearerToken(req);
+    if (!token) return res.status(401).json({ ok: false, error: 'Dropbox access token required' });
+    const cleanFolder = '/' + String(req.query.folderPath || 'Eloqui Backups').replace(/^\/+|\/+$/g, '');
+
+    const listRes = await fetch('https://api.dropboxapi.com/2/files/list_folder', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ path: cleanFolder === '/' ? '' : cleanFolder, recursive: false })
+    });
+    if (listRes.status === 409) {
+      return res.json({ ok: true, files: [] });
+    }
+    const data = await listRes.json();
+    if (!listRes.ok) {
+      return res.status(listRes.status).json({ ok: false, error: data.error_summary || 'Dropbox list failed' });
+    }
+    const files = (data.entries || [])
+      .filter((e) => e['.tag'] === 'file')
+      .map((f) => ({
+        id: f.path_lower || f.id,
+        name: f.name,
+        size: Number(f.size || 0),
+        modifiedTime: f.server_modified
+      }));
+    return res.json({ ok: true, files });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+apiRouter.post('/backup/remote/dropbox/download', async (req, res) => {
+  try {
+    const token = extractBearerToken(req);
+    if (!token) return res.status(401).json({ ok: false, error: 'Dropbox access token required' });
+    const filePath = String(req.body?.fileId || '').trim();
+    if (!filePath) return res.status(400).json({ ok: false, error: 'Dropbox file path is required' });
+
+    const dlRes = await fetch('https://content.dropboxapi.com/2/files/download', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Dropbox-API-Arg': JSON.stringify({ path: filePath })
+      }
+    });
+    if (!dlRes.ok) {
+      const errText = await dlRes.text();
+      return res.status(dlRes.status).json({ ok: false, error: `Dropbox download failed (${dlRes.status}): ${errText.substring(0, 200)}` });
+    }
+    const arrBuf = await dlRes.arrayBuffer();
+    return res.json({ ok: true, contentBase64: Buffer.from(arrBuf).toString('base64') });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// 5d. OneDrive Remote (Microsoft Graph Upload, List, Download)
+apiRouter.post('/backup/remote/onedrive', async (req, res) => {
+  try {
+    const token = extractBearerToken(req);
+    if (!token) return res.status(401).json({ ok: false, error: 'OneDrive access token required' });
+
+    const { folderPath = 'Eloqui Backups', filename, content, isBase64, contentType = 'application/octet-stream' } = req.body || {};
+    if (!filename || content === undefined) {
+      return res.status(400).json({ ok: false, error: 'Filename and content are required' });
+    }
+
+    const safeName = sanitizeFilename(filename);
+    const cleanFolder = String(folderPath || 'Eloqui Backups').replace(/^\/+|\/+$/g, '');
+    const remotePath = cleanFolder ? `${cleanFolder}/${safeName}` : safeName;
+    const encodedPath = remotePath.split('/').map(encodeURIComponent).join('/');
+    const buffer = contentToBuffer(content, isBase64);
+
+    const upRes = await fetch(`https://graph.microsoft.com/v1.0/me/drive/root:/${encodedPath}:/content`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': contentType
+      },
+      body: buffer
+    });
+    const upData = await upRes.json();
+    if (!upRes.ok) {
+      return res.status(upRes.status).json({ ok: false, error: upData.error?.message || `OneDrive upload failed (${upRes.status})` });
+    }
+    return res.json({
+      ok: true,
+      id: upData.id,
+      htmlUrl: upData.webUrl
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+apiRouter.get('/backup/remote/onedrive/list', async (req, res) => {
+  try {
+    const token = extractBearerToken(req);
+    if (!token) return res.status(401).json({ ok: false, error: 'OneDrive access token required' });
+    const cleanFolder = String(req.query.folderPath || 'Eloqui Backups').replace(/^\/+|\/+$/g, '');
+    const encodedFolder = cleanFolder.split('/').map(encodeURIComponent).join('/');
+    const url = cleanFolder
+      ? `https://graph.microsoft.com/v1.0/me/drive/root:/${encodedFolder}:/children`
+      : 'https://graph.microsoft.com/v1.0/me/drive/root/children';
+    const listRes = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (listRes.status === 404) {
+      return res.json({ ok: true, files: [] });
+    }
+    const data = await listRes.json();
+    if (!listRes.ok) {
+      return res.status(listRes.status).json({ ok: false, error: data.error?.message || 'OneDrive list failed' });
+    }
+    const files = (data.value || [])
+      .filter((item) => item.file)
+      .map((f) => ({
+        id: f.id,
+        name: f.name,
+        size: Number(f.size || 0),
+        modifiedTime: f.lastModifiedDateTime,
+        webUrl: f.webUrl
+      }));
+    return res.json({ ok: true, files });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+apiRouter.post('/backup/remote/onedrive/download', async (req, res) => {
+  try {
+    const token = extractBearerToken(req);
+    if (!token) return res.status(401).json({ ok: false, error: 'OneDrive access token required' });
+    const itemId = String(req.body?.fileId || '').trim();
+    if (!itemId) return res.status(400).json({ ok: false, error: 'OneDrive item ID is required' });
+
+    const dlRes = await fetch(`https://graph.microsoft.com/v1.0/me/drive/items/${encodeURIComponent(itemId)}/content`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!dlRes.ok) {
+      const errText = await dlRes.text();
+      return res.status(dlRes.status).json({ ok: false, error: `OneDrive download failed (${dlRes.status}): ${errText.substring(0, 200)}` });
+    }
+    const arrBuf = await dlRes.arrayBuffer();
+    return res.json({ ok: true, contentBase64: Buffer.from(arrBuf).toString('base64') });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// 5e. MEGA Remote (Upload, List, Download via megajs)
+async function getOrCreateMegaFolder(storage, folderName) {
+  const cleanName = String(folderName || 'Eloqui Backups').replace(/[/\\]/g, '').trim() || 'Eloqui Backups';
+  const existing = (storage.root.children || []).find((c) => c.directory && c.name === cleanName);
+  if (existing) return existing;
+  return await storage.mkdir(cleanName);
+}
+
+apiRouter.post('/backup/remote/mega', async (req, res) => {
+  const { email, password, folderName = 'Eloqui Backups', filename, content, isBase64 } = req.body || {};
+  if (!email || !password || !filename || content === undefined) {
+    return res.status(400).json({ ok: false, error: 'MEGA email, password, filename, and content are required' });
+  }
+  const storage = new MegaStorage({ email: String(email).trim(), password: String(password), autologin: true });
+  try {
+    await storage.ready;
+    const folder = await getOrCreateMegaFolder(storage, folderName);
+    const safeName = sanitizeFilename(filename);
+    const buffer = contentToBuffer(content, isBase64);
+    const uploadedFile = await folder.upload({ name: safeName, size: buffer.length }, buffer).complete;
+    return res.json({
+      ok: true,
+      fileId: uploadedFile.nodeId,
+      filename: uploadedFile.name
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message || 'MEGA upload failed' });
+  } finally {
+    try { storage.close(); } catch {}
+  }
+});
+
+apiRouter.post('/backup/remote/mega/list', async (req, res) => {
+  const { email, password, folderName = 'Eloqui Backups' } = req.body || {};
+  if (!email || !password) {
+    return res.status(400).json({ ok: false, error: 'MEGA email and password are required' });
+  }
+  const storage = new MegaStorage({ email: String(email).trim(), password: String(password), autologin: true });
+  try {
+    await storage.ready;
+    const cleanName = String(folderName || 'Eloqui Backups').replace(/[/\\]/g, '').trim() || 'Eloqui Backups';
+    const folder = (storage.root.children || []).find((c) => c.directory && c.name === cleanName);
+    if (!folder) return res.json({ ok: true, files: [] });
+    const files = (folder.children || [])
+      .filter((c) => !c.directory)
+      .map((f) => ({
+        id: f.nodeId,
+        name: f.name,
+        size: Number(f.size || 0),
+        modifiedTime: f.timestamp ? new Date(f.timestamp * 1000).toISOString() : undefined
+      }));
+    return res.json({ ok: true, files });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message || 'MEGA list failed' });
+  } finally {
+    try { storage.close(); } catch {}
+  }
+});
+
+apiRouter.post('/backup/remote/mega/download', async (req, res) => {
+  const { email, password, fileId } = req.body || {};
+  if (!email || !password || !fileId) {
+    return res.status(400).json({ ok: false, error: 'MEGA credentials and fileId are required' });
+  }
+  const storage = new MegaStorage({ email: String(email).trim(), password: String(password), autologin: true });
+  try {
+    await storage.ready;
+    const target = storage.files[String(fileId)];
+    if (!target) {
+      return res.status(404).json({ ok: false, error: 'MEGA file not found' });
+    }
+    const buffer = await target.downloadBuffer({});
+    return res.json({ ok: true, contentBase64: buffer.toString('base64') });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message || 'MEGA download failed' });
+  } finally {
+    try { storage.close(); } catch {}
+  }
+});
+
+// 5f. pCloud Remote
+apiRouter.post('/backup/remote/pcloud', async (req, res) => {
+  try {
+    const token = extractBearerToken(req) || String(req.body?.accessToken || '').trim();
+    if (!token) return res.status(401).json({ ok: false, error: 'pCloud access token required' });
+    const { region = 'us', folderPath = '/Eloqui Backups', filename, content, isBase64 } = req.body || {};
+    if (!filename || content === undefined) {
+      return res.status(400).json({ ok: false, error: 'Filename and content are required' });
+    }
+
+    const host = region === 'eu' ? 'https://eapi.pcloud.com' : 'https://api.pcloud.com';
+    const cleanPath = '/' + String(folderPath || 'Eloqui Backups').replace(/^\/+|\/+$/g, '');
+    await fetch(`${host}/createfolderifnotexists?path=${encodeURIComponent(cleanPath)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+
+    const safeName = sanitizeFilename(filename);
+    const buffer = contentToBuffer(content, isBase64);
+    const form = new FormData();
+    form.append('path', cleanPath);
+    form.append('filename', safeName);
+    form.append('file', new Blob([buffer]), safeName);
+
+    const upRes = await fetch(`${host}/uploadfile`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form
+    });
+    const upData = await upRes.json();
+    if (!upRes.ok || upData.error) {
+      return res.status(400).json({ ok: false, error: upData.error || `pCloud upload failed (${upRes.status})` });
+    }
+    return res.json({
+      ok: true,
+      fileId: upData.fileids?.[0],
+      path: `${cleanPath}/${safeName}`
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// 5g. Box Remote
+apiRouter.post('/backup/remote/box', async (req, res) => {
+  try {
+    const token = extractBearerToken(req) || String(req.body?.accessToken || '').trim();
+    if (!token) return res.status(401).json({ ok: false, error: 'Box access token required' });
+    const { folderId = '0', filename, content, isBase64 } = req.body || {};
+    if (!filename || content === undefined) {
+      return res.status(400).json({ ok: false, error: 'Filename and content are required' });
+    }
+
+    const safeName = sanitizeFilename(filename);
+    const buffer = contentToBuffer(content, isBase64);
+    const form = new FormData();
+    form.append(
+      'attributes',
+      JSON.stringify({ name: safeName, parent: { id: String(folderId || '0').trim() } })
+    );
+    form.append('file', new Blob([buffer]), safeName);
+
+    const upRes = await fetch('https://upload.box.com/api/2.0/files/content', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form
+    });
+    const upData = await upRes.json();
+    if (!upRes.ok) {
+      return res.status(upRes.status).json({ ok: false, error: upData.message || `Box upload failed (${upRes.status})` });
+    }
+    const entry = upData.entries?.[0];
+    return res.json({
+      ok: true,
+      fileId: entry?.id,
+      htmlUrl: entry?.id ? `https://app.box.com/file/${entry.id}` : undefined
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// 5h. Custom HTTP / REST Storage Remote
+apiRouter.post('/backup/remote/custom-http', async (req, res) => {
+  try {
+    const {
+      endpointUrl,
+      method = 'PUT',
+      authType = 'bearer',
+      authToken,
+      username,
+      password,
+      customHeaderName,
+      customHeaders = {},
+      filename,
+      content,
+      isBase64,
+      contentType = 'application/json'
+    } = req.body || {};
+
+    if (!endpointUrl || !filename || content === undefined) {
+      return res.status(400).json({ ok: false, error: 'Endpoint URL, filename, and content are required' });
+    }
+
+    const parsedBase = validateExternalUrl(endpointUrl);
+    const safeName = sanitizeFilename(filename);
+    const targetUrl = parsedBase.toString().includes('{filename}')
+      ? parsedBase.toString().replace(/\{filename\}/g, encodeURIComponent(safeName))
+      : parsedBase.toString().includes('%7Bfilename%7D')
+        ? parsedBase.toString().replace(/%7Bfilename%7D/g, encodeURIComponent(safeName))
+        : `${parsedBase.toString().replace(/\/+$/, '')}/${encodeURIComponent(safeName)}`;
+
+    validateExternalUrl(targetUrl);
+    const buffer = contentToBuffer(content, isBase64);
+
+    const reqHeaders = {
+      'User-Agent': 'Eloqui-Backup-Engine',
+      'Content-Type': contentType,
+      'X-Eloqui-Filename': safeName,
+      ...(customHeaders && typeof customHeaders === 'object' ? customHeaders : {})
+    };
+
+    if (authType === 'bearer' && authToken) {
+      reqHeaders['Authorization'] = `Bearer ${String(authToken).trim()}`;
+    } else if (authType === 'basic' && username) {
+      reqHeaders['Authorization'] = `Basic ${Buffer.from(`${username}:${password || ''}`).toString('base64')}`;
+    } else if (authType === 'header' && customHeaderName && authToken) {
+      reqHeaders[String(customHeaderName).trim()] = String(authToken).trim();
+    }
+
+    const httpMethod = String(method || 'PUT').toUpperCase() === 'POST' ? 'POST' : 'PUT';
+    const upRes = await fetch(targetUrl, {
+      method: httpMethod,
+      headers: reqHeaders,
+      body: buffer
+    });
+
+    const respText = await upRes.text();
+    if (!upRes.ok) {
+      return res.status(upRes.status).json({
+        ok: false,
+        error: `Custom endpoint returned HTTP ${upRes.status}: ${respText.substring(0, 240)}`
+      });
+    }
+    return res.json({
+      ok: true,
+      url: targetUrl,
+      statusCode: upRes.status,
+      message: `Uploaded ${safeName} (HTTP ${upRes.status})`
+    });
+  } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });
   }
 });
@@ -1958,6 +3009,7 @@ Write the prose now:`;
   }
 });
 
-module.exports = { apiRouter };
+module.exports = { apiRouter, oauthCallbackHandler };
+
 
 

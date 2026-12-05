@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import JSZip from 'jszip';
+import { marked } from 'marked';
 import { Chapter } from './storage.service';
 
 @Injectable({
@@ -8,9 +9,12 @@ import { Chapter } from './storage.service';
 export class ImportService {
 
   async importFile(file: File): Promise<{ title: string, chapters: Chapter[] }> {
-    if (file.name.endsWith('.txt')) {
+    const lowerName = file.name.toLowerCase();
+    if (lowerName.endsWith('.txt')) {
       return this.importTxt(file);
-    } else if (file.name.endsWith('.epub')) {
+    } else if (lowerName.endsWith('.md') || lowerName.endsWith('.markdown')) {
+      return this.importMarkdown(file);
+    } else if (lowerName.endsWith('.epub')) {
       return this.importEpub(file);
     } else {
       throw new Error('Unsupported file type');
@@ -19,7 +23,7 @@ export class ImportService {
 
   private async importTxt(file: File): Promise<{ title: string, chapters: Chapter[] }> {
     const text = await file.text();
-    const title = file.name.replace('.txt', '');
+    const title = file.name.replace(/\.txt$/i, '');
     
     // Convert to simple HTML paragraphs
     const content = text.split(/\n\s*\n/)
@@ -30,11 +34,85 @@ export class ImportService {
     const chapter: Chapter = {
         id: crypto.randomUUID(),
         title: title,
-        content: content,
+        content: content || '<p></p>',
         lastModified: Date.now()
     };
 
     return { title, chapters: [chapter] };
+  }
+
+  private async importMarkdown(file: File): Promise<{ title: string, chapters: Chapter[] }> {
+    const raw = (await file.text()).replace(/\r\n/g, '\n');
+    let docTitle = file.name.replace(/\.(md|markdown)$/i, '') || 'Imported Markdown';
+
+    // Extract leading H1 as document title when present
+    const lines = raw.split('\n');
+    let bodyLines = lines;
+    const firstNonEmptyIdx = lines.findIndex(l => l.trim().length > 0);
+    if (firstNonEmptyIdx !== -1) {
+      const firstLine = lines[firstNonEmptyIdx].trim();
+      const h1Match = /^#\s+(.+)$/.exec(firstLine);
+      if (h1Match) {
+        docTitle = h1Match[1].trim();
+      }
+    }
+
+    // Check if there are multiple H2 or H1 chapter breaks
+    const h2Matches = raw.match(/^##\s+.+$/gm) || [];
+    const h1Matches = raw.match(/^#\s+.+$/gm) || [];
+    const splitLevel = h2Matches.length >= 2 ? 2 : (h1Matches.length >= 2 ? 1 : 0);
+
+    const chapters: Chapter[] = [];
+    const sanitizeHtml = (html: string) => html.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
+
+    if (splitLevel > 0) {
+      const headingPrefix = splitLevel === 2 ? '## ' : '# ';
+      let currentTitle = docTitle;
+      let currentBuffer: string[] = [];
+
+      for (let i = 0; i < bodyLines.length; i++) {
+        const line = bodyLines[i];
+        if (line.startsWith(headingPrefix)) {
+          if (currentBuffer.join('\n').trim().length > 0) {
+            const parsedHtml = sanitizeHtml(marked.parse(currentBuffer.join('\n'), { async: false }) as string);
+            chapters.push({
+              id: crypto.randomUUID(),
+              title: currentTitle,
+              content: parsedHtml || '<p></p>',
+              lastModified: Date.now()
+            });
+          }
+          currentTitle = line.slice(headingPrefix.length).trim() || `Chapter ${chapters.length + 1}`;
+          currentBuffer = [];
+        } else {
+          // Skip duplicating top-level H1 if splitting by H2 and H1 was already extracted as docTitle
+          if (splitLevel === 2 && i === firstNonEmptyIdx && /^#\s+/.test(line.trim())) {
+            continue;
+          }
+          currentBuffer.push(line);
+        }
+      }
+
+      if (currentBuffer.join('\n').trim().length > 0 || chapters.length === 0) {
+        const parsedHtml = sanitizeHtml(marked.parse(currentBuffer.join('\n'), { async: false }) as string);
+        chapters.push({
+          id: crypto.randomUUID(),
+          title: currentTitle,
+          content: parsedHtml || '<p></p>',
+          lastModified: Date.now()
+        });
+      }
+    } else {
+      const parsedHtml = sanitizeHtml(marked.parse(raw, { async: false }) as string);
+      chapters.push({
+        id: crypto.randomUUID(),
+        title: docTitle,
+        content: parsedHtml || '<p></p>',
+        lastModified: Date.now()
+      });
+    }
+
+    return { title: docTitle, chapters };
   }
 
   private async importEpub(file: File): Promise<{ title: string, chapters: Chapter[] }> {
@@ -185,71 +263,71 @@ export class ImportService {
       const stats = ao3Tags['Stats'] || '';
 
       const ratingBadgeClass = rating.includes('General') 
-        ? 'bg-emerald-100 text-emerald-800' 
+        ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' 
         : rating.includes('Teen') 
-        ? 'bg-amber-100 text-amber-800' 
+        ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300' 
         : rating.includes('Mature') 
-        ? 'bg-orange-100 text-orange-800' 
-        : 'bg-rose-100 text-rose-800';
+        ? 'bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300' 
+        : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300';
 
       let prefaceHtml = `
         <div class="ao3-preface-container space-y-6 pb-6">
-          <div class="text-center space-y-2 border-b border-gray-100 pb-5">
-            <h1 class="text-3xl font-bold font-serif text-gray-900">${title}</h1>
-            <p class="text-base text-gray-600 font-medium">by <span class="text-purple-700 font-semibold">${ao3Author}</span></p>
-            ${ao3Url ? `<p class="text-xs text-purple-600 hover:underline"><a href="${ao3Url}" target="_blank" rel="noopener noreferrer">View Original on Archive of Our Own ↗</a></p>` : ''}
+          <div class="text-center space-y-2 border-b border-gray-100 dark:border-[#363430] pb-5">
+            <h1 class="text-3xl font-bold font-serif text-gray-900 dark:text-[#faf8f5]">${title}</h1>
+            <p class="text-base text-gray-600 dark:text-[#d6d0c4] font-medium">by <span class="text-purple-700 dark:text-purple-300 font-semibold">${ao3Author}</span></p>
+            ${ao3Url ? `<p class="text-xs text-purple-600 dark:text-purple-300 hover:underline"><a href="${ao3Url}" target="_blank" rel="noopener noreferrer">View Original on Archive of Our Own ↗</a></p>` : ''}
           </div>
 
           <!-- AO3 Tags Metadata Grid -->
-          <div class="bg-gray-50/90 rounded-2xl p-5 border border-gray-200 text-xs space-y-3 font-sans shadow-2xs">
+          <div class="bg-gray-50/90 dark:bg-[#272522] rounded-2xl p-5 border border-gray-200 dark:border-[#363430] text-xs space-y-3 font-sans shadow-2xs">
             ${rating ? `
               <div class="flex items-center gap-2">
-                <span class="font-bold text-gray-500 w-24 shrink-0">Rating:</span>
+                <span class="font-bold text-gray-500 dark:text-[#a8a195] w-24 shrink-0">Rating:</span>
                 <span class="px-2.5 py-0.5 rounded-full font-bold ${ratingBadgeClass}">${rating}</span>
               </div>
             ` : ''}
 
             ${warnings ? `
               <div class="flex items-center gap-2">
-                <span class="font-bold text-gray-500 w-24 shrink-0">Warnings:</span>
-                <span class="px-2.5 py-0.5 rounded-full font-medium bg-red-50 text-red-700 border border-red-200">${warnings}</span>
+                <span class="font-bold text-gray-500 dark:text-[#a8a195] w-24 shrink-0">Warnings:</span>
+                <span class="px-2.5 py-0.5 rounded-full font-medium bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/70">${warnings}</span>
               </div>
             ` : ''}
 
             ${categories ? `
               <div class="flex items-center gap-2">
-                <span class="font-bold text-gray-500 w-24 shrink-0">Categories:</span>
-                <span class="font-semibold text-gray-800">${categories}</span>
+                <span class="font-bold text-gray-500 dark:text-[#a8a195] w-24 shrink-0">Categories:</span>
+                <span class="font-semibold text-gray-800 dark:text-[#f3efe6]">${categories}</span>
               </div>
             ` : ''}
 
             ${fandom ? `
               <div class="flex items-center gap-2">
-                <span class="font-bold text-gray-500 w-24 shrink-0">Fandom:</span>
-                <span class="px-2.5 py-0.5 rounded-lg bg-purple-100 text-purple-800 font-semibold">${fandom}</span>
+                <span class="font-bold text-gray-500 dark:text-[#a8a195] w-24 shrink-0">Fandom:</span>
+                <span class="px-2.5 py-0.5 rounded-lg bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 font-semibold">${fandom}</span>
               </div>
             ` : ''}
 
             ${relationships ? `
               <div class="flex items-start gap-2">
-                <span class="font-bold text-gray-500 w-24 shrink-0 mt-0.5">Relationships:</span>
+                <span class="font-bold text-gray-500 dark:text-[#a8a195] w-24 shrink-0 mt-0.5">Relationships:</span>
                 <div class="flex flex-wrap gap-1.5">
-                  ${relationships.split(',').map(r => `<span class="px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md border border-blue-100 font-medium">${r.trim()}</span>`).join('')}
+                  ${relationships.split(',').map(r => `<span class="px-2 py-0.5 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 rounded-md border border-blue-100 dark:border-blue-800/70 font-medium">${r.trim()}</span>`).join('')}
                 </div>
               </div>
             ` : ''}
 
             ${tags ? `
               <div class="flex items-start gap-2">
-                <span class="font-bold text-gray-500 w-24 shrink-0 mt-0.5">Tags:</span>
+                <span class="font-bold text-gray-500 dark:text-[#a8a195] w-24 shrink-0 mt-0.5">Tags:</span>
                 <div class="flex flex-wrap gap-1">
-                  ${tags.split(',').map(t => `<span class="px-2 py-0.5 bg-gray-200 text-gray-700 rounded text-[11px]">${t.trim()}</span>`).join('')}
+                  ${tags.split(',').map(t => `<span class="px-2 py-0.5 bg-gray-200 dark:bg-[#2e2c28] text-gray-700 dark:text-[#d6d0c4] dark:border dark:border-[#423f38] rounded text-[11px]">${t.trim()}</span>`).join('')}
                 </div>
               </div>
             ` : ''}
 
             ${stats ? `
-              <div class="pt-2 border-t border-gray-200 flex flex-wrap gap-4 text-[11px] text-gray-500 font-mono">
+              <div class="pt-2 border-t border-gray-200 dark:border-[#363430] flex flex-wrap gap-4 text-[11px] text-gray-500 dark:text-[#a8a195] font-mono">
                 ${stats.replace(/\s+/g, ' ')}
               </div>
             ` : ''}
@@ -258,8 +336,8 @@ export class ImportService {
           <!-- Summary Block -->
           ${ao3Summary ? `
             <div class="space-y-2">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-400 font-sans">Summary</h3>
-              <blockquote class="p-4 bg-purple-50/50 border-l-4 border-purple-500 text-gray-800 italic rounded-r-xl leading-relaxed">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-[#a8a195] font-sans">Summary</h3>
+              <blockquote class="p-4 bg-purple-50/50 dark:bg-purple-950/30 border-l-4 border-purple-500 text-gray-800 dark:text-[#e5dfd2] italic rounded-r-xl leading-relaxed">
                 ${ao3Summary}
               </blockquote>
             </div>
@@ -299,7 +377,7 @@ export class ImportService {
         if (notesEl) {
           const notesText = notesEl.textContent?.trim();
           if (notesText && notesText.length > 5) {
-            notesHtml = `<div class="p-3 my-4 bg-amber-50/70 border border-amber-200 rounded-xl text-xs text-amber-900 leading-relaxed font-sans"><strong>Chapter Notes:</strong> ${cleanElementInnerHtml(notesEl)}</div>`;
+            notesHtml = `<div class="ao3-chapter-notes p-3 my-4 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl text-xs text-amber-900 dark:text-amber-200 leading-relaxed font-sans"><strong>Chapter Notes:</strong> ${cleanElementInnerHtml(notesEl)}</div>`;
           }
           notesEl.remove();
         }
@@ -311,7 +389,7 @@ export class ImportService {
           mainContainer.querySelectorAll('p, blockquote, hr').forEach(el => {
             const tag = el.tagName.toLowerCase();
             if (tag === 'hr') {
-              paragraphs.push('<hr class="my-8 border-gray-300" />');
+              paragraphs.push('<hr class="my-8 border-gray-300 dark:border-[#423f38]" />');
             } else {
               const text = el.textContent?.trim() || '';
               if (text.length > 0) {
@@ -350,7 +428,7 @@ export class ImportService {
         body.querySelectorAll('p, blockquote, hr, div').forEach(el => {
           const tag = el.tagName.toLowerCase();
           if (tag === 'hr') {
-            paragraphs.push('<hr class="my-8 border-gray-300" />');
+            paragraphs.push('<hr class="my-8 border-gray-300 dark:border-[#423f38]" />');
           } else if (tag === 'p' || tag === 'blockquote') {
             const text = el.textContent?.trim() || '';
             if (text.length > 0) {

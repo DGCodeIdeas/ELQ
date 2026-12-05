@@ -27,10 +27,18 @@ import { marked } from 'marked';
     ::ng-deep .chat-markdown h1 { font-size: 1.5em; font-weight: 700; margin-top: 1em; margin-bottom: 0.5em; letter-spacing: -0.025em; }
     ::ng-deep .chat-markdown h2 { font-size: 1.25em; font-weight: 600; margin-top: 0.8em; margin-bottom: 0.4em; letter-spacing: -0.015em; }
     ::ng-deep .chat-markdown p { margin-bottom: 1em; line-height: 1.75; color: #374151; }
-    .dark ::ng-deep .chat-markdown p { color: #f3efe6; }
-    .dark ::ng-deep .chat-markdown h1, .dark ::ng-deep .chat-markdown h2, .dark ::ng-deep .chat-markdown strong { color: #faf8f5; }
     ::ng-deep .chat-markdown ul, ::ng-deep .chat-markdown ol { margin-bottom: 1em; padding-left: 1.25em; }
     ::ng-deep .chat-markdown li { margin-bottom: 0.25em; }
+    :host-context(.dark) ::ng-deep .chat-markdown p,
+    :host-context(.dark) ::ng-deep .chat-markdown li { color: #f3efe6; }
+    :host-context(.dark) ::ng-deep .chat-markdown h1,
+    :host-context(.dark) ::ng-deep .chat-markdown h2,
+    :host-context(.dark) ::ng-deep .chat-markdown h3,
+    :host-context(.dark) ::ng-deep .chat-markdown strong { color: #faf8f5; }
+    :host-context(.dark) ::ng-deep .chat-markdown a { color: #c4b5fd; }
+    :host-context(.dark) ::ng-deep .chat-markdown blockquote { color: #d6d0c4; border-left-color: #423f38; }
+    :host-context(.dark) ::ng-deep .chat-markdown code { color: #f3efe6; background-color: #272522; padding: 0.125rem 0.375rem; border-radius: 0.25rem; }
+    :host-context(.dark) ::ng-deep .chat-markdown pre { background-color: #272522; color: #f3efe6; border: 1px solid #363430; }
   `],
   template: `
     <div class="h-full flex flex-col bg-white dark:bg-[#1f1e1b] text-gray-900 dark:text-[#f3efe6] font-sans w-full relative">
@@ -73,7 +81,7 @@ import { marked } from 'marked';
             (click)="setMode('assist')" 
             [class]="mode() === 'assist' 
               ? 'bg-purple-600 text-white font-semibold shadow-xs' 
-              : 'text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100'"
+              : 'text-purple-700 dark:text-purple-200 bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 dark:hover:bg-purple-900/50'"
             class="px-2.5 py-1 rounded-xl transition-all whitespace-nowrap flex items-center gap-1 cursor-pointer">
             <span>✨</span>
             <span>Content Studio</span>
@@ -81,21 +89,21 @@ import { marked } from 'marked';
 
           <button 
             (click)="setMode('chapter')" 
-            [class]="mode() === 'chapter' ? 'border-gray-900 dark:border-[#f3efe6] text-gray-900 dark:text-[#f3efe6] font-semibold' : 'border-transparent text-gray-400 dark:text-[#a8a195] hover:text-gray-600 dark:hover:text-[#d6d0c4]'"
+            [class]="mode() === 'chapter' ? 'border-gray-900 dark:border-[#f3efe6] text-gray-900 dark:text-[#f3efe6] font-semibold' : 'border-transparent text-gray-500 dark:text-[#b5aea2] hover:text-gray-700 dark:hover:text-[#f3efe6]'"
             class="px-2 py-1 pb-1.5 border-b-2 transition-all whitespace-nowrap cursor-pointer">
             Chapter
           </button>
           
           <button 
             (click)="setMode('book')" 
-            [class]="mode() === 'book' ? 'border-purple-600 text-purple-600 dark:border-purple-400 dark:text-purple-400 font-semibold' : 'border-transparent text-gray-400 dark:text-[#a8a195] hover:text-gray-600 dark:hover:text-[#d6d0c4]'"
+            [class]="mode() === 'book' ? 'border-purple-600 text-purple-600 dark:border-purple-300 dark:text-purple-300 font-semibold' : 'border-transparent text-gray-500 dark:text-[#b5aea2] hover:text-gray-700 dark:hover:text-[#f3efe6]'"
             class="px-2 py-1 pb-1.5 border-b-2 transition-all flex items-center gap-1 whitespace-nowrap cursor-pointer">
             Deep Book
           </button>
 
           <button 
             (click)="setMode('uncensored')" 
-            [class]="mode() === 'uncensored' ? 'border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-400 font-semibold' : 'border-transparent text-gray-400 dark:text-[#a8a195] hover:text-gray-700 dark:hover:text-[#d6d0c4]'"
+            [class]="mode() === 'uncensored' ? 'border-amber-600 text-amber-700 dark:border-amber-300 dark:text-amber-300 font-semibold' : 'border-transparent text-gray-500 dark:text-[#b5aea2] hover:text-gray-700 dark:hover:text-[#f3efe6]'"
             class="px-2 py-1 pb-1.5 border-b-2 transition-all whitespace-nowrap cursor-pointer">
             Unfiltered
           </button>
@@ -173,7 +181,7 @@ import { marked } from 'marked';
                   <p class="font-medium text-gray-800 dark:text-[#f3efe6]">{{ proofreadResult() }}</p>
                 </div>
                 <div class="flex items-center justify-between text-xs">
-                  <span class="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">✓ Ready to apply</span>
+                  <span class="text-[10px] text-emerald-600 dark:text-emerald-300 font-medium">✓ Ready to apply</span>
                   <button 
                     (click)="applyCorrectedChapter()"
                     class="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition-all shadow-xs cursor-pointer">
@@ -241,7 +249,7 @@ import { marked } from 'marked';
               [(ngModel)]="studioPrompt"
               placeholder="e.g. Continue with intense confrontation between protagonist and mentor..."
               rows="2"
-              class="w-full px-2.5 py-2 rounded-xl border border-gray-200 dark:border-[#363430] bg-white dark:bg-[#22211e] text-xs focus:outline-hidden focus:ring-2 focus:ring-purple-500 text-gray-900 dark:text-[#f3efe6] resize-none"></textarea>
+              class="w-full px-2.5 py-2 rounded-xl border border-gray-200 dark:border-[#363430] bg-white dark:bg-[#22211e] text-xs focus:outline-hidden focus:ring-2 focus:ring-purple-500 text-gray-900 dark:text-[#f3efe6] placeholder-gray-400 dark:placeholder-[#a8a195] resize-none"></textarea>
 
             <button 
               (click)="runStudioDraft()"
@@ -303,28 +311,28 @@ import { marked } from 'marked';
                    </div>
                    
                    @if (mode() === 'book') {
-                      <button (click)="setInput('Summarize the entire plot arc across all chapters.'); sendMessage()" class="text-left p-3 rounded-xl border border-gray-100 dark:border-[#363430] hover:border-purple-300 dark:hover:border-purple-600 transition-all text-xs text-gray-600 dark:text-[#d6d0c4] bg-purple-50/30 dark:bg-purple-950/20 group cursor-pointer">
+                      <button (click)="setInput('Summarize the entire plot arc across all chapters.'); sendMessage()" class="text-left p-3 rounded-xl border border-gray-100 dark:border-[#363430] hover:border-purple-300 dark:hover:border-purple-600 transition-all text-xs text-gray-600 dark:text-[#d6d0c4] bg-purple-50/30 dark:bg-purple-950/30 group cursor-pointer">
                           <span class="font-medium block mb-0.5 group-hover:text-purple-700 dark:group-hover:text-purple-300 text-gray-800 dark:text-[#f3efe6]">Analyze Full Plot</span>
-                          <span class="text-[11px] opacity-70">Trace the arc across the whole book.</span>
+                          <span class="text-[11px] text-gray-500 dark:text-[#b5aea2]">Trace the arc across the whole book.</span>
                       </button>
-                      <button (click)="setInput('List all characters and their development.'); sendMessage()" class="text-left p-3 rounded-xl border border-gray-100 dark:border-[#363430] hover:border-purple-300 dark:hover:border-purple-600 transition-all text-xs text-gray-600 dark:text-[#d6d0c4] bg-purple-50/30 dark:bg-purple-950/20 group cursor-pointer">
+                      <button (click)="setInput('List all characters and their development.'); sendMessage()" class="text-left p-3 rounded-xl border border-gray-100 dark:border-[#363430] hover:border-purple-300 dark:hover:border-purple-600 transition-all text-xs text-gray-600 dark:text-[#d6d0c4] bg-purple-50/30 dark:bg-purple-950/30 group cursor-pointer">
                           <span class="font-medium block mb-0.5 group-hover:text-purple-700 dark:group-hover:text-purple-300 text-gray-800 dark:text-[#f3efe6]">Character Audit</span>
                       </button>
                    } @else if (mode() === 'dictionary') {
-                       <button (click)="setInput('Serendipity'); sendMessage()" class="text-left p-3 rounded-xl border border-gray-100 dark:border-[#363430] hover:border-gray-300 dark:hover:border-[#423f38] transition-all text-xs text-gray-600 dark:text-[#d6d0c4] bg-gray-50/50 dark:bg-[#272522]/40 group cursor-pointer">
+                       <button (click)="setInput('Serendipity'); sendMessage()" class="text-left p-3 rounded-xl border border-gray-100 dark:border-[#363430] hover:border-gray-300 dark:hover:border-[#423f38] transition-all text-xs text-gray-600 dark:text-[#d6d0c4] bg-gray-50/50 dark:bg-[#272522]/60 group cursor-pointer">
                           <span class="font-medium block mb-0.5 group-hover:text-gray-900 dark:group-hover:text-white text-gray-800 dark:text-[#f3efe6]">Define "Serendipity"</span>
                       </button>
                    } @else if (mode() === 'uncensored') {
-                      <button (click)="setInput('Draft an objective, tension-filled confrontation scene between characters.'); sendMessage()" class="text-left p-3 rounded-xl border border-gray-100 dark:border-[#363430] hover:border-amber-300 dark:hover:border-amber-600 transition-all text-xs text-gray-600 dark:text-[#d6d0c4] bg-amber-50/30 dark:bg-amber-950/20 group cursor-pointer">
+                      <button (click)="setInput('Draft an objective, tension-filled confrontation scene between characters.'); sendMessage()" class="text-left p-3 rounded-xl border border-gray-100 dark:border-[#363430] hover:border-amber-300 dark:hover:border-amber-600 transition-all text-xs text-gray-600 dark:text-[#d6d0c4] bg-amber-50/30 dark:bg-amber-950/30 group cursor-pointer">
                           <span class="font-medium block mb-0.5 group-hover:text-amber-900 dark:group-hover:text-amber-300 text-gray-800 dark:text-[#f3efe6]">Unfiltered Scene Draft</span>
-                          <span class="text-[11px] opacity-70">Direct narrative execution with zero lecturing.</span>
+                          <span class="text-[11px] text-gray-500 dark:text-[#b5aea2]">Direct narrative execution with zero lecturing.</span>
                       </button>
                    } @else {
-                      <button (click)="setInput('Summarize this chapter.'); sendMessage()" class="text-left p-3 rounded-xl border border-gray-100 dark:border-[#363430] hover:border-gray-300 dark:hover:border-[#423f38] transition-all text-xs text-gray-600 dark:text-[#d6d0c4] bg-gray-50/50 dark:bg-[#272522]/40 group cursor-pointer">
+                      <button (click)="setInput('Summarize this chapter.'); sendMessage()" class="text-left p-3 rounded-xl border border-gray-100 dark:border-[#363430] hover:border-gray-300 dark:hover:border-[#423f38] transition-all text-xs text-gray-600 dark:text-[#d6d0c4] bg-gray-50/50 dark:bg-[#272522]/60 group cursor-pointer">
                           <span class="font-medium block mb-0.5 group-hover:text-gray-900 dark:group-hover:text-white text-gray-800 dark:text-[#f3efe6]">Summarize Chapter</span>
-                          <span class="text-[11px] opacity-70">Get a quick overview.</span>
+                          <span class="text-[11px] text-gray-500 dark:text-[#b5aea2]">Get a quick overview.</span>
                       </button>
-                      <button (click)="setInput('Check for tone inconsistencies in this chapter.'); sendMessage()" class="text-left p-3 rounded-xl border border-gray-100 dark:border-[#363430] hover:border-gray-300 dark:hover:border-[#423f38] transition-all text-xs text-gray-600 dark:text-[#d6d0c4] bg-gray-50/50 dark:bg-[#272522]/40 group cursor-pointer">
+                      <button (click)="setInput('Check for tone inconsistencies in this chapter.'); sendMessage()" class="text-left p-3 rounded-xl border border-gray-100 dark:border-[#363430] hover:border-gray-300 dark:hover:border-[#423f38] transition-all text-xs text-gray-600 dark:text-[#d6d0c4] bg-gray-50/50 dark:bg-[#272522]/60 group cursor-pointer">
                           <span class="font-medium block mb-0.5 group-hover:text-gray-900 dark:group-hover:text-white text-gray-800 dark:text-[#f3efe6]">Critique Tone</span>
                       </button>
                    }
@@ -336,25 +344,25 @@ import { marked } from 'marked';
               <div [class]="'flex flex-col group/msg transition-all ' + (msg.role === 'user' ? 'items-end px-5 mb-6 mt-4' : 'w-full mb-2')">
                   <div [class]="'text-xs leading-relaxed overflow-hidden ' + 
                   (msg.role === 'user' 
-                      ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-900 dark:text-purple-100 dark:border dark:border-purple-800/40 font-medium rounded-2xl rounded-br-sm px-4 py-2.5 max-w-[85%]' 
+                      ? 'bg-purple-50 dark:bg-purple-950/50 text-purple-900 dark:text-purple-100 dark:border dark:border-purple-800/50 font-medium rounded-2xl rounded-br-sm px-4 py-2.5 max-w-[85%]' 
                       : 'bg-transparent text-gray-800 dark:text-[#f3efe6] w-full px-6 py-2 relative')">
                   @if (msg.role === 'model') {
-                      <div class="flex items-center gap-2 mb-3 opacity-50 select-none">
+                      <div class="flex items-center gap-2 mb-3 select-none">
                           <div class="w-4 h-4 rounded-full bg-gray-200 dark:bg-[#2e2c28] flex items-center justify-center">
                               <span class="text-[9px]">✍️</span>
                           </div>
-                          <span class="text-[10px] font-semibold tracking-wider uppercase text-gray-500 dark:text-[#a8a195]">Eloqui</span>
+                          <span class="text-[10px] font-semibold tracking-wider uppercase text-gray-500 dark:text-[#b5aea2]">Eloqui</span>
                       </div>
                   }
                   
                   <div class="chat-markdown prose prose-sm dark:prose-invert max-w-none break-words text-xs text-gray-800 dark:text-[#f3efe6]" [innerHTML]="renderMarkdown(msg.text)"></div>
 
                   @if (msg.role === 'model') {
-                     <div class="flex items-center gap-2 mt-3 pt-2 border-t border-gray-100 dark:border-[#2e2c28] opacity-80 group-hover/msg:opacity-100 transition-opacity">
-                         <button (click)="insertText(msg.text, $index)" class="flex items-center gap-1 text-[11px] font-medium text-gray-500 dark:text-[#a8a195] hover:text-purple-600 dark:hover:text-purple-400 bg-gray-50 dark:bg-[#272522] hover:bg-purple-50 dark:hover:bg-purple-950/40 px-2 py-1 rounded-lg border border-gray-100 dark:border-[#363430] transition-all cursor-pointer">
+                     <div class="flex items-center gap-2 mt-3 pt-2 border-t border-gray-100 dark:border-[#2e2c28] opacity-90 group-hover/msg:opacity-100 transition-opacity">
+                         <button (click)="insertText(msg.text, $index)" class="flex items-center gap-1 text-[11px] font-medium text-gray-600 dark:text-[#d6d0c4] hover:text-purple-600 dark:hover:text-purple-300 bg-gray-50 dark:bg-[#272522] hover:bg-purple-50 dark:hover:bg-purple-950/40 px-2 py-1 rounded-lg border border-gray-100 dark:border-[#363430] transition-all cursor-pointer">
                              <span>{{ actionFeedback()?.index === $index && actionFeedback()?.type === 'insert' ? '✓ Inserted' : 'Insert' }}</span>
                          </button>
-                         <button (click)="copyText(msg.text, $index)" class="flex items-center gap-1 text-[11px] font-medium text-gray-500 dark:text-[#a8a195] hover:text-gray-900 dark:hover:text-white bg-gray-50 dark:bg-[#272522] px-2 py-1 rounded-lg border border-gray-100 dark:border-[#363430] transition-all cursor-pointer">
+                         <button (click)="copyText(msg.text, $index)" class="flex items-center gap-1 text-[11px] font-medium text-gray-600 dark:text-[#d6d0c4] hover:text-gray-900 dark:hover:text-white bg-gray-50 dark:bg-[#272522] px-2 py-1 rounded-lg border border-gray-100 dark:border-[#363430] transition-all cursor-pointer">
                              <span>{{ actionFeedback()?.index === $index && actionFeedback()?.type === 'copy' ? '✓ Copied' : 'Copy' }}</span>
                          </button>
                      </div>
@@ -365,8 +373,8 @@ import { marked } from 'marked';
           }
 
           @if (isLoading() && messages()[messages().length - 1]?.role === 'user') {
-               <div class="px-6 py-4 flex items-center gap-3 text-xs text-gray-400 dark:text-[#a8a195] animate-pulse">
-                   <div class="w-4 h-4 rounded-full bg-purple-600/20 text-purple-600 flex items-center justify-center text-[10px]">✨</div>
+               <div class="px-6 py-4 flex items-center gap-3 text-xs text-gray-500 dark:text-[#b5aea2] animate-pulse">
+                   <div class="w-4 h-4 rounded-full bg-purple-600/20 text-purple-600 dark:text-purple-300 flex items-center justify-center text-[10px]">✨</div>
                    <span>Thinking...</span>
                </div>
           }

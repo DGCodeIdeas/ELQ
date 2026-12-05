@@ -1,14 +1,15 @@
-<div class="flex flex-col md:flex-row h-screen w-screen bg-[#faf8f5] dark:bg-[#1a1917] overflow-hidden text-[#2c2824] dark:text-[#f3efe6] font-sans transition-colors duration-200" (dragover)="$event.preventDefault()" (drop)="handleDrop($event)">
+<div class="flex flex-col md:flex-row h-[100dvh] w-screen bg-canvas overflow-hidden text-ink font-sans transition-colors duration-200 pwa-safe-x" (dragover)="$event.preventDefault()" (drop)="handleDrop($event)">
   
-  <!-- Mobile Header - Streamlined, Non-cluttered, <= 52px height -->
+  <!-- Mobile Header - Streamlined, Safe-Area Aware, <= 52px content height -->
   @if (!isFocusMode()) {
-    <header class="md:hidden h-12 bg-white/95 dark:bg-[#1f1e1b]/95 backdrop-blur-md border-b border-gray-200/80 dark:border-[#363430] flex items-center justify-between px-3 z-40 shrink-0 shadow-2xs gap-2 transition-colors">
+    <header class="md:hidden min-h-12 pwa-safe-top bg-surface/95 backdrop-blur-md border-b border-hairline flex items-center justify-between px-3 z-40 shrink-0 shadow-ds-xs gap-1.5 transition-colors">
       <!-- Left: Library Trigger + Breadcrumb Title + Save Status -->
       <div class="flex items-center gap-2 min-w-0 flex-1">
         <button 
           (click)="toggleLeftSidebar()" 
           class="min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-700 dark:text-[#d6d0c4] hover:text-gray-900 dark:hover:text-white rounded-xl transition-colors shrink-0 -ml-1 cursor-pointer" 
           title="Chapters & Library"
+          aria-label="Chapters and Library"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>
@@ -31,25 +32,34 @@
         </div>
       </div>
 
-      <!-- Right Actions: Version History, AI Studio, Tools Menu -->
+      <!-- Right Actions: Install App (when available), History, Tools Menu, AI Studio -->
       <div class="flex items-center gap-1 shrink-0">
+        @if (offlineService.canShowInstallTrigger()) {
+          <button
+            type="button"
+            (click)="offlineService.installOrGuide()"
+            class="ds-focus-ring min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-accent-text hover:bg-accent-soft transition-colors cursor-pointer shrink-0"
+            title="Install Eloqui App"
+            aria-label="Install Eloqui App"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+          </button>
+        }
+
         <!-- History trigger -->
         <button 
           (click)="openModal('history')" 
-          class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-gray-700 dark:text-[#d6d0c4] hover:bg-gray-100 dark:hover:bg-[#272522] transition-colors cursor-pointer text-sm"
+          class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-gray-700 dark:text-[#d6d0c4] hover:bg-gray-100 dark:hover:bg-[#272522] transition-colors cursor-pointer"
           title="Version History & Snapshots"
+          aria-label="Version History and Snapshots"
         >
-          ⏱️
-        </button>
-
-        <!-- AI Assistant Mobile Toggle -->
-        <button 
-          (click)="toggleRightSidebar()" 
-          [class]="(showMobileChat() ? 'bg-purple-600 text-white shadow-xs' : 'text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/40') + ' min-h-[44px] px-2.5 rounded-xl font-semibold text-xs flex items-center gap-1 transition-all cursor-pointer'"
-          title="AI Assistant"
-        >
-          <span>✨</span>
-          <span class="text-[11px]">AI</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
+          </svg>
         </button>
 
         <!-- Tools Menu Popover Trigger -->
@@ -58,6 +68,7 @@
             (click)="toggleToolsMenu()" 
             class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-gray-700 dark:text-[#d6d0c4] hover:bg-gray-100 dark:hover:bg-[#272522] transition-colors cursor-pointer"
             title="Tools & Settings"
+            aria-label="Tools and Settings"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>
@@ -67,224 +78,8 @@
           <!-- Mobile Dropdown Menu -->
           @if (showToolsMenu()) {
             <div class="fixed inset-0 z-40 bg-black/40 backdrop-blur-2xs" (click)="closeToolsMenu()"></div>
-            <div class="absolute right-0 mt-2 w-72 bg-white dark:bg-zinc-900 rounded-2xl shadow-xl border border-gray-200 dark:border-zinc-800 p-2.5 z-50 space-y-1.5 animate-in fade-in-50 zoom-in-95 duration-150 text-gray-900 dark:text-zinc-100">
-              
-              <!-- Content Processing Mode Control Card (Neutral Dual Parity) -->
-              <div class="p-3 bg-slate-50/90 dark:bg-zinc-800/70 rounded-xl border border-slate-200 dark:border-zinc-700 space-y-2.5">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-bold text-slate-800 dark:text-zinc-200">Processing Mode</span>
-                  <span class="text-[10px] text-slate-500 dark:text-zinc-400 font-medium">Unbiased Engine</span>
-                </div>
-
-                <!-- Equal Side-by-Side Mode Selector -->
-                <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/70 dark:bg-zinc-900/80 rounded-xl">
-                  <button 
-                    (click)="blockService.setProcessingMode('filtered')"
-                    [class]="'py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ' + 
-                      (!blockService.isUnfiltered() ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs' : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white')"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="21" y2="21"/><line x1="4" x2="20" y1="3" y2="3"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="9" x2="9" y1="8" y2="16"/><line x1="15" x2="15" y1="8" y2="16"/></svg>
-                    <span>Filtered</span>
-                  </button>
-                  <button 
-                    (click)="blockService.setProcessingMode('unfiltered')"
-                    [class]="'py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ' + 
-                      (blockService.isUnfiltered() ? 'bg-slate-900 dark:bg-zinc-700 text-white shadow-xs' : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white')"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
-                    <span>Unfiltered</span>
-                  </button>
-                </div>
-
-                @if (!blockService.isUnfiltered()) {
-                  <div class="space-y-1.5 pt-1 border-t border-slate-200/80 dark:border-zinc-700">
-                    <div class="flex items-center justify-between text-[10px] text-slate-500 dark:text-zinc-400 font-medium">
-                      <span>Redaction Style</span>
-                      @if (blockService.sensitiveTermsCount() > 0) {
-                        <span class="text-slate-700 dark:text-zinc-300 font-bold">{{ blockService.sensitiveTermsCount() }} flagged</span>
-                      }
-                    </div>
-                    <select 
-                      [ngModel]="blockService.censorshipConfig().redactionStyle"
-                      (ngModelChange)="blockService.setCensorshipRedactionStyle($event)"
-                      class="w-full bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 text-xs rounded-lg px-2 py-1 outline-none font-medium"
-                    >
-                      <option value="spoiler">Spoiler (Hover/tap reveal)</option>
-                      <option value="blackbar">Black Bar (Masked)</option>
-                      <option value="blur">Gaussian Blur</option>
-                      <option value="asterisks">Asterisks (***)</option>
-                      <option value="redact_pill">[REDACTED] Pill</option>
-                    </select>
-                  </div>
-                } @else {
-                  <div class="text-[11px] text-slate-600 dark:text-zinc-400 leading-relaxed pt-1 border-t border-slate-200/80 dark:border-zinc-700">
-                    Direct, unmoderated processing. Zero redactions, unbiased assistance, and complete creative latitude.
-                  </div>
-                }
-              </div>
-
-              <div class="px-2 pt-1 text-[10px] font-bold uppercase text-gray-400 dark:text-zinc-500 tracking-wider">
-                Tools & Settings
-              </div>
-
-              <!-- Theme Toggle in Tools Menu -->
-              <button 
-                (click)="themeService.toggleTheme()" 
-                class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center justify-between font-medium transition-colors"
-              >
-                <div class="flex items-center gap-2.5">
-                  <div class="w-6 h-6 rounded-lg bg-amber-50 dark:bg-zinc-800 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                    @if (themeService.isDark()) {
-                      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-                    } @else {
-                      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-                    }
-                  </div>
-                  <div class="flex flex-col">
-                    <span>{{ themeService.isDark() ? 'Switch to Light Mode' : 'Switch to Dark Mode' }}</span>
-                    <span class="text-[10px] text-gray-400 dark:text-zinc-500 font-normal">Theme & Visual Comfort</span>
-                  </div>
-                </div>
-                <span class="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded font-bold bg-gray-100 dark:bg-zinc-800 text-gray-700 dark:text-zinc-300">
-                  {{ themeService.isDark() ? 'Dark' : 'Light' }}
-                </span>
-              </button>
-              
-              <button 
-                (click)="openModal('models')" 
-                class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center gap-2.5 font-medium transition-colors"
-              >
-                <div class="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 flex items-center justify-center shrink-0">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 9h18v6H3z"/><path d="m6 15-2 3"/><path d="m18 15 2 3"/><path d="m6 9-2-3"/><path d="m18 9 2-3"/></svg>
-                </div>
-                <div class="flex flex-col">
-                  <span>Language Models</span>
-                  <span class="text-[10px] text-gray-400 dark:text-zinc-500 font-normal">Curated, Custom & Free</span>
-                </div>
-              </button>
-
-              <button 
-                (click)="openModal('byok')" 
-                class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center gap-2.5 font-medium transition-colors"
-              >
-                <div class="w-6 h-6 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                </div>
-                <div class="flex flex-col">
-                  <span>BYOK & Vault</span>
-                  <span class="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal">AES-256 Encrypted</span>
-                </div>
-              </button>
-
-              <button 
-                (click)="openModal('privacy')" 
-                class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center gap-2.5 font-medium transition-colors"
-              >
-                <div class="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                </div>
-                <div class="flex flex-col">
-                  <span>Privacy & Audit Logs</span>
-                  <span class="text-[10px] text-gray-400 dark:text-zinc-500 font-normal">Zero-Telemetry Mode</span>
-                </div>
-              </button>
-
-              <button 
-                (click)="openModal('metrics')" 
-                class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center gap-2.5 font-medium transition-colors"
-              >
-                <div class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
-                </div>
-                <div class="flex flex-col">
-                  <span>Writing Goals & Readability</span>
-                  <span class="text-[10px] text-gray-400 dark:text-zinc-500 font-normal">Flesch-Kincaid & Stats</span>
-                </div>
-              </button>
-
-              <!-- Version History -->
-              <button 
-                (click)="openModal('history')" 
-                class="w-full text-left px-3 py-2 rounded-xl text-xs text-purple-900 dark:text-purple-200 bg-purple-50/70 dark:bg-purple-950/40 hover:bg-purple-100/70 dark:hover:bg-purple-900/40 flex items-center gap-2.5 font-semibold transition-colors cursor-pointer"
-              >
-                <div class="w-6 h-6 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-2xs font-bold text-xs">
-                  ⏱️
-                </div>
-                <div class="flex flex-col">
-                  <span>Version History & Milestones</span>
-                  <span class="text-[10px] text-purple-600 dark:text-purple-300 font-normal">Diffs, Restores & Auto-saves</span>
-                </div>
-              </button>
-
-              <button 
-                (click)="openModal('backup')" 
-                class="w-full text-left px-3 py-2 rounded-xl text-xs text-purple-900 dark:text-purple-200 bg-purple-50/70 dark:bg-purple-950/40 hover:bg-purple-100/70 dark:hover:bg-purple-900/40 flex items-center gap-2.5 font-semibold transition-colors cursor-pointer"
-              >
-                <div class="w-6 h-6 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                </div>
-                <div class="flex flex-col">
-                  <span>Backup Hub & Remotes</span>
-                  <span class="text-[10px] text-purple-600 dark:text-purple-300 font-normal">S3, Git, WebDAV, Webhooks</span>
-                </div>
-              </button>
-
-              <button 
-                (click)="openModal('font')" 
-                class="w-full text-left px-3 py-2 rounded-xl text-xs text-purple-900 dark:text-purple-200 bg-purple-50/70 dark:bg-purple-950/40 hover:bg-purple-100/70 dark:hover:bg-purple-900/40 flex items-center gap-2.5 font-semibold transition-colors cursor-pointer"
-              >
-                <div class="w-6 h-6 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-2xs font-serif font-bold text-xs">
-                  Aa
-                </div>
-                <div class="flex flex-col">
-                  <span>Typography & Font Studio</span>
-                  <span class="text-[10px] text-purple-600 dark:text-purple-300 font-normal">Google, Bunny & Offline Fonts</span>
-                </div>
-              </button>
-
-              <button 
-                (click)="openModal('offline')" 
-                class="w-full text-left px-3 py-2 rounded-xl text-xs text-amber-900 dark:text-amber-200 bg-amber-50/70 dark:bg-amber-950/40 hover:bg-amber-100/70 dark:hover:bg-amber-900/40 flex items-center gap-2.5 font-semibold transition-colors cursor-pointer"
-              >
-                <div class="w-6 h-6 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-2xs font-bold text-xs">
-                  ⚡
-                </div>
-                <div class="flex flex-col">
-                  <span>Offline Mode & PWA</span>
-                  <span class="text-[10px] text-amber-700 dark:text-amber-300 font-normal">Local Vault & Airplane Mode</span>
-                </div>
-              </button>
-
-              <button 
-                (click)="openModal('export')" 
-                class="w-full text-left px-3 py-2 rounded-xl text-xs text-indigo-900 dark:text-indigo-200 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100/70 dark:hover:bg-indigo-900/40 flex items-center gap-2.5 font-semibold transition-colors"
-              >
-                <div class="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                </div>
-                <div class="flex flex-col">
-                  <span>Export Manuscript</span>
-                  <span class="text-[10px] text-indigo-600 dark:text-indigo-300 font-normal">PDF, Markdown, TXT, EPUB</span>
-                </div>
-              </button>
-
-              <div class="pt-1 border-t border-gray-100 dark:border-zinc-800">
-                <button 
-                  (click)="openModal('auth')" 
-                  class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center gap-2.5 font-medium transition-colors"
-                >
-                  <div 
-                    class="w-6 h-6 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0 shadow-2xs"
-                    [style.backgroundColor]="authService.currentUser().avatarBg"
-                  >
-                    {{ authService.currentUser().name.charAt(0) }}
-                  </div>
-                  <div class="flex flex-col min-w-0">
-                    <span class="truncate font-semibold">{{ authService.currentUser().name }}</span>
-                    <span class="text-[9px] uppercase tracking-wider text-purple-700 dark:text-purple-300 font-bold">{{ authService.currentUser().role }}</span>
-                  </div>
-                </button>
-              </div>
+            <div class="absolute right-0 mt-2 w-72 bg-surface rounded-ds-xl shadow-ds-modal border border-hairline p-2.5 z-50 space-y-1.5 animate-in fade-in-50 zoom-in-95 duration-150 text-ink max-h-[82dvh] overflow-y-auto">
+              <ng-container *ngTemplateOutlet="toolsMenuContent"></ng-container>
             </div>
           }
         </div>
@@ -292,36 +87,287 @@
         <!-- Right Sidebar (AI) trigger -->
         <button 
           (click)="toggleRightSidebar()" 
-          class="w-9 h-9 rounded-xl bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white flex items-center justify-center shadow-xs transition-all shrink-0" 
+          class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl cursor-pointer shrink-0" 
           title="Toggle Eloqui AI"
+          aria-label="Toggle Eloqui AI"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-          </svg>
+          <span class="w-9 h-9 rounded-xl bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white flex items-center justify-center shadow-xs transition-all">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+          </span>
         </button>
       </div>
     </header>
   }
 
+  <!-- Shared Tools & Settings Popover Content -->
+  <ng-template #toolsMenuContent>
+    <!-- Content Processing Mode Control Card (Neutral Dual Parity) -->
+    <app-ui-container surface="elevated" padding="xs" radius="lg" border="subtle" class="space-y-2.5">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-ink">Processing Mode</span>
+        <span class="text-[10px] text-ink-muted font-medium">Unbiased Engine</span>
+      </div>
+
+      <app-ui-segmented-tabs
+        [tabs]="processingModeTabs"
+        [activeId]="blockService.isUnfiltered() ? 'unfiltered' : 'filtered'"
+        [fullWidth]="true"
+        size="sm"
+        ariaLabel="Processing mode"
+        (activeIdChange)="setProcessingModeTab($event)"
+      ></app-ui-segmented-tabs>
+
+      @if (!blockService.isUnfiltered()) {
+        <div class="space-y-1.5 pt-1 border-t border-hairline">
+          <div class="flex items-center justify-between text-[10px] text-ink-muted font-medium">
+            <span>Redaction Style</span>
+            @if (blockService.sensitiveTermsCount() > 0) {
+              <span class="text-ink-secondary font-bold">{{ blockService.sensitiveTermsCount() }} flagged</span>
+            }
+          </div>
+          <app-ui-select
+            size="sm"
+            [value]="blockService.censorshipConfig().redactionStyle"
+            (valueChange)="blockService.setCensorshipRedactionStyle($any($event))"
+            [options]="redactionStyleOptions"
+            ariaLabel="Redaction style"
+          ></app-ui-select>
+        </div>
+      } @else {
+        <div class="text-[11px] text-ink-secondary leading-relaxed pt-1 border-t border-hairline">
+          Direct, unmoderated processing. Zero redactions, unbiased assistance, and complete creative latitude.
+        </div>
+      }
+    </app-ui-container>
+
+    <div class="px-2 pt-1 text-[10px] font-bold uppercase text-ink-muted tracking-wider">
+      Tools & Settings
+    </div>
+
+    <!-- Design System & Token Playground -->
+    <button
+      type="button"
+      (click)="openModal('design-system')"
+      class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-accent-text bg-accent-soft hover:opacity-90 border border-accent-border flex items-center justify-between font-semibold transition-all cursor-pointer"
+    >
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-6 h-6 rounded-ds-sm bg-accent text-accent-fg flex items-center justify-center shrink-0 shadow-ds-xs">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+            <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+            <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
+            <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
+          </svg>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <span class="truncate">Design System & Tokens</span>
+          <span class="text-[10px] text-ink-secondary font-normal truncate">Playground & UI Components</span>
+        </div>
+      </div>
+      <span class="text-[10px] font-mono text-ink-muted shrink-0">⇧⌘Y</span>
+    </button>
+
+    <!-- Theme Toggle in Tools Menu -->
+    <button
+      type="button"
+      (click)="themeService.toggleTheme()"
+      class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-ink hover:bg-subtle flex items-center justify-between font-medium transition-colors cursor-pointer"
+    >
+      <div class="flex items-center gap-2.5">
+        <div class="w-6 h-6 rounded-ds-sm bg-status-warning-soft text-status-warning-text flex items-center justify-center shrink-0">
+          @if (themeService.isDark()) {
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          } @else {
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          }
+        </div>
+        <div class="flex flex-col">
+          <span>{{ themeService.isDark() ? 'Switch to Light Mode' : 'Switch to Dark Mode' }}</span>
+          <span class="text-[10px] text-ink-muted font-normal">Theme & Visual Comfort</span>
+        </div>
+      </div>
+      <span class="text-[10px] uppercase tracking-wider font-mono text-ink-muted">
+        {{ themeService.isDark() ? 'Dark' : 'Light' }}
+      </span>
+    </button>
+
+    <button
+      type="button"
+      (click)="openModal('models')"
+      class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-ink hover:bg-subtle flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
+    >
+      <div class="w-6 h-6 rounded-ds-sm bg-accent-soft text-accent-text flex items-center justify-center shrink-0">
+        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 9h18v6H3z"/><path d="m6 15-2 3"/><path d="m18 15 2 3"/><path d="m6 9-2-3"/><path d="m18 9 2-3"/></svg>
+      </div>
+      <div class="flex flex-col">
+        <span>Language Models</span>
+        <span class="text-[10px] text-ink-muted font-normal">Curated, Custom & Free</span>
+      </div>
+    </button>
+
+    <button
+      type="button"
+      (click)="openModal('byok')"
+      class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-ink hover:bg-subtle flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
+    >
+      <div class="w-6 h-6 rounded-ds-sm bg-status-warning-soft text-status-warning-text flex items-center justify-center shrink-0">
+        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
+      <div class="flex flex-col">
+        <span>BYOK & Vault</span>
+        <span class="text-[10px] text-status-success-text font-normal">AES-256 Encrypted</span>
+      </div>
+    </button>
+
+    <button
+      type="button"
+      (click)="openModal('privacy')"
+      class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-ink hover:bg-subtle flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
+    >
+      <div class="w-6 h-6 rounded-ds-sm bg-status-info-soft text-status-info-text flex items-center justify-center shrink-0">
+        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <div class="flex flex-col">
+        <span>Privacy & Audit Logs</span>
+        <span class="text-[10px] text-ink-muted font-normal">Zero-Telemetry Mode</span>
+      </div>
+    </button>
+
+    <button
+      type="button"
+      (click)="openModal('metrics')"
+      class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-ink hover:bg-subtle flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
+    >
+      <div class="w-6 h-6 rounded-ds-sm bg-status-success-soft text-status-success-text flex items-center justify-center shrink-0">
+        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+      </div>
+      <div class="flex flex-col">
+        <span>Writing Goals & Readability</span>
+        <span class="text-[10px] text-ink-muted font-normal">Flesch-Kincaid & Stats</span>
+      </div>
+    </button>
+
+    <button
+      type="button"
+      (click)="openModal('history')"
+      class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-ink hover:bg-subtle flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
+    >
+      <div class="w-6 h-6 rounded-ds-sm bg-accent-soft text-accent-text flex items-center justify-center shrink-0 font-bold text-xs">
+        ⏱️
+      </div>
+      <div class="flex flex-col">
+        <span>Version History & Milestones</span>
+        <span class="text-[10px] text-ink-muted font-normal">Diffs, Restores & Auto-saves</span>
+      </div>
+    </button>
+
+    <button
+      type="button"
+      (click)="openModal('backup')"
+      class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-ink hover:bg-subtle flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
+    >
+      <div class="w-6 h-6 rounded-ds-sm bg-accent-soft text-accent-text flex items-center justify-center shrink-0">
+        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      </div>
+      <div class="flex flex-col">
+        <span>Backup Hub & Remotes</span>
+        <span class="text-[10px] text-ink-muted font-normal">S3, Git, WebDAV, Webhooks</span>
+      </div>
+    </button>
+
+    <button
+      type="button"
+      (click)="openModal('font')"
+      class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-ink hover:bg-subtle flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
+    >
+      <div class="w-6 h-6 rounded-ds-sm bg-accent-soft text-accent-text flex items-center justify-center shrink-0 font-serif font-bold text-xs">
+        Aa
+      </div>
+      <div class="flex flex-col">
+        <span>Typography & Font Studio</span>
+        <span class="text-[10px] text-ink-muted font-normal">Google, Bunny & Offline Fonts</span>
+      </div>
+    </button>
+
+    <button
+      type="button"
+      (click)="openModal('offline')"
+      class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-ink hover:bg-subtle flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
+    >
+      <div class="w-6 h-6 rounded-ds-sm bg-status-warning-soft text-status-warning-text flex items-center justify-center shrink-0 font-bold text-xs">
+        ⚡
+      </div>
+      <div class="flex flex-col">
+        <span>Offline Mode & PWA</span>
+        <span class="text-[10px] text-ink-muted font-normal">Local Vault & Airplane Mode</span>
+      </div>
+    </button>
+
+    <button
+      type="button"
+      (click)="openModal('export')"
+      class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-ink hover:bg-subtle flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
+    >
+      <div class="w-6 h-6 rounded-ds-sm bg-status-info-soft text-status-info-text flex items-center justify-center shrink-0">
+        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <div class="flex flex-col">
+        <span>Export Manuscript</span>
+        <span class="text-[10px] text-ink-muted font-normal">PDF, Markdown, TXT, EPUB</span>
+      </div>
+    </button>
+
+    <div class="pt-1 border-t border-hairline">
+      <button
+        type="button"
+        (click)="openModal('auth')"
+        class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-ink hover:bg-subtle flex items-center gap-2.5 font-medium transition-colors cursor-pointer"
+      >
+        @if (authService.currentUser().photoURL) {
+          <img
+            [src]="authService.currentUser().photoURL"
+            [alt]="authService.currentUser().name"
+            referrerPolicy="no-referrer"
+            class="w-6 h-6 rounded-full object-cover shrink-0 shadow-ds-xs border border-hairline"
+          />
+        } @else {
+          <div
+            class="w-6 h-6 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0 shadow-ds-xs"
+            [style.backgroundColor]="authService.currentUser().avatarBg"
+          >
+            {{ authService.currentUser().name.charAt(0) }}
+          </div>
+        }
+        <div class="flex flex-col min-w-0">
+          <span class="truncate font-semibold">{{ authService.currentUser().name }}</span>
+          <span class="text-[9px] uppercase tracking-wider text-accent-text font-bold">{{ authService.roleLabel() }}</span>
+        </div>
+      </button>
+    </div>
+  </ng-template>
+
   <!-- Left Sidebar (Library & Chapters) Template -->
   <ng-template #sidebarContent>
-    <div class="flex flex-col h-full bg-[#fafafa] dark:bg-zinc-900 border-r border-gray-200 dark:border-zinc-800 transition-colors">
+    <div class="flex flex-col h-full bg-surface border-r border-hairline transition-colors">
       
       <!-- Brand & Left Sidebar Collapse -->
-      <div class="p-4 items-center justify-between text-gray-900 dark:text-zinc-100 font-bold text-lg border-b border-gray-200/70 dark:border-zinc-800 shrink-0 bg-white dark:bg-zinc-900 flex">
+      <div class="p-4 items-center justify-between text-ink font-bold text-lg border-b border-hairline shrink-0 bg-surface flex">
         <div class="flex items-center gap-2.5">
-          <div class="w-7 h-7 bg-gradient-to-tr from-purple-700 to-indigo-600 rounded-lg flex items-center justify-center text-white text-xs font-black shadow-sm">
+          <div class="w-7 h-7 bg-accent rounded-ds-md flex items-center justify-center text-accent-fg text-xs font-black shadow-ds-xs">
             E
           </div>
           <div class="flex flex-col">
             <span class="leading-tight tracking-tight">Eloqui</span>
-            <span class="text-[10px] font-medium text-gray-400 dark:text-zinc-500">Sovereign Editor</span>
+            <span class="text-[10px] font-medium text-ink-muted">Sovereign Editor</span>
           </div>
         </div>
         
         <button 
           (click)="toggleLeftSidebar()" 
-          class="p-1.5 text-gray-400 dark:text-zinc-400 hover:text-gray-700 dark:hover:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-lg transition-colors" 
+          class="p-1.5 text-gray-400 dark:text-[#b5aea2] hover:text-gray-700 dark:hover:text-[#faf8f5] hover:bg-gray-100 dark:hover:bg-[#272522] rounded-lg transition-colors" 
           title="Collapse Navigation (Ctrl+\)"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -333,54 +379,154 @@
       </div>
       
       <!-- Navigation Sections -->
-      <div class="flex-1 overflow-y-auto p-3 space-y-4 custom-scrollbar text-gray-900 dark:text-zinc-100">
+      <div class="flex-1 overflow-y-auto p-3 space-y-4 custom-scrollbar text-gray-900 dark:text-[#f3efe6]">
         
         <!-- Chapter Section -->
         <div>
-          <div class="text-[10px] font-bold text-gray-400 dark:text-zinc-500 px-2 py-1 uppercase tracking-wider flex justify-between items-center">
-            <span>Chapters</span>
-            <button 
-              (click)="blockService.addChapter()" 
-              class="hover:text-purple-700 dark:hover:text-purple-400 transition-colors bg-white dark:bg-zinc-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 border border-gray-200 dark:border-zinc-700 rounded p-1 shadow-2xs text-gray-700 dark:text-zinc-300" 
-              title="Add Chapter"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            </button>
+          <div class="text-[10px] font-bold text-ink-muted px-2 py-1 uppercase tracking-wider flex justify-between items-center gap-1">
+            <span class="truncate">Chapters ({{ blockService.chapters().length }})</span>
+            <div class="flex items-center gap-1 shrink-0">
+              @if (blockService.chapters().length > 0) {
+                <button
+                  type="button"
+                  (click)="toggleChapterSelectMode()"
+                  [class]="'ds-focus-ring transition-colors border rounded-ds-sm p-1 shadow-2xs cursor-pointer ' +
+                    (isChapterSelectMode()
+                      ? 'bg-accent-soft border-accent-border text-accent-text'
+                      : 'bg-elevated border-hairline hover:bg-subtle text-ink-secondary hover:text-ink')"
+                  [title]="isChapterSelectMode() ? 'Exit multi-select mode' : 'Select multiple chapters'"
+                  [attr.aria-pressed]="isChapterSelectMode()"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m3 17 2 2 4-4"/>
+                    <path d="m3 7 2 2 4-4"/>
+                    <path d="M13 6h8"/>
+                    <path d="M13 12h8"/>
+                    <path d="M13 18h8"/>
+                  </svg>
+                </button>
+              }
+              <button
+                type="button"
+                (click)="blockService.addChapter()"
+                class="ds-focus-ring hover:text-accent-text transition-colors bg-elevated hover:bg-accent-soft border border-hairline hover:border-accent-border rounded-ds-sm p-1 shadow-2xs text-ink-secondary cursor-pointer"
+                title="Add Chapter"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+            </div>
           </div>
+
+          <!-- Multi-Select Bulk Action Bar -->
+          @if (isChapterSelectMode()) {
+            <div class="mt-1.5 mb-2 p-2 rounded-ds-lg bg-elevated border border-hairline space-y-2">
+              <div class="flex items-center justify-between gap-2 text-[11px]">
+                <button
+                  type="button"
+                  (click)="toggleSelectAllChapters()"
+                  class="ds-focus-ring font-semibold text-accent-text hover:underline cursor-pointer"
+                >
+                  {{ areAllChaptersSelected() ? 'Clear All' : 'Select All' }}
+                </button>
+                <span class="font-mono text-ink-muted">{{ selectedChapterCount() }} selected</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <app-ui-button
+                  variant="danger"
+                  size="xs"
+                  [fullWidth]="true"
+                  [disabled]="selectedChapterCount() === 0"
+                  (click)="requestDeleteSelectedChapters()"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                  </svg>
+                  <span>Delete ({{ selectedChapterCount() }})</span>
+                </app-ui-button>
+                <app-ui-button
+                  variant="secondary"
+                  size="xs"
+                  (click)="exitChapterSelectMode()"
+                >
+                  Done
+                </app-ui-button>
+              </div>
+            </div>
+          }
           
           <div class="space-y-1 mt-1">
             @for (chapter of blockService.chapters(); track chapter.id; let i = $index) {
-              <button 
-                (click)="selectChapter(chapter.id)"
-                class="w-full text-left px-3 py-2 rounded-xl text-xs transition-all truncate border flex items-center gap-2"
-                [class.bg-white]="blockService.activeChapterId() === chapter.id"
-                [class.dark:bg-zinc-800]="blockService.activeChapterId() === chapter.id"
-                [class.border-gray-200]="blockService.activeChapterId() === chapter.id"
-                [class.dark:border-zinc-700]="blockService.activeChapterId() === chapter.id"
-                [class.shadow-xs]="blockService.activeChapterId() === chapter.id"
-                [class.font-semibold]="blockService.activeChapterId() === chapter.id"
-                [class.text-gray-900]="blockService.activeChapterId() === chapter.id"
-                [class.dark:text-zinc-100]="blockService.activeChapterId() === chapter.id"
-                [class.text-gray-600]="blockService.activeChapterId() !== chapter.id"
-                [class.dark:text-zinc-400]="blockService.activeChapterId() !== chapter.id"
-                [class.border-transparent]="blockService.activeChapterId() !== chapter.id"
-                [class.hover:bg-gray-100]="blockService.activeChapterId() !== chapter.id"
-                [class.dark:hover:bg-zinc-800/60]="blockService.activeChapterId() !== chapter.id"
-              >
-                <span class="text-[10px] text-gray-400 dark:text-zinc-500 font-mono w-4 text-right shrink-0">{{ i + 1 }}</span>
-                <span class="truncate">{{ chapter.title || 'Untitled Chapter' }}</span>
-              </button>
+              @if (isChapterSelectMode()) {
+                <button
+                  type="button"
+                  (click)="toggleChapterSelection(chapter.id, i, $event)"
+                  [class]="'ds-focus-ring w-full text-left px-2.5 py-2 rounded-ds-lg text-xs transition-all border flex items-center gap-2 cursor-pointer ' +
+                    (isChapterSelected(chapter.id)
+                      ? 'bg-accent-soft border-accent-border text-ink font-semibold shadow-2xs'
+                      : 'bg-transparent border-transparent text-ink-secondary hover:bg-subtle hover:text-ink')"
+                  [attr.aria-pressed]="isChapterSelected(chapter.id)"
+                  title="Click to select (Shift+Click for range)"
+                >
+                  <span
+                    [class]="'w-4 h-4 rounded-ds-sm border flex items-center justify-center shrink-0 transition-colors ' +
+                      (isChapterSelected(chapter.id)
+                        ? 'bg-accent border-accent text-accent-fg'
+                        : 'bg-surface border-hairline-strong')"
+                  >
+                    @if (isChapterSelected(chapter.id)) {
+                      <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    }
+                  </span>
+                  <span class="text-[10px] text-ink-muted font-mono w-4 text-right shrink-0">{{ i + 1 }}</span>
+                  <span class="truncate flex-1">{{ chapter.title || 'Untitled Chapter' }}</span>
+                </button>
+              } @else {
+                <div
+                  [class]="'group flex items-center gap-1 rounded-ds-lg transition-all w-full border ' +
+                    (blockService.activeChapterId() === chapter.id
+                      ? 'bg-elevated border-hairline-strong shadow-ds-xs'
+                      : 'border-transparent hover:bg-subtle')"
+                >
+                  <button
+                    type="button"
+                    (click)="selectChapter(chapter.id)"
+                    [class]="'ds-focus-ring flex-1 min-w-0 text-left px-3 py-2 rounded-ds-lg text-xs transition-colors flex items-center gap-2 cursor-pointer ' +
+                      (blockService.activeChapterId() === chapter.id
+                        ? 'font-semibold text-ink'
+                        : 'text-ink-secondary hover:text-ink')"
+                  >
+                    <span class="text-[10px] text-ink-muted font-mono w-4 text-right shrink-0">{{ i + 1 }}</span>
+                    <span class="truncate">{{ chapter.title || 'Untitled Chapter' }}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    (click)="requestDeleteChapter(chapter, $event)"
+                    class="ds-focus-ring opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 p-1.5 mr-1 text-ink-muted hover:text-status-danger-text hover:bg-status-danger-soft rounded-ds-sm transition-all shrink-0 cursor-pointer"
+                    [title]="'Delete ' + (chapter.title || 'Untitled Chapter')"
+                    [attr.aria-label]="'Delete ' + (chapter.title || 'Untitled Chapter')"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3 6h18"/>
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                    </svg>
+                  </button>
+                </div>
+              }
             }
           </div>
         </div>
 
         <!-- Documents (Library) -->
         <div>
-          <div class="text-[10px] font-bold text-gray-400 dark:text-zinc-500 px-2 py-1 uppercase tracking-wider flex justify-between items-center">
+          <div class="text-[10px] font-bold text-gray-400 dark:text-[#a8a195] px-2 py-1 uppercase tracking-wider flex justify-between items-center">
             <span>Documents</span>
             <button 
               (click)="createNewDoc()" 
-              class="hover:text-purple-700 dark:hover:text-purple-400 transition-colors bg-white dark:bg-zinc-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 border border-gray-200 dark:border-zinc-700 rounded p-1 shadow-2xs text-gray-700 dark:text-zinc-300"
+              class="hover:text-purple-700 dark:hover:text-purple-300 transition-colors bg-white dark:bg-[#272522] hover:bg-purple-50 dark:hover:bg-purple-950/40 border border-gray-200 dark:border-[#423f38] rounded p-1 shadow-2xs text-gray-700 dark:text-[#d6d0c4]" 
               title="New Document"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -392,24 +538,29 @@
               <div 
                 class="group flex items-center gap-1 rounded-xl transition-all w-full border border-transparent"
                 [class.bg-white]="blockService.currentDocId() === doc.id"
-                [class.dark:bg-zinc-800]="blockService.currentDocId() === doc.id"
+                [class.dark:bg-[#272522]]="blockService.currentDocId() === doc.id"
                 [class.border-gray-200]="blockService.currentDocId() === doc.id"
-                [class.dark:border-zinc-700]="blockService.currentDocId() === doc.id"
+                [class.dark:border-[#423f38]]="blockService.currentDocId() === doc.id"
                 [class.shadow-2xs]="blockService.currentDocId() === doc.id"
               >
                 <button 
                   (click)="selectDocument(doc.id)"
-                  [class]="'flex-1 text-left px-3 py-2 rounded-xl text-xs transition-colors overflow-hidden truncate ' + 
+                  [class]="'flex-1 text-left px-3 py-2 rounded-xl text-xs transition-colors overflow-hidden flex items-center gap-1.5 min-w-0 ' + 
                     (blockService.currentDocId() === doc.id 
-                      ? 'text-gray-900 dark:text-zinc-100 font-semibold' 
-                      : 'text-gray-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-zinc-100')"
+                      ? 'text-gray-900 dark:text-[#faf8f5] font-semibold' 
+                      : 'text-gray-600 dark:text-[#d6d0c4] hover:text-gray-900 dark:hover:text-[#faf8f5]')"
                 >
-                  {{ doc.title || 'Untitled Document' }}
+                  <span class="truncate flex-1">{{ doc.title || 'Untitled Document' }}</span>
+                  @if (storageProvider.isFirebaseProvider() && authService.isCloudAuthenticated() && blockService.remoteStorage.remoteDocIds().has(doc.id)) {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="text-status-success-text shrink-0" title="Synced to Cloud Vault">
+                      <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+                    </svg>
+                  }
                 </button>
                 
                 <button 
                   (click)="deleteDoc(doc.id, $event)"
-                  class="opacity-0 group-hover:opacity-100 p-1 mr-1 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-all shrink-0"
+                  class="opacity-75 sm:opacity-0 sm:group-hover:opacity-100 p-1 mr-1 text-gray-400 dark:text-[#a8a195] hover:text-red-500 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-all shrink-0 cursor-pointer"
                   title="Delete Document"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -420,79 +571,98 @@
         </div>
 
         <!-- Dedicated Tools & Preferences in Sidebar -->
-        <div class="pt-2 border-t border-gray-200/70 dark:border-zinc-800">
-          <div class="text-[10px] font-bold text-gray-400 dark:text-zinc-500 px-2 py-1 uppercase tracking-wider">
+        <div class="pt-2 border-t border-hairline">
+          <div class="text-[10px] font-bold text-ink-muted px-2 py-1 uppercase tracking-wider">
             Tools & Settings
           </div>
           <div class="space-y-1 mt-1">
+            <!-- Design System & Token Playground -->
+            <button
+              type="button"
+              (click)="openModal('design-system')"
+              class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-accent-text bg-accent-soft/70 hover:bg-accent-soft border border-accent-border transition-colors flex items-center justify-between font-semibold cursor-pointer"
+            >
+              <div class="flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+                  <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+                  <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
+                  <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+                  <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
+                </svg>
+                <span>Design System</span>
+              </div>
+              <span class="text-[10px] font-mono text-ink-muted">Tokens</span>
+            </button>
+
             <!-- Theme Toggle Option in Sidebar -->
             <button 
               (click)="themeService.toggleTheme()" 
-              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors flex items-center justify-between font-medium cursor-pointer"
+              class="ds-focus-ring w-full text-left px-3 py-2 rounded-ds-md text-xs text-ink-secondary hover:text-ink hover:bg-subtle transition-colors flex items-center justify-between font-medium cursor-pointer"
             >
               <div class="flex items-center gap-2">
                 @if (themeService.isDark()) {
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-amber-400">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-status-warning-text">
                     <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
                   </svg>
                   <span>Dark Mode</span>
                 } @else {
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-600 dark:text-zinc-400">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-ink-secondary">
                     <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
                   </svg>
                   <span>Light Mode</span>
                 }
               </div>
-              <span class="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded font-bold bg-gray-200/70 dark:bg-zinc-800 text-gray-700 dark:text-zinc-300">
-                {{ themeService.isDark() ? 'Active' : 'Light' }}
+              <span class="text-[10px] uppercase tracking-wider font-mono text-ink-muted">
+                {{ themeService.isDark() ? 'Dark' : 'Light' }}
               </span>
             </button>
 
             <button 
               (click)="openModal('models')" 
-              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors flex items-center justify-between font-medium"
+              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-[#d6d0c4] hover:text-gray-900 dark:hover:text-[#faf8f5] hover:bg-gray-100 dark:hover:bg-[#272522] transition-colors flex items-center justify-between font-medium"
             >
               <div class="flex items-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-purple-600 dark:text-purple-400">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-purple-600 dark:text-purple-300">
                   <circle cx="12" cy="12" r="3"/><path d="M3 9h18v6H3z"/><path d="m6 15-2 3"/><path d="m18 15 2 3"/><path d="m6 9-2-3"/><path d="m18 9 2-3"/>
                 </svg>
                 <span>Language Models</span>
               </div>
-              <span class="text-[9px] text-gray-500 dark:text-zinc-400 bg-gray-200/70 dark:bg-zinc-800 px-1.5 py-0.5 rounded font-medium">Curated</span>
+              <span class="text-[9px] text-gray-500 dark:text-[#d6d0c4] bg-gray-200/70 dark:bg-[#272522] px-1.5 py-0.5 rounded font-medium">Curated</span>
             </button>
 
             <button 
               (click)="openModal('byok')" 
-              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors flex items-center justify-between font-medium"
+              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-[#d6d0c4] hover:text-gray-900 dark:hover:text-[#faf8f5] hover:bg-gray-100 dark:hover:bg-[#272522] transition-colors flex items-center justify-between font-medium"
             >
               <div class="flex items-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-amber-600 dark:text-amber-400">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-amber-600 dark:text-amber-300">
                   <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
                 </svg>
                 <span>BYOK & Vault</span>
               </div>
-              <span class="text-[9px] text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded">AES-256</span>
+              <span class="text-[9px] text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded">AES-256</span>
             </button>
 
             <button 
               (click)="openModal('privacy')" 
-              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors flex items-center justify-between font-medium"
+              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-[#d6d0c4] hover:text-gray-900 dark:hover:text-[#faf8f5] hover:bg-gray-100 dark:hover:bg-[#272522] transition-colors flex items-center justify-between font-medium"
             >
               <div class="flex items-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-600 dark:text-blue-400">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-600 dark:text-blue-300">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
                 </svg>
                 <span>Privacy & Audits</span>
               </div>
-              <span class="text-[9px] text-blue-700 dark:text-blue-400 font-bold bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded">0-Log</span>
+              <span class="text-[9px] text-blue-700 dark:text-blue-300 font-bold bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded">0-Log</span>
             </button>
 
             <button 
               (click)="openModal('backup')" 
-              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors flex items-center justify-between font-medium cursor-pointer"
+              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-[#d6d0c4] hover:text-gray-900 dark:hover:text-[#faf8f5] hover:bg-gray-100 dark:hover:bg-[#272522] transition-colors flex items-center justify-between font-medium cursor-pointer"
             >
               <div class="flex items-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-purple-600 dark:text-purple-400">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-purple-600 dark:text-purple-300">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
                 </svg>
                 <span>Backup & Remote Sync</span>
@@ -502,10 +672,10 @@
 
             <button 
               (click)="openModal('font')" 
-              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors flex items-center justify-between font-medium cursor-pointer"
+              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-[#d6d0c4] hover:text-gray-900 dark:hover:text-[#faf8f5] hover:bg-gray-100 dark:hover:bg-[#272522] transition-colors flex items-center justify-between font-medium cursor-pointer"
             >
               <div class="flex items-center gap-2">
-                <span class="font-serif font-bold text-sm text-purple-600 dark:text-purple-400">Aa</span>
+                <span class="font-serif font-bold text-sm text-purple-600 dark:text-purple-300">Aa</span>
                 <span>Typography & Fonts</span>
               </div>
               <span class="text-[9px] text-purple-700 dark:text-purple-300 font-bold bg-purple-50 dark:bg-purple-950/60 px-1.5 py-0.5 rounded truncate max-w-[80px]">{{ fontService.activeBodyFont().name }}</span>
@@ -513,112 +683,151 @@
 
             <button 
               (click)="openModal('offline')" 
-              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors flex items-center justify-between font-medium cursor-pointer"
+              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-[#d6d0c4] hover:text-gray-900 dark:hover:text-[#faf8f5] hover:bg-gray-100 dark:hover:bg-[#272522] transition-colors flex items-center justify-between font-medium cursor-pointer"
             >
               <div class="flex items-center gap-2">
                 <span class="text-amber-500 font-bold text-xs">⚡</span>
                 <span>Offline Mode & PWA</span>
               </div>
-              <span [class]="'text-[9px] font-bold px-1.5 py-0.5 rounded ' + (offlineService.isOffline() ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800')">
+              <span [class]="'text-[9px] font-bold px-1.5 py-0.5 rounded ' + (offlineService.isOffline() ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300' : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300')">
                 {{ offlineService.isOffline() ? 'Offline' : 'Online' }}
               </span>
             </button>
 
             <button 
               (click)="openModal('metrics')" 
-              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-zinc-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors flex items-center justify-between font-medium"
+              class="w-full text-left px-3 py-2 rounded-xl text-xs text-gray-700 dark:text-[#d6d0c4] hover:text-gray-900 dark:hover:text-[#faf8f5] hover:bg-gray-100 dark:hover:bg-[#272522] transition-colors flex items-center justify-between font-medium"
             >
               <div class="flex items-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-emerald-600 dark:text-emerald-400">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-emerald-600 dark:text-emerald-300">
                   <path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>
                 </svg>
                 <span>Writing Progress & Metrics</span>
               </div>
-              <span class="text-[9px] text-gray-500 dark:text-zinc-400 font-mono">{{ blockService.wordCount() }}w</span>
+              <span class="text-[9px] text-gray-500 dark:text-[#b5aea2] font-mono">{{ blockService.wordCount() }}w</span>
             </button>
           </div>
         </div>
 
         <!-- Security & Privacy Status Quick Card -->
-        <div class="p-3 bg-white dark:bg-zinc-800/80 rounded-xl border border-gray-200/80 dark:border-zinc-700 space-y-2 shadow-2xs">
-          <div class="flex items-center justify-between text-[11px] font-bold text-gray-800 dark:text-zinc-200">
-            <span class="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+        <app-ui-container surface="elevated" padding="xs" radius="lg" border="subtle" class="space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-bold text-ink">
+            <span class="flex items-center gap-1.5 text-status-success-text">
               <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
               Zero-Knowledge AES
             </span>
-            <span class="text-[9px] bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold px-1.5 py-0.5 rounded">256-GCM</span>
+            <span class="text-[10px] font-mono text-status-success-text">256-GCM</span>
           </div>
-          <p class="text-[10px] text-gray-500 dark:text-zinc-400 leading-snug">
+          <p class="text-[10px] text-ink-muted leading-snug">
             All documents and drafts are encrypted at rest locally before storage.
           </p>
-        </div>
+        </app-ui-container>
 
       </div>
 
       <!-- User Profile Card in Sidebar -->
-      <div class="p-2.5 border-t border-gray-200 dark:border-zinc-800 bg-gray-50/70 dark:bg-zinc-900 shrink-0">
+      <div class="p-2.5 border-t border-hairline bg-elevated/60 shrink-0">
         <button 
           (click)="openModal('auth')"
-          class="w-full p-2 rounded-xl bg-white dark:bg-zinc-800/90 border border-gray-200/90 dark:border-zinc-700 hover:border-purple-300 dark:hover:border-purple-700 hover:shadow-2xs transition-all flex items-center justify-between text-left"
-          title="Switch User Role or Profile"
+          class="ds-focus-ring w-full p-2 rounded-ds-lg bg-surface border border-hairline hover:border-accent-border transition-all flex items-center justify-between text-left cursor-pointer"
+          [title]="storageProvider.providerLabel() + ' — Manage Storage & Account'"
         >
           <div class="flex items-center gap-2 min-w-0">
-            <div 
-              class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-2xs"
-              [style.backgroundColor]="authService.currentUser().avatarBg"
-            >
-              {{ authService.currentUser().name.charAt(0) }}
-            </div>
+            @if (authService.currentUser().photoURL) {
+              <img
+                [src]="authService.currentUser().photoURL"
+                [alt]="authService.currentUser().name"
+                referrerPolicy="no-referrer"
+                class="w-7 h-7 rounded-full object-cover shrink-0 shadow-ds-xs border border-hairline"
+              />
+            } @else {
+              <div 
+                class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-ds-xs"
+                [style.backgroundColor]="authService.currentUser().avatarBg"
+              >
+                {{ authService.currentUser().name.charAt(0) }}
+              </div>
+            }
             <div class="flex flex-col min-w-0">
-              <span class="text-xs font-bold text-gray-800 dark:text-zinc-200 truncate leading-tight">{{ authService.currentUser().name }}</span>
-              <span class="text-[10px] text-gray-400 dark:text-zinc-500 truncate">{{ authService.currentUser().email }}</span>
+              <span class="text-xs font-bold text-ink truncate leading-tight">{{ authService.currentUser().name }}</span>
+              <span class="text-[10px] text-ink-muted truncate">
+                {{ storageProvider.isFirebaseProvider() ? authService.currentUser().email : storageProvider.providerLabel() }}
+              </span>
             </div>
           </div>
-          <span class="text-[9px] text-purple-700 dark:text-purple-300 font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 shrink-0 ml-1.5">
-            {{ authService.currentUser().role }}
-          </span>
+          @if (storageProvider.isLocalOnly()) {
+            <span class="text-[10px] text-ink-muted font-semibold uppercase tracking-wider shrink-0 ml-1.5">
+              Local
+            </span>
+          } @else if (storageProvider.isBackupRemoteProvider()) {
+            <span class="text-[10px] text-accent-text font-semibold uppercase tracking-wider shrink-0 ml-1.5">
+              Remote
+            </span>
+          } @else if (authService.isCloudAuthenticated()) {
+            @if (blockService.remoteStorage.syncStatus() === 'capped') {
+              <span class="text-[10px] text-status-warning-text font-semibold uppercase tracking-wider shrink-0 ml-1.5">
+                Capped
+              </span>
+            } @else if (blockService.remoteStorage.syncStatus() === 'paused') {
+              <span class="text-[10px] text-ink-muted font-semibold uppercase tracking-wider shrink-0 ml-1.5">
+                Manual
+              </span>
+            } @else if (blockService.remoteStorage.syncStatus() === 'error') {
+              <span class="text-[10px] text-status-danger-text font-semibold uppercase tracking-wider shrink-0 ml-1.5">
+                Error
+              </span>
+            } @else {
+              <span class="text-[10px] text-status-success-text font-semibold uppercase tracking-wider shrink-0 ml-1.5">
+                Synced
+              </span>
+            }
+          } @else {
+            <span class="text-[10px] text-accent-text font-semibold uppercase tracking-wider shrink-0 ml-1.5">
+              Sign in
+            </span>
+          }
         </button>
       </div>
 
       <!-- Actions Footer -->
-      <div class="p-3 border-t border-gray-200 dark:border-zinc-800 space-y-2 shrink-0 bg-white dark:bg-zinc-900">
+      <div class="p-3 border-t border-hairline space-y-2 shrink-0 bg-surface">
         <!-- One-Click Sample AO3 EPUB Loader -->
-        <button 
-          (click)="loadSampleEpub()"
-          [disabled]="isLoadingSample()"
-          class="w-full bg-gradient-to-r from-purple-50 dark:from-purple-950/40 to-indigo-50 dark:to-indigo-950/40 hover:from-purple-100 dark:hover:from-purple-900/40 hover:to-indigo-100 text-purple-900 dark:text-purple-300 py-2 px-2.5 rounded-xl text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 border border-purple-200 dark:border-purple-800 shadow-2xs"
+        <app-ui-button
+          variant="subtle"
+          size="sm"
+          [fullWidth]="true"
+          [loading]="isLoadingSample()"
           title="Instant one-click import of the uploaded AO3 sample EPUB"
+          (click)="loadSampleEpub()"
         >
-          @if (isLoadingSample()) {
-            <span class="animate-spin text-purple-700 dark:text-purple-400">⚙</span>
-            <span>Importing AO3 Book...</span>
-          } @else {
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-purple-700 dark:text-purple-400">
+          @if (!isLoadingSample()) {
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="text-accent-text">
               <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/>
               <path d="M6 6h10"/>
               <path d="M6 10h10"/>
             </svg>
             <span>Load Sample AO3 EPUB</span>
+          } @else {
+            <span>Importing AO3 Book...</span>
           }
-        </button>
+        </app-ui-button>
 
         <div class="grid grid-cols-2 gap-2">
-          <button 
-            (click)="triggerImport()"
-            class="w-full bg-gray-50 dark:bg-zinc-800 hover:bg-gray-100 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-200 py-2 px-2 rounded-xl text-[11px] font-bold transition-colors flex items-center justify-center gap-1.5 border border-gray-200 dark:border-zinc-700"
-          >
+          <app-ui-button variant="secondary" size="sm" [fullWidth]="true" (click)="triggerImport()">
             <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Import
-          </button>
-          
-          <button 
-            (click)="openModal('export')" 
-            class="w-full bg-gray-900 dark:bg-zinc-100 hover:bg-black dark:hover:bg-white text-white dark:text-zinc-900 py-2 px-2 rounded-xl text-[11px] font-bold transition-colors flex items-center justify-center gap-1.5 shadow-2xs"
+            <span>Import</span>
+          </app-ui-button>
+
+          <app-ui-button
+            variant="primary"
+            size="sm"
+            [fullWidth]="true"
             title="Export manuscript to PDF, Markdown, Plain Text, EPUB, or HTML (Ctrl+E)"
+            (click)="openModal('export')"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            Export
-          </button>
+            <span>Export</span>
+          </app-ui-button>
         </div>
       </div>
 
@@ -629,7 +838,7 @@
   @if (showMobileMenu()) {
     <div class="fixed inset-0 z-50 flex md:hidden">
       <div class="absolute inset-0 bg-black/30 backdrop-blur-xs transition-opacity" (click)="toggleLeftSidebar()"></div>
-      <aside class="relative w-4/5 max-w-xs h-full shadow-2xl animate-in slide-in-from-left duration-200">
+      <aside class="relative w-4/5 max-w-xs h-full shadow-2xl animate-in slide-in-from-left duration-200 pwa-safe-top pwa-safe-bottom bg-surface">
         <ng-container *ngTemplateOutlet="sidebarContent"></ng-container>
       </aside>
     </div>
@@ -647,16 +856,16 @@
     
     <!-- Top Header Bar (Desktop & Tablet) - Decluttered & Responsive -->
     @if (!isFocusMode()) {
-      <header class="hidden md:flex items-center justify-between px-3 lg:px-4 py-2 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-b border-gray-200/90 dark:border-zinc-800 shrink-0 z-30 transition-all gap-2">
+      <header class="hidden md:flex items-center justify-between px-3 lg:px-4 py-2 bg-surface/95 backdrop-blur-md border-b border-hairline shrink-0 z-30 transition-all gap-2">
         
         <!-- Left Side: Library Toggle, Document Breadcrumb, Auto-Save Status & Offline Pill -->
-        <div class="flex items-center gap-1.5 lg:gap-2.5 min-w-0 shrink">
+        <div class="flex items-center gap-1.5 lg:gap-2 min-w-0 flex-1 overflow-hidden">
           <button 
             (click)="toggleLeftSidebar()" 
             [class]="'p-1.5 px-2 rounded-xl border transition-all flex items-center gap-1.5 text-xs font-medium shrink-0 cursor-pointer ' + 
               (showLeftSidebar() 
-                ? 'bg-gray-100 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 text-gray-700 dark:text-zinc-200 hover:bg-gray-200/80 dark:hover:bg-zinc-700' 
-                : 'bg-white dark:bg-zinc-900 border-gray-300 dark:border-zinc-700 text-gray-800 dark:text-zinc-200 shadow-2xs hover:border-gray-400 dark:hover:border-zinc-500')"
+                ? 'bg-gray-100 dark:bg-[#272522] border-gray-200 dark:border-[#423f38] text-gray-700 dark:text-[#f3efe6] hover:bg-gray-200/80 dark:hover:bg-[#2e2c28]' 
+                : 'bg-white dark:bg-[#272522] border-gray-300 dark:border-[#423f38] text-gray-800 dark:text-[#f3efe6] shadow-2xs hover:border-gray-400 dark:hover:border-[#5c574e]')"
             [title]="showLeftSidebar() ? 'Hide Library (Ctrl+\\)' : 'Show Library (Ctrl+\\)'"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -666,26 +875,26 @@
             <span class="hidden 2xl:inline text-[11px]">{{ showLeftSidebar() ? 'Hide' : 'Library' }}</span>
           </button>
 
-          <div class="h-4 w-px bg-gray-200 dark:bg-zinc-800 shrink-0 hidden sm:block"></div>
+          <div class="h-4 w-px bg-gray-200 dark:bg-[#363430] shrink-0 hidden sm:block"></div>
 
           <!-- Document Breadcrumb -->
-          <div class="text-xs text-gray-500 dark:text-zinc-400 font-medium truncate max-w-[110px] sm:max-w-[150px] md:max-w-[180px] lg:max-w-[240px] flex items-center gap-1 min-w-0" [title]="(blockService.docTitle() || 'Untitled') + ' / ' + (blockService.activeChapterTitle() || 'Chapter')">
-            <span class="text-gray-900 dark:text-zinc-100 font-bold truncate">{{ blockService.docTitle() || 'Untitled' }}</span>
-            <span class="text-gray-400 dark:text-zinc-600">/</span>
-            <span class="text-gray-600 dark:text-zinc-400 truncate">{{ blockService.activeChapterTitle() || 'Chapter' }}</span>
+          <div class="text-xs text-gray-500 dark:text-[#d6d0c4] font-medium truncate flex items-center gap-1 min-w-0 flex-1" [title]="(blockService.docTitle() || 'Untitled') + ' / ' + (blockService.activeChapterTitle() || 'Chapter')">
+            <span class="text-gray-900 dark:text-[#faf8f5] font-bold truncate">{{ blockService.docTitle() || 'Untitled' }}</span>
+            <span class="text-gray-400 dark:text-[#a8a195] shrink-0">/</span>
+            <span class="text-gray-600 dark:text-[#d6d0c4] truncate">{{ blockService.activeChapterTitle() || 'Chapter' }}</span>
           </div>
 
           <!-- Auto-Save Status Dot -->
-          <div class="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-medium bg-gray-50 dark:bg-zinc-800/80 border border-gray-200/80 dark:border-zinc-700 shrink-0" [title]="blockService.saveStatus() === 'saving' ? 'Saving edits locally...' : 'Saved to local AES-256 vault'">
+          <div class="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-medium bg-gray-50 dark:bg-[#272522] border border-gray-200/80 dark:border-[#423f38] shrink-0" [title]="blockService.saveStatus() === 'saving' ? 'Saving edits locally...' : 'Saved to local AES-256 vault'">
             @if (blockService.saveStatus() === 'saving') {
               <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-              <span class="text-amber-700 dark:text-amber-400 font-medium text-[10px] hidden xl:inline">Saving</span>
+              <span class="text-amber-700 dark:text-amber-300 font-medium text-[10px] hidden 2xl:inline">Saving</span>
             } @else if (blockService.saveStatus() === 'error') {
               <span class="w-2 h-2 rounded-full bg-red-500"></span>
-              <span class="text-red-700 dark:text-red-400 font-medium text-[10px] hidden xl:inline">Error</span>
+              <span class="text-red-700 dark:text-red-300 font-medium text-[10px] hidden 2xl:inline">Error</span>
             } @else {
               <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span class="text-emerald-700 dark:text-emerald-400 font-medium text-[10px] hidden xl:inline">Saved</span>
+              <span class="text-emerald-700 dark:text-emerald-300 font-medium text-[10px] hidden 2xl:inline">Saved</span>
             }
           </div>
 
@@ -694,8 +903,8 @@
             (click)="openModal('offline')"
             [class]="'p-1 px-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer border shrink-0 ' + 
               (offlineService.isOffline() 
-                ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 hover:bg-amber-100' 
-                : 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100')"
+                ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/60' 
+                : 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60')"
             title="Offline & PWA Studio (Ctrl+Shift+O)"
           >
             <span [class]="'w-2 h-2 rounded-full animate-pulse ' + (offlineService.isOffline() ? 'bg-amber-500' : 'bg-emerald-500')"></span>
@@ -703,15 +912,15 @@
           </button>
         </div>
 
-        <!-- Center: Word Count & Zen Focus Mode (responsive) -->
-        <div class="hidden lg:flex items-center gap-2">
+        <!-- Center: Word Count & Zen Focus Mode (shown on wide screens >= 1536px or when sidebars collapsed) -->
+        <div class="hidden 2xl:flex items-center gap-2 shrink-0">
           <!-- Metrics & Word Count Badge -->
           <button 
             (click)="openModal('metrics')"
-            class="p-1 px-2.5 rounded-xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-800 hover:bg-gray-50 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-200 text-xs font-medium flex items-center gap-1.5 transition-all shadow-2xs shrink-0 cursor-pointer"
+            class="p-1 px-2.5 rounded-xl border border-gray-200 dark:border-[#363430] bg-white dark:bg-[#272522] hover:bg-gray-50 dark:hover:bg-[#2e2c28] text-gray-700 dark:text-[#f3efe6] text-xs font-medium flex items-center gap-1.5 transition-all shadow-2xs shrink-0 cursor-pointer"
             title="Writing Progress, Readability Grade & Analytics"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-emerald-600 dark:text-emerald-400">
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-emerald-600 dark:text-emerald-300">
               <path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>
             </svg>
             <span class="font-mono text-[11px]">{{ blockService.wordCount() | number }}w</span>
@@ -725,7 +934,7 @@
           <!-- Zen Focus Mode Button -->
           <button 
             (click)="toggleFocusMode()" 
-            class="p-1 px-2.5 rounded-xl border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-gray-100 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-300 text-xs font-medium flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+            class="p-1 px-2.5 rounded-xl border border-gray-200 dark:border-[#423f38] bg-white dark:bg-[#272522] hover:bg-gray-100 dark:hover:bg-[#2e2c28] text-gray-700 dark:text-[#f3efe6] text-xs font-medium flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
             title="Zen Writing Mode: Declutter and hide all chrome (Ctrl+Shift+Z)"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -736,7 +945,7 @@
         </div>
 
         <!-- Right Side: Font Studio, Export, Tools Popover, Theme, Profile, AI Toggle -->
-        <div class="flex items-center gap-1.5 lg:gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 shrink-0">
           
           <!-- Font Studio Button -->
           <button 
@@ -745,7 +954,7 @@
             title="Typography & Fonts: Google, Bunny, Fontshare & Offline (Ctrl+Shift+F)"
           >
             <span class="font-serif font-bold text-sm text-purple-700 dark:text-purple-300">Aa</span>
-            <span class="hidden xl:inline text-[11px] max-w-[90px] truncate">{{ fontService.activeBodyFont().name }}</span>
+            <span class="hidden 2xl:inline text-[11px] max-w-[90px] truncate">{{ fontService.activeBodyFont().name }}</span>
             @if (fontService.activeBodyFont().isOffline) {
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Offline ready"></span>
             }
@@ -754,13 +963,13 @@
           <!-- Export Manuscript Button -->
           <button 
             (click)="openModal('export')" 
-            class="p-1.5 px-2.5 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-900 dark:text-indigo-200 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-2xs shrink-0 cursor-pointer"
+            class="p-1.5 px-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-900 dark:text-indigo-200 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-2xs shrink-0 cursor-pointer"
             title="Export Manuscript (Ctrl+E)"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-indigo-700 dark:text-indigo-400">
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-indigo-700 dark:text-indigo-300">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
             </svg>
-            <span class="hidden sm:inline">Export</span>
+            <span class="hidden 2xl:inline">Export</span>
           </button>
 
           <!-- Version History Desktop Button -->
@@ -769,80 +978,148 @@
             class="p-1.5 px-2.5 rounded-xl border border-purple-200 dark:border-purple-800/80 bg-purple-50/70 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/50 text-purple-900 dark:text-purple-200 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-2xs shrink-0 cursor-pointer"
             title="Version History & Snapshots (Ctrl+Shift+H)"
           >
-            <span>⏱️</span>
-            <span class="hidden xl:inline">History</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" class="text-purple-700 dark:text-purple-300">
+              <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+            </svg>
+            <span class="hidden 2xl:inline">History</span>
           </button>
 
           <!-- On extra large screens (>= 1536px), show dedicated Backup button -->
           <button 
             (click)="openModal('backup')" 
-            class="hidden 2xl:flex p-1.5 px-2.5 rounded-xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-800 hover:bg-gray-50 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-200 text-xs font-medium items-center gap-1.5 transition-all shadow-2xs shrink-0 cursor-pointer"
+            class="hidden 2xl:flex p-1.5 px-2.5 rounded-xl border border-gray-200 dark:border-[#363430] bg-white dark:bg-[#272522] hover:bg-gray-50 dark:hover:bg-[#2e2c28] text-gray-700 dark:text-[#f3efe6] text-xs font-medium items-center gap-1.5 transition-all shadow-2xs shrink-0 cursor-pointer"
             title="Sovereign Backup Hub & Remotes (Ctrl+Shift+B)"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-purple-600">
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-purple-600 dark:text-purple-300">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
             <span>Backup</span>
           </button>
 
-          <!-- Consolidated Tools & Settings Popover (replaces clutter on desktop!) -->
+          <!-- Compact PWA Install Button (hidden once standalone installed) -->
+          @if (offlineService.canShowInstallTrigger()) {
+            <button
+              type="button"
+              (click)="offlineService.installOrGuide()"
+              class="ds-focus-ring p-1.5 px-2.5 rounded-ds-md border border-accent-border bg-accent-soft hover:opacity-90 text-accent-text text-xs font-semibold flex items-center gap-1.5 transition-all shadow-ds-xs shrink-0 cursor-pointer whitespace-nowrap"
+              title="Install Eloqui App for offline desktop use"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span class="text-[11px]">Install</span>
+            </button>
+          }
+
+          <!-- Consolidated Tools & Settings Popover (Desktop & Tablet) -->
           <div class="relative">
             <button 
               (click)="toggleToolsMenu()"
-              [class]="'p-1.5 px-2 rounded-xl border flex items-center gap-1.5 text-xs font-medium transition-all shadow-2xs cursor-pointer ' + 
+              [class]="'ds-focus-ring p-1.5 px-2.5 rounded-ds-md border flex items-center gap-1.5 text-xs font-medium transition-all shadow-ds-xs cursor-pointer ' + 
                 (showToolsMenu() 
-                  ? 'bg-purple-50 dark:bg-zinc-800 border-purple-300 dark:border-purple-600 text-purple-700 dark:text-purple-300' 
-                  : 'bg-white dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 hover:bg-gray-50 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-200')"
-              title="Tools, Security & Preferences"
+                  ? 'bg-accent-soft border-accent-border text-accent-text' 
+                  : 'bg-elevated border-hairline-strong hover:bg-subtle text-ink')"
+              title="Tools, Design System, Security & Preferences"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
               </svg>
               <span class="hidden xl:inline text-[11px]">Tools</span>
             </button>
+
+            @if (showToolsMenu()) {
+              <div class="fixed inset-0 z-40" (click)="closeToolsMenu()"></div>
+              <div class="absolute right-0 mt-2 w-80 bg-surface rounded-ds-xl shadow-ds-modal border border-hairline p-2.5 z-50 space-y-1.5 animate-in fade-in-50 zoom-in-95 duration-150 text-ink max-h-[82vh] overflow-y-auto">
+                <ng-container *ngTemplateOutlet="toolsMenuContent"></ng-container>
+              </div>
+            }
           </div>
 
           <!-- Theme Toggle -->
           <button 
             id="desktopThemeToggleBtn"
             (click)="themeService.toggleTheme()" 
-            class="p-1.5 px-2 rounded-xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-800 hover:bg-gray-50 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-200 text-xs font-medium flex items-center justify-center transition-all shadow-2xs shrink-0 cursor-pointer"
+            class="ds-focus-ring p-1.5 px-2 rounded-ds-md border border-hairline-strong bg-elevated hover:bg-subtle text-ink text-xs font-medium flex items-center justify-center transition-all shadow-ds-xs shrink-0 cursor-pointer"
             [title]="themeService.isDark() ? 'Switch to Light Mode (Ctrl+Shift+D)' : 'Switch to Dark Mode (Ctrl+Shift+D)'"
           >
             @if (themeService.isDark()) {
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-amber-400">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-status-warning-text">
                 <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
               </svg>
             } @else {
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-600 dark:text-zinc-400">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-ink-secondary">
                 <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
               </svg>
             }
           </button>
 
-          <!-- User Profile Avatar -->
+          <!-- User Profile & Storage Provider Trigger -->
           <button 
             (click)="openModal('auth')" 
-            class="p-1 px-1.5 rounded-xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-800 hover:bg-gray-50 dark:hover:bg-zinc-700 flex items-center gap-1.5 text-xs transition-all shadow-2xs shrink-0 cursor-pointer"
-            [title]="authService.currentUser().name + ' (' + authService.currentUser().role + ')'"
+            [class]="'ds-focus-ring p-1 px-2 rounded-ds-md border flex items-center gap-1.5 text-xs transition-all shadow-ds-xs shrink-0 cursor-pointer ' +
+              (storageProvider.isLocalOnly() || storageProvider.isBackupRemoteProvider() || authService.isCloudAuthenticated()
+                ? 'border-hairline-strong bg-elevated hover:bg-subtle text-ink'
+                : 'border-accent-border bg-accent-soft hover:opacity-90 text-accent-text font-semibold')"
+            [title]="storageProvider.isLocalOnly()
+              ? 'Local Vault Only (0 remote writes) — Storage Settings'
+              : storageProvider.isBackupRemoteProvider()
+                ? 'Custom Remote Storage Active — Manage Storage Provider'
+                : !authService.isCloudAuthenticated()
+                  ? 'Sign in with Google or choose your own storage provider'
+                  : blockService.remoteStorage.syncStatus() === 'capped'
+                    ? 'Daily Firebase write cap reached — edits saved locally'
+                    : blockService.remoteStorage.syncStatus() === 'paused'
+                      ? 'Manual Firebase sync mode (0 auto-writes)'
+                      : authService.currentUser().name + ' • ' + storageProvider.providerLabel()"
           >
-            <div 
-              class="w-5 h-5 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0"
-              [style.backgroundColor]="authService.currentUser().avatarBg"
-            >
-              {{ authService.currentUser().name.charAt(0) }}
-            </div>
+            @if (authService.currentUser().photoURL && storageProvider.isFirebaseProvider()) {
+              <img
+                [src]="authService.currentUser().photoURL"
+                [alt]="authService.currentUser().name"
+                referrerPolicy="no-referrer"
+                class="w-5 h-5 rounded-full object-cover shrink-0 border border-hairline"
+              />
+            } @else {
+              <div 
+                class="w-5 h-5 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0"
+                [style.backgroundColor]="authService.currentUser().avatarBg"
+              >
+                {{ authService.currentUser().name.charAt(0) }}
+              </div>
+            }
+            @if (storageProvider.isLocalOnly()) {
+              <span class="hidden sm:inline text-[11px] whitespace-nowrap text-ink-secondary">Local</span>
+            } @else if (storageProvider.isBackupRemoteProvider()) {
+              <span class="w-1.5 h-1.5 rounded-full bg-purple-500" title="Custom Remote Active"></span>
+              <span class="hidden sm:inline text-[11px] whitespace-nowrap">Remote</span>
+            } @else if (authService.isCloudAuthenticated()) {
+              @if (blockService.isCloudSyncing() || blockService.remoteStorage.syncStatus() === 'syncing') {
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" title="Syncing to Firebase..."></span>
+              } @else if (blockService.remoteStorage.syncStatus() === 'capped') {
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500" title="Daily Firebase write cap reached — saved locally"></span>
+              } @else if (blockService.remoteStorage.syncStatus() === 'paused') {
+                <span class="w-1.5 h-1.5 rounded-full bg-zinc-400" title="Manual sync mode (0 auto-writes)"></span>
+              } @else if (blockService.remoteStorage.syncStatus() === 'error') {
+                <span class="w-1.5 h-1.5 rounded-full bg-red-500" title="Cloud Sync Error"></span>
+              } @else {
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Cloud Synced"></span>
+              }
+            } @else {
+              <span class="hidden sm:inline text-[11px] whitespace-nowrap">Sign in</span>
+            }
           </button>
 
-          <div class="h-4 w-px bg-gray-200 dark:bg-zinc-800 shrink-0"></div>
+          <div class="h-4 w-px bg-hairline shrink-0"></div>
 
           <!-- Eloqui AI Sidebar Toggle -->
           <button 
             (click)="toggleRightSidebar()" 
-            [class]="'p-1.5 px-2.5 lg:px-3 rounded-xl border transition-all flex items-center gap-1.5 text-xs font-semibold shrink-0 cursor-pointer ' + 
+            [class]="'ds-focus-ring p-1.5 px-2.5 lg:px-3 rounded-ds-md border transition-all flex items-center gap-1.5 text-xs font-semibold shrink-0 cursor-pointer ' + 
               (showRightSidebar() || showMobileChat() 
-                ? 'bg-purple-600 border-purple-700 text-white shadow-xs' 
-                : 'bg-white dark:bg-zinc-800 border-gray-300 dark:border-zinc-700 text-gray-800 dark:text-zinc-200 shadow-2xs hover:border-purple-300 dark:hover:border-purple-600 hover:text-purple-700 dark:hover:text-purple-300')"
+                ? 'bg-accent border-transparent text-accent-fg shadow-ds-xs' 
+                : 'bg-elevated border-hairline-strong text-ink shadow-ds-xs hover:border-accent-border hover:text-accent-text')"
             [title]="showRightSidebar() || showMobileChat() ? 'Hide Eloqui AI (Ctrl+J)' : 'Open Eloqui AI (Ctrl+J)'"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -856,16 +1133,16 @@
     }
 
     <!-- Main Editor Scroll Canvas -->
-    <main class="flex-1 h-full overflow-y-auto relative scroll-smooth bg-[#faf8f5] dark:bg-[#1a1917] z-0 custom-scrollbar transition-colors duration-200">
+    <main class="flex-1 h-full overflow-y-auto relative scroll-smooth bg-canvas z-0 custom-scrollbar transition-colors duration-200">
       <app-editor (focusModeChange)="handleFocusMode($event)" (requestExport)="openModal('export')" (requestFontPicker)="openModal('font')"></app-editor>
     </main>
 
-    <!-- Mobile Bottom Navigation Bar: Ergonomic thumb reach for writing on phone/tablet -->
+    <!-- Mobile Bottom Navigation Bar: Ergonomic thumb reach + Safe-area notch padding -->
     @if (!isFocusMode()) {
-      <nav class="md:hidden sticky bottom-0 inset-x-0 bg-white/95 dark:bg-[#1f1e1b]/95 backdrop-blur-md border-t border-gray-200/80 dark:border-[#363430] py-1.5 px-3 flex items-center justify-between z-30 shadow-lg shrink-0">
+      <nav class="md:hidden sticky bottom-0 inset-x-0 bg-surface/95 backdrop-blur-md border-t border-hairline py-1 px-3 pwa-safe-bottom flex items-center justify-between z-30 shadow-lg shrink-0">
         <button 
           (click)="toggleLeftSidebar()"
-          class="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-gray-600 dark:text-[#a8a195] hover:text-purple-600 rounded-xl text-[10px] font-medium cursor-pointer"
+          class="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-gray-600 dark:text-[#d6d0c4] hover:text-purple-600 dark:hover:text-purple-300 rounded-xl text-[10px] font-medium cursor-pointer"
           title="Chapters & Documents"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10"/><path d="M6 10h10"/></svg>
@@ -874,7 +1151,7 @@
 
         <button 
           (click)="undo()"
-          class="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-gray-600 dark:text-[#a8a195] hover:text-purple-600 rounded-xl text-[10px] font-medium cursor-pointer"
+          class="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-gray-600 dark:text-[#d6d0c4] hover:text-purple-600 dark:hover:text-purple-300 rounded-xl text-[10px] font-medium cursor-pointer"
           title="Undo edit"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
@@ -884,25 +1161,29 @@
         <!-- Center Action: AI Inline Assist Trigger -->
         <button 
           (click)="openInlineAi()"
-          class="min-h-[44px] px-3.5 -mt-2 rounded-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md flex items-center gap-1.5 text-xs font-bold ring-2 ring-white dark:ring-[#1a1917] cursor-pointer"
+          class="min-h-[44px] px-3.5 -mt-1.5 rounded-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md flex items-center gap-1.5 text-xs font-bold ring-2 ring-white dark:ring-[#1a1917] cursor-pointer whitespace-nowrap"
           title="AI Content Assist"
         >
-          <span>✨</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>
+          </svg>
           <span>AI Assist</span>
         </button>
 
         <button 
           (click)="openModal('history')"
-          class="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-gray-600 dark:text-[#a8a195] hover:text-purple-600 rounded-xl text-[10px] font-medium cursor-pointer"
+          class="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-gray-600 dark:text-[#d6d0c4] hover:text-purple-600 dark:hover:text-purple-300 rounded-xl text-[10px] font-medium cursor-pointer"
           title="History & Milestones"
         >
-          <span class="text-base leading-none">⏱️</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+          </svg>
           <span>History</span>
         </button>
 
         <button 
           (click)="toggleRightSidebar()"
-          class="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-purple-700 dark:text-purple-400 hover:text-purple-900 rounded-xl text-[10px] font-bold cursor-pointer"
+          class="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center text-purple-700 dark:text-purple-300 hover:text-purple-900 dark:hover:text-purple-200 rounded-xl text-[10px] font-bold cursor-pointer"
           title="AI Assistant Panel"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -915,7 +1196,7 @@
 
   <!-- Desktop Docked Chat Sidebar (Large screens >= 1280px, responsive width) -->
   @if (!isFocusMode() && showRightSidebar()) {
-    <aside class="hidden xl:block h-full shadow-xl z-10 w-[320px] 2xl:w-[360px] shrink-0 border-l border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 transition-all duration-200">
+    <aside class="hidden xl:block h-full shadow-xl z-10 w-[320px] 2xl:w-[360px] shrink-0 border-l border-hairline bg-surface transition-all duration-200">
       <app-chat (closeChat)="toggleRightSidebar()" class="h-full w-full"></app-chat>
     </aside>
   }
@@ -924,11 +1205,12 @@
   @if (showMobileChat()) {
     <div class="fixed inset-0 z-50 flex justify-end xl:hidden">
       <div class="absolute inset-0 bg-black/40 backdrop-blur-xs transition-opacity" (click)="toggleRightSidebar()"></div>
-      <aside class="relative w-full sm:w-[420px] bg-white dark:bg-zinc-900 h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-200 border-l border-gray-200 dark:border-zinc-800">
+      <aside class="relative w-full sm:w-[420px] bg-surface h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-200 border-l border-hairline pwa-safe-top pwa-safe-bottom">
         <button 
           (click)="toggleRightSidebar()" 
-          class="absolute top-3.5 right-3.5 z-30 p-1.5 bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 rounded-full text-gray-600 dark:text-zinc-300 transition-colors"
+          class="ds-focus-ring absolute top-3.5 right-3.5 z-30 min-h-[44px] min-w-[44px] flex items-center justify-center bg-elevated hover:bg-subtle rounded-full text-ink-secondary transition-colors cursor-pointer"
           title="Close AI Assistant"
+          aria-label="Close AI Assistant"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -941,14 +1223,17 @@
 
 <!-- Floating Status Notification Toast -->
 @if (importStatusMessage()) {
-  <div class="fixed bottom-5 left-5 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-2xl border border-slate-700 text-xs font-medium flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-3 duration-200">
-    <div class="w-2 h-2 rounded-full bg-purple-400 animate-pulse"></div>
-    <span>{{ importStatusMessage() }}</span>
+  <div class="fixed bottom-[72px] md:bottom-5 left-4 right-4 sm:right-auto z-50 bg-[#272522] dark:bg-[#2e2c28] text-[#faf8f5] px-4 py-2.5 rounded-xl shadow-2xl border border-[#423f38] text-xs font-medium flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-3 duration-200 pwa-safe-bottom">
+    <div class="w-2 h-2 rounded-full bg-purple-400 animate-pulse shrink-0"></div>
+    <span class="truncate">{{ importStatusMessage() }}</span>
   </div>
 }
 
-<!-- Hidden File Input for EPUB / TXT import -->
-<input #fileInput type="file" accept=".txt,.epub" class="hidden" (change)="handleImport($event)" />
+<!-- Hidden File Input for Markdown / TXT / EPUB import -->
+<input #fileInput type="file" accept=".txt,.md,.markdown,.epub" class="hidden" (change)="handleImport($event)" />
+
+<!-- PWA Update Banner, Mobile Install Prompt & Install Guide -->
+<app-pwa-overlay></app-pwa-overlay>
 
 <!-- Modals -->
 @if (showMetricsModal()) {
@@ -968,7 +1253,10 @@
 }
 
 @if (showAuthModal()) {
-  <app-auth-modal (close)="showAuthModal.set(false)"></app-auth-modal>
+  <app-auth-modal
+    (close)="showAuthModal.set(false)"
+    (openBackupHub)="showAuthModal.set(false); openModal('backup')"
+  ></app-auth-modal>
 }
 
 @if (showExportModal()) {
@@ -989,4 +1277,18 @@
 
 @if (showHistoryModal()) {
   <app-version-history-modal (close)="showHistoryModal.set(false)"></app-version-history-modal>
+}
+
+@if (showDesignSystemModal()) {
+  <app-design-system-modal (close)="showDesignSystemModal.set(false)"></app-design-system-modal>
+}
+
+@if (chaptersPendingDelete(); as pendingChapters) {
+  <app-delete-chapters-modal
+    [chapters]="pendingChapters"
+    [totalChapterCount]="blockService.chapters().length"
+    [documentTitle]="blockService.docTitle()"
+    (cancel)="cancelDeleteChapters()"
+    (confirm)="confirmDeleteChapters()"
+  ></app-delete-chapters-modal>
 }

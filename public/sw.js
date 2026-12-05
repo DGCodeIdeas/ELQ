@@ -1,45 +1,110 @@
-const CACHE_NAME = 'eloqui-pwa-v1';
+const CACHE_NAME = 'eloqui-pwa-shell-v3';
+const ASSET_CACHE = 'eloqui-pwa-assets-v3';
 const FONT_CACHE = 'eloqui-fonts-cache';
 
 const STATIC_PRECACHE = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/icon-192.svg',
-  '/icon-512.svg'
+  '/icon.svg',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
+  '/pwa-maskable-512x512.png',
+  '/apple-touch-icon.png',
+  '/screenshot-desktop.png',
+  '/screenshot-mobile.png'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_PRECACHE);
-    }).then(() => self.skipWaiting())
+      return Promise.all(
+        STATIC_PRECACHE.map((url) =>
+          cache.add(url).catch(() => {})
+        )
+      );
+    }).then(() => {
+      // Activate immediately on initial install so first-time users get offline caching right away;
+      // on subsequent updates (when an active controller exists), wait for explicit SKIP_WAITING from update banner.
+      if (!self.registration.active) {
+        return self.skipWaiting();
+      }
+    })
   );
 });
 
 self.addEventListener('activate', (event) => {
+  const validCaches = new Set([CACHE_NAME, ASSET_CACHE, FONT_CACHE]);
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME && key !== FONT_CACHE)
-            .map((key) => caches.delete(key))
+        keys
+          .filter((key) => !validCaches.has(key))
+          .map((key) => caches.delete(key))
       );
     }).then(() => self.clients.claim())
   );
 });
 
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
+self.addEventListener('message', (event) => {
+  if (!event.data) return;
 
-  // 1. Font assets (Google Fonts, Bunny, Fontshare, WOFF2) -> Cache First
+  if (event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
+
+  if (event.data.type === 'CACHE_URLS' && Array.isArray(event.data.urls)) {
+    const urls = event.data.urls.filter((u) => typeof u === 'string' && u.length > 0);
+    event.waitUntil(
+      caches.open(ASSET_CACHE).then(async (cache) => {
+        await Promise.all(
+          urls.map(async (url) => {
+            try {
+              const existing = await cache.match(url);
+              if (existing) return;
+              const res = await fetch(url);
+              if (res.ok || res.type === 'opaque') {
+                await cache.put(url, res);
+              }
+            } catch {}
+          })
+        );
+      })
+    );
+  }
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+
+  const url = new URL(event.request.url);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+
+  // Never intercept service worker script or Vite dev HMR client
+  if (url.pathname === '/sw.js' || url.pathname.startsWith('/@vite/')) {
+    return;
+  }
+
+  // 1. Ignore backend API, OAuth callbacks, and Firebase Cloud endpoints
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/auth/') ||
+    url.hostname.includes('firestore.googleapis.com') ||
+    url.hostname.includes('identitytoolkit.googleapis.com') ||
+    url.hostname.includes('securetoken.googleapis.com') ||
+    (url.hostname.includes('googleapis.com') && !url.hostname.includes('fonts.googleapis.com'))
+  ) {
+    return;
+  }
+
+  // 2. Font assets (Google Fonts, Bunny, Fontshare, WOFF2) -> Cache First
   if (
     url.hostname.includes('fonts.googleapis.com') ||
     url.hostname.includes('fonts.gstatic.com') ||
     url.hostname.includes('fonts.bunny.net') ||
     url.hostname.includes('fontshare.com') ||
-    url.pathname.endsWith('.woff2') ||
-    url.pathname.endsWith('.woff') ||
-    url.pathname.endsWith('.ttf')
+    /\.(woff2?|ttf|otf)$/i.test(url.pathname)
   ) {
     event.respondWith(
       caches.open(FONT_CACHE).then(async (cache) => {
@@ -53,8 +118,7 @@ self.addEventListener('fetch', (event) => {
             cache.put(event.request, networkResponse.clone());
           }
           return networkResponse;
-        } catch (err) {
-          // If offline and not in cache, fallback
+        } catch {
           return cachedResponse || new Response('/* Font offline fallback */', {
             headers: { 'Content-Type': 'text/css' }
           });
@@ -64,35 +128,66 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Ignore /api/ routes (handled by applet backend or indexedDB storage)
-  if (url.pathname.startsWith('/api/')) {
+  // 3. Navigation requests -> Network First with cached app shell fallback
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse.ok) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put('/index.html', clone);
+            });
+          }
+          return networkResponse;
+        })
+        .catch(async () => {
+          const cache = await caches.open(CACHE_NAME);
+          return (
+            (await cache.match('/index.html')) ||
+            (await cache.match('/')) ||
+            new Response('<!DOCTYPE html><html><body><h1>Eloqui Offline</h1><p>Reconnect briefly to initialize offline mode.</p></body></html>', {
+              headers: { 'Content-Type': 'text/html' }
+            })
+          );
+        })
+    );
     return;
   }
 
-  // 3. Navigation requests -> Network first with cache fallback
-  if (event.request.mode === 'navigate') {
+  // 4. Same-origin Angular JS/CSS bundles & static assets
+  const isSameOrigin = url.origin === self.location.origin;
+  const isStaticExt = /\.(js|mjs|css|png|jpg|jpeg|webp|svg|ico|json)$/i.test(url.pathname);
+  const isHashedImmutable = /-[A-Z0-9]{8,}\.(js|css)$/i.test(url.pathname);
+
+  if (isSameOrigin && isHashedImmutable) {
     event.respondWith(
-      fetch(event.request).catch(async () => {
-        const cache = await caches.open(CACHE_NAME);
-        return (await cache.match('/index.html')) || (await cache.match('/'));
+      caches.open(ASSET_CACHE).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        if (cached) return cached;
+        const res = await fetch(event.request);
+        if (res.ok) cache.put(event.request, res.clone());
+        return res;
       })
     );
     return;
   }
 
-  // 4. Other static assets -> Stale while revalidate
-  event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      const fetchPromise = fetch(event.request).then((networkResponse) => {
-        if (networkResponse.ok) {
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, networkResponse.clone());
-          });
-        }
-        return networkResponse;
-      }).catch(() => cachedResponse);
+  if (isSameOrigin && isStaticExt) {
+    event.respondWith(
+      caches.open(ASSET_CACHE).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        const networkPromise = fetch(event.request)
+          .then((res) => {
+            if (res.ok) {
+              cache.put(event.request, res.clone());
+            }
+            return res;
+          })
+          .catch(() => cached);
 
-      return cachedResponse || fetchPromise;
-    })
-  );
+        return cached || networkPromise;
+      })
+    );
+  }
 });

@@ -1,0 +1,227 @@
+{
+  "entities": {
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Authenticated user's private profile record stored under their isolated user namespace.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User's display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the account owner.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "photoURL": {
+          "type": "string",
+          "format": "uri",
+          "description": "Optional avatar URL from identity provider.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RemoteDocument": {
+      "title": "RemoteDocument",
+      "description": "Cloud-synced manuscript metadata and configuration owned by an authenticated writer.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique document identifier matching the path docId.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the document owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Manuscript title.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "documentType": {
+          "type": "string",
+          "description": "Document register or format category.",
+          "maxLength": 64
+        },
+        "isUncensored": {
+          "type": "boolean",
+          "description": "Whether unfiltered creative processing mode is enabled."
+        },
+        "redactionStyle": {
+          "type": "string",
+          "description": "Active redaction style when filtered mode is enabled.",
+          "enum": [
+            "blackout",
+            "blackbar",
+            "blur",
+            "spoiler",
+            "asterisks",
+            "redact_pill"
+          ],
+          "maxLength": 32
+        },
+        "customBlacklist": {
+          "type": "array",
+          "description": "Bounded list of custom redacted terms (max 200 items)."
+        },
+        "goals": {
+          "type": "object",
+          "description": "Writing goal targets and daily streak metadata."
+        },
+        "chapterOrder": {
+          "type": "array",
+          "description": "Ordered list of chapter IDs belonging to this manuscript (1 to 500 items)."
+        },
+        "clientLastModified": {
+          "type": "number",
+          "description": "Client-side epoch millisecond timestamp used for offline-to-cloud conflict resolution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the document was created remotely."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the document was last updated remotely."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "isUncensored",
+        "redactionStyle",
+        "chapterOrder",
+        "clientLastModified",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RemoteChapter": {
+      "title": "RemoteChapter",
+      "description": "Individual chapter stored as a subcollection document under a user's RemoteDocument to stay cleanly below Firestore's 1MB limit.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique chapter identifier matching the path chapterId.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "docId": {
+          "type": "string",
+          "description": "Parent manuscript ID matching the path docId.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the chapter owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Chapter title.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "content": {
+          "type": "string",
+          "description": "HTML/Markdown chapter body content.",
+          "maxLength": 700000
+        },
+        "orderIndex": {
+          "type": "number",
+          "description": "Zero-based display order index within the manuscript."
+        },
+        "clientLastModified": {
+          "type": "number",
+          "description": "Client-side epoch millisecond timestamp for chapter conflict resolution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the chapter was created remotely."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the chapter was last updated remotely."
+        }
+      },
+      "required": [
+        "id",
+        "docId",
+        "ownerId",
+        "title",
+        "content",
+        "orderIndex",
+        "clientLastModified",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/{profileDocId}": {
+      "schema": {
+        "$ref": "#/entities/UserPrivateProfile"
+      },
+      "description": "Private PII profile document isolated per authenticated user."
+    },
+    "/users/{userId}/documents/{docId}": {
+      "schema": {
+        "$ref": "#/entities/RemoteDocument"
+      },
+      "description": "User-owned manuscripts synced to the cloud for multi-device access upon login."
+    },
+    "/users/{userId}/documents/{docId}/chapters/{chapterId}": {
+      "schema": {
+        "$ref": "#/entities/RemoteChapter"
+      },
+      "description": "Chapters belonging to a specific user-owned manuscript."
+    }
+  }
+}

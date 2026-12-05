@@ -26,6 +26,9 @@ import { EditorAiBubbleComponent } from './editor-ai-bubble.component';
       color: #9ca3af;
       pointer-events: none;
     }
+    :host-context(.dark) [contenteditable]:empty:before {
+      color: #a8a195;
+    }
     .linguix-badge {
       animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
     }
@@ -507,7 +510,7 @@ export class EditorComponent {
   applyParaphraseInsertBelow(newText: string) {
     if (this.editorRef?.nativeElement) {
       const current = this.blockService.activeChapterContent();
-      const insertHtml = `<p class="mt-4 p-3 bg-purple-50/70 border-l-4 border-purple-500 rounded-r-xl text-purple-950 font-serif text-base">${newText}</p>`;
+      const insertHtml = `<p class="mt-4 p-3 bg-purple-50/70 dark:bg-purple-950/40 border-l-4 border-purple-500 rounded-r-xl text-purple-950 dark:text-purple-100 font-serif text-base">${newText}</p>`;
       
       let updated = '';
       if (this.savedSelectedText && current.includes(this.savedSelectedText)) {

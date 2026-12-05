@@ -1,4 +1,8 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Auth, GoogleAuthProvider, Unsubscribe, User, onAuthStateChanged, signInWithPopup, signOut as firebaseSignOut } from 'firebase/auth';
+import { getDefaultFirebaseContext, resolveFirebaseContext } from '../firebase';
+import { RemoteStorageService } from './remote-storage.service';
+import { StorageProviderService } from './storage-provider.service';
 
 export type UserRole = 'admin' | 'writer' | 'reviewer';
 
@@ -8,67 +12,138 @@ export interface UserProfile {
   email: string;
   role: UserRole;
   avatarBg: string;
+  photoURL?: string;
   createdAt: number;
 }
+
+const GUEST_USER: UserProfile = {
+  id: 'guest',
+  name: 'Guest Writer',
+  email: 'Local device vault (Sign in to sync)',
+  role: 'writer',
+  avatarBg: '#78716c',
+  createdAt: Date.now()
+};
 
 @Injectable({
   providedIn: 'root'
 })
 export class AuthService {
+  private remoteStorage = inject(RemoteStorageService);
+  private storageProvider = inject(StorageProviderService);
   private readonly STORAGE_KEY = 'eloqui_auth_user';
   private readonly USERS_STORAGE_KEY = 'eloqui_registered_users';
 
-  // Demo seed profiles for quick testing
-  private defaultUsers: UserProfile[] = [];
+  readonly firebaseUser = signal<User | null>(null);
+  readonly authReady = signal<boolean>(false);
+  readonly isSigningIn = signal<boolean>(false);
+  readonly authError = signal<string | null>(null);
+  readonly activeFirebaseProjectId = signal<string>(getDefaultFirebaseContext().projectId);
 
-  readonly currentUser = signal<UserProfile | null>(this.loadInitialUser());
+  // In-memory only OAuth access token for Google Drive (never persisted to localStorage/sessionStorage)
+  readonly driveAccessToken = signal<string | null>(null);
+  readonly hasDriveToken = computed(() => !!this.driveAccessToken());
+
+  readonly currentUser = signal<UserProfile>(GUEST_USER);
   readonly isAuthenticated = signal<boolean>(false);
   readonly allUsers = signal<UserProfile[]>(this.loadRegisteredUsers());
 
+  readonly isCloudAuthenticated = computed(() => !!this.firebaseUser());
+  readonly cloudUid = computed(() => this.firebaseUser()?.uid || null);
+
+  private activeAuthInstance: Auth = getDefaultFirebaseContext().auth;
+  private activeProviderInstance: GoogleAuthProvider = getDefaultFirebaseContext().provider;
+  private unsubscribeAuth: Unsubscribe | null = null;
+  private boundContextSignature = '';
+
   // Role permissions
   readonly canEdit = computed(() => {
-    const role = this.currentUser()?.role;
+    const role = this.currentUser().role;
     return role === 'admin' || role === 'writer';
   });
 
   readonly canManageModels = computed(() => {
-    return this.currentUser()?.role === 'admin';
+    return this.currentUser().role === 'admin' || this.currentUser().role === 'writer';
   });
 
   readonly canManageBYOK = computed(() => {
-    return this.currentUser()?.role === 'admin';
+    return this.currentUser().role === 'admin' || this.currentUser().role === 'writer';
   });
 
   readonly canAccessPrivacy = computed(() => {
-    return this.currentUser()?.role === 'admin' || this.currentUser()?.role === 'writer';
+    return this.currentUser().role === 'admin' || this.currentUser().role === 'writer';
   });
 
   readonly roleLabel = computed(() => {
-    switch (this.currentUser()?.role) {
-      case 'admin': return 'Owner & Admin';
-      case 'writer': return 'Writer / Editor';
-      case 'reviewer': return 'Proofreader / Reviewer';
-      default: return 'Guest';
+    if (!this.isCloudAuthenticated()) {
+      return 'Local Guest';
     }
+    return this.storageProvider.isCustomFirebase() ? 'BYO Cloud Owner' : 'Cloud Owner';
   });
 
-  private loadInitialUser(): UserProfile {
-    try {
-      const stored = localStorage.getItem(this.STORAGE_KEY);
-      if (stored) {
-        return JSON.parse(stored);
+  constructor() {
+    effect(() => {
+      const cfg = this.storageProvider.config();
+      const useCustom = cfg.provider === 'custom_firebase';
+      const customSig = useCustom ? JSON.stringify(cfg.customFirebaseConfig || {}) : 'default';
+
+      if (customSig !== this.boundContextSignature) {
+        this.boundContextSignature = customSig;
+        void this.bindAuthContext(useCustom, cfg.customFirebaseConfig);
       }
-    } catch (e) {
-      console.warn('Auth local storage read failed', e);
+    });
+  }
+
+  private async bindAuthContext(useCustom: boolean, customConfig: any) {
+    try {
+      const ctx = await resolveFirebaseContext(useCustom, customConfig);
+      this.activeAuthInstance = ctx.auth;
+      this.activeProviderInstance = ctx.provider;
+      this.activeFirebaseProjectId.set(ctx.projectId);
+
+      if (this.unsubscribeAuth) {
+        this.unsubscribeAuth();
+        this.unsubscribeAuth = null;
+      }
+
+      this.remoteStorage.clearSessionCache();
+      this.authReady.set(false);
+
+      this.unsubscribeAuth = onAuthStateChanged(ctx.auth, async user => {
+        this.firebaseUser.set(user);
+        if (user) {
+          const profile: UserProfile = {
+            id: user.uid,
+            name: user.displayName || user.email?.split('@')[0] || 'Eloqui Writer',
+            email: user.email || '',
+            role: 'admin',
+            avatarBg: '#7c3aed',
+            photoURL: user.photoURL || undefined,
+            createdAt: user.metadata?.creationTime
+              ? new Date(user.metadata.creationTime).getTime()
+              : Date.now()
+          };
+          this.saveCurrent(profile);
+          this.isAuthenticated.set(true);
+          this.authError.set(null);
+
+          try {
+            await this.remoteStorage.ensureUserPrivateProfile(user);
+          } catch (err) {
+            console.warn('Could not sync user private profile:', err);
+          }
+        } else {
+          this.isAuthenticated.set(false);
+          this.currentUser.set(GUEST_USER);
+          this.driveAccessToken.set(null);
+          this.remoteStorage.clearSessionCache();
+        }
+        this.authReady.set(true);
+      });
+    } catch (err: any) {
+      this.authError.set(err?.message || 'Failed to initialize Firebase authentication.');
+      this.authReady.set(true);
     }
-    return {
-      id: 'guest',
-      name: 'Guest User',
-      email: 'guest@eloqui.dev',
-      role: 'writer',
-      avatarBg: '#9ca3af',
-      createdAt: Date.now()
-    };
   }
 
   private loadRegisteredUsers(): UserProfile[] {
@@ -81,31 +156,113 @@ export class AuthService {
     } catch (e) {
       console.warn('Registered users read failed', e);
     }
-    return this.defaultUsers;
+    return [];
   }
 
   private saveCurrent(user: UserProfile) {
     this.currentUser.set(user);
     try {
       localStorage.setItem(this.STORAGE_KEY, JSON.stringify(user));
-    } catch (e) {}
+    } catch {}
   }
 
   private saveUsersList(users: UserProfile[]) {
     this.allUsers.set(users);
     try {
       localStorage.setItem(this.USERS_STORAGE_KEY, JSON.stringify(users));
-    } catch (e) {}
+    } catch {}
   }
 
-  login(email: string): boolean {
-    const found = this.allUsers().find(u => u.email.toLowerCase() === email.toLowerCase());
-    if (found) {
-      this.saveCurrent(found);
-      this.isAuthenticated.set(true);
+  async signInWithGoogle(): Promise<boolean> {
+    this.isSigningIn.set(true);
+    this.authError.set(null);
+    try {
+      const cfg = this.storageProvider.config();
+      const ctx = await resolveFirebaseContext(
+        cfg.provider === 'custom_firebase',
+        cfg.customFirebaseConfig
+      );
+      this.activeAuthInstance = ctx.auth;
+      this.activeProviderInstance = ctx.provider;
+      const result = await signInWithPopup(ctx.auth, ctx.provider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (credential?.accessToken) {
+        this.driveAccessToken.set(credential.accessToken);
+      }
       return true;
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/popup-closed-by-user') {
+        this.authError.set('Sign-in popup was closed before completing login.');
+      } else if (code === 'auth/popup-blocked') {
+        this.authError.set('Popup was blocked by your browser. Please allow popups for this site and try again.');
+      } else if (code === 'auth/unauthorized-domain') {
+        this.authError.set('This domain is not authorized in your Firebase Auth settings.');
+      } else {
+        this.authError.set(err?.message || 'Google Sign-In failed. Please try again.');
+      }
+      return false;
+    } finally {
+      this.isSigningIn.set(false);
     }
-    return false;
+  }
+
+  async connectGoogleDrive(): Promise<string | null> {
+    this.isSigningIn.set(true);
+    this.authError.set(null);
+    try {
+      // Use Eloqui's provisioned OAuth Firebase context so Google Drive works regardless of selected DB provider
+      const defaultCtx = getDefaultFirebaseContext();
+      const result = await signInWithPopup(defaultCtx.auth, defaultCtx.provider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (!credential?.accessToken) {
+        throw new Error('Google Drive access token was not returned. Please grant Google Drive file permission.');
+      }
+      this.driveAccessToken.set(credential.accessToken);
+      return credential.accessToken;
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/popup-closed-by-user') {
+        this.authError.set('Google Drive connection popup was closed before finishing.');
+      } else if (code === 'auth/popup-blocked') {
+        this.authError.set('Popup was blocked by your browser. Please allow popups and try again.');
+      } else {
+        this.authError.set(err?.message || 'Google Drive connection failed.');
+      }
+      return null;
+    } finally {
+      this.isSigningIn.set(false);
+    }
+  }
+
+  async signOut(): Promise<void> {
+    this.authError.set(null);
+    this.driveAccessToken.set(null);
+    try {
+      await firebaseSignOut(this.activeAuthInstance);
+    } catch (err: any) {
+      this.authError.set(err?.message || 'Sign out failed.');
+    }
+  }
+
+  async logout(): Promise<void> {
+    await this.signOut();
+  }
+
+  switchProfile(userId: string) {
+    const user = this.allUsers().find(u => u.id === userId);
+    if (user) {
+      this.saveCurrent(user);
+    }
+  }
+
+  updateRole(newRole: UserRole) {
+    const user = this.currentUser();
+    if (!user) return;
+    const updated: UserProfile = { ...user, role: newRole };
+    this.saveCurrent(updated);
+    const users = this.allUsers().map(u => (u.id === updated.id ? updated : u));
+    this.saveUsersList(users);
   }
 
   signUp(name: string, email: string, role: UserRole): UserProfile {
@@ -121,95 +278,6 @@ export class AuthService {
     const updated = [...this.allUsers(), newUser];
     this.saveUsersList(updated);
     this.saveCurrent(newUser);
-    this.isAuthenticated.set(true);
     return newUser;
-  }
-
-  switchProfile(userId: string) {
-    const user = this.allUsers().find(u => u.id === userId);
-    if (user) {
-      this.saveCurrent(user);
-    }
-  }
-
-  updateRole(newRole: UserRole) {
-    const user = this.currentUser();
-    if (!user) return;
-    const updated: UserProfile = { ...user, role: newRole };
-    this.saveCurrent(updated);
-    const users = this.allUsers().map(u => u.id === updated.id ? updated : u);
-    this.saveUsersList(users);
-  }
-
-  logout() {
-    this.isAuthenticated.set(false);
-  }
-
-  requestPasswordReset(email: string): { success: boolean; token?: string; message: string } {
-    const user = this.allUsers().find(u => u.email.toLowerCase() === email.toLowerCase());
-    if (!user) {
-      return { success: false, message: 'No registered user found with that email address.' };
-    }
-
-    // Generate real cryptographically secure 256-bit token
-    const randomBytes = new Uint8Array(24);
-    window.crypto.getRandomValues(randomBytes);
-    const token = Array.from(randomBytes).map(b => b.toString(16).padStart(2, '0')).join('');
-
-    const resetRecord = {
-      email: user.email,
-      token,
-      expiresAt: Date.now() + 15 * 60 * 1000 // 15 minutes validity
-    };
-
-    try {
-      const existingResets = JSON.parse(localStorage.getItem('eloqui_password_resets') || '[]');
-      const filtered = existingResets.filter((r: any) => r.email !== user.email);
-      filtered.push(resetRecord);
-      localStorage.setItem('eloqui_password_resets', JSON.stringify(filtered));
-    } catch {}
-
-    return {
-      success: true,
-      token,
-      message: `Zero-knowledge password reset token issued for ${email}. Valid for 15 minutes.`
-    };
-  }
-
-  verifyResetToken(email: string, token: string): boolean {
-    try {
-      const existingResets = JSON.parse(localStorage.getItem('eloqui_password_resets') || '[]');
-      const match = existingResets.find((r: any) => 
-        r.email.toLowerCase() === email.toLowerCase() && 
-        r.token === token && 
-        r.expiresAt > Date.now()
-      );
-      return !!match;
-    } catch {
-      return false;
-    }
-  }
-
-  completePasswordReset(email: string, token: string, newRole?: UserRole): { success: boolean; message: string } {
-    if (!this.verifyResetToken(email, token)) {
-      return { success: false, message: 'Invalid or expired password reset token.' };
-    }
-
-    // Invalidate token
-    try {
-      const existingResets = JSON.parse(localStorage.getItem('eloqui_password_resets') || '[]');
-      const filtered = existingResets.filter((r: any) => !(r.email.toLowerCase() === email.toLowerCase() && r.token === token));
-      localStorage.setItem('eloqui_password_resets', JSON.stringify(filtered));
-    } catch {}
-
-    const user = this.allUsers().find(u => u.email.toLowerCase() === email.toLowerCase());
-    if (user && newRole) {
-      this.updateRole(newRole);
-    }
-
-    return {
-      success: true,
-      message: `Account credentials and cryptographic keys have been re-secured for ${email}.`
-    };
   }
 }

@@ -1,228 +1,290 @@
-import { Component, ChangeDetectionStrategy, inject, Output, EventEmitter, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Output, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { CryptoService, ApiKeyConfig } from '../../services/crypto.service';
+import { ApiKeyConfig, CryptoService } from '../../services/crypto.service';
 import { PrivacyService } from '../../services/privacy.service';
+import {
+  AlertCalloutComponent,
+  ButtonComponent,
+  ContainerComponent,
+  FormFieldComponent,
+  InputComponent,
+  ModalFooterComponent,
+  ModalHeaderComponent,
+  ModalShellComponent,
+  SelectComponent,
+  UiSelectOption
+} from '../ui';
 
 @Component({
   selector: 'app-byok-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    ModalShellComponent,
+    ModalHeaderComponent,
+    ModalFooterComponent,
+    ContainerComponent,
+    ButtonComponent,
+    FormFieldComponent,
+    InputComponent,
+    SelectComponent,
+    AlertCalloutComponent
+  ],
   template: `
-    <div class="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <div class="fixed inset-0 bg-black/40 backdrop-blur-sm" (click)="close.emit()"></div>
+    <app-ui-modal-shell maxWidth="4xl" bodyPadding="md" ariaLabel="BYOK & Zero-Knowledge Cryptography" (close)="close.emit()">
+      <app-ui-modal-header
+        title="BYOK & Zero-Knowledge Cryptography"
+        subtitle="Bring Your Own Key encryption at rest and direct provider transit"
+        tone="elevated"
+        (close)="close.emit()"
+      >
+        <div
+          modal-icon
+          class="w-10 h-10 rounded-ds-lg bg-status-success-soft text-status-success-text border border-status-success-border flex items-center justify-center"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 2l-2 2m-1-1l-3 3m2 2l-3 3m2 2l-3 3M3 13a7 7 0 1 0 14 0 7 7 0 1 0-14 0z" />
+          </svg>
+        </div>
+      </app-ui-modal-header>
 
-      <div class="relative w-full max-w-3xl bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-zinc-800 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
-        
-        <!-- Header -->
-        <div class="px-6 py-4 border-b border-gray-100 dark:border-zinc-800 flex items-center justify-between bg-emerald-50/50 dark:bg-emerald-950/20">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 2l-2 2m-1-1l-3 3m2 2l-3 3m2 2l-3 3M3 13a7 7 0 1 0 14 0 7 7 0 1 0-14 0z"/>
+      <div class="space-y-6">
+        <!-- Cryptographic Architecture Banner -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <app-ui-container surface="elevated" padding="sm" radius="lg" border="subtle" class="space-y-1.5">
+            <div class="flex items-center gap-2 text-xs font-bold text-ink uppercase tracking-wider">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-status-success-text">
+                <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
               </svg>
+              Encryption At Rest
             </div>
-            <div>
-              <h2 class="text-base font-semibold text-gray-900 dark:text-zinc-100">BYOK & Zero-Knowledge Cryptography</h2>
-              <p class="text-xs text-gray-500 dark:text-zinc-400">Bring Your Own Key encryption at rest and direct provider transit</p>
+            <p class="text-xs text-ink-secondary">
+              All document blocks, chapters, and chats are encrypted using <strong>AES-GCM-256</strong> on your device before writing to IndexedDB.
+            </p>
+            <div class="text-[11px] font-mono text-status-success-text">
+              Algorithm: AES-GCM 256-bit + IV
             </div>
-          </div>
-          
-          <button (click)="close.emit()" class="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-zinc-200 rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
+          </app-ui-container>
+
+          <app-ui-container surface="elevated" padding="sm" radius="lg" border="subtle" class="space-y-1.5">
+            <div class="flex items-center gap-2 text-xs font-bold text-ink uppercase tracking-wider">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-status-info-text">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              Encryption In Transit
+            </div>
+            <p class="text-xs text-ink-secondary">
+              All model inference requests travel directly over <strong>TLS 1.3</strong> straight to the inference node with zero telemetry retention.
+            </p>
+            <div class="text-[11px] font-mono text-status-info-text">
+              Transport: TLS 1.3 Direct Outbound
+            </div>
+          </app-ui-container>
         </div>
 
-        <div class="overflow-y-auto p-6 space-y-6 flex-1 text-gray-800 dark:text-zinc-200">
-
-          <!-- Cryptographic Architecture Banner -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <!-- At Rest -->
-            <div class="p-3.5 rounded-xl bg-gray-50 dark:bg-zinc-800/70 border border-gray-200 dark:border-zinc-700 space-y-1.5">
-              <div class="flex items-center gap-2 text-xs font-bold text-gray-800 dark:text-zinc-200 uppercase tracking-wider">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-emerald-600 dark:text-emerald-400"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                Encryption At Rest
-              </div>
-              <p class="text-xs text-gray-600 dark:text-zinc-400">
-                All document blocks, chapters, and chats are encrypted using <strong>AES-GCM-256</strong> on your device before writing to IndexedDB.
-              </p>
-              <div class="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded w-fit">
-                Algorithm: AES-GCM 256-bit + IV
-              </div>
+        <!-- Master Encryption Key Management -->
+        <app-ui-container surface="surface" padding="md" radius="lg" border="subtle" class="space-y-4">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-ink">Your Master Document Encryption Key</h3>
+              <p class="text-xs text-ink-muted">Only you hold this key. If lost, encrypted documents cannot be recovered.</p>
             </div>
 
-            <!-- In Transit -->
-            <div class="p-3.5 rounded-xl bg-gray-50 dark:bg-zinc-800/70 border border-gray-200 dark:border-zinc-700 space-y-1.5">
-              <div class="flex items-center gap-2 text-xs font-bold text-gray-800 dark:text-zinc-200 uppercase tracking-wider">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-600 dark:text-blue-400"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                Encryption In Transit
-              </div>
-              <p class="text-xs text-gray-600 dark:text-zinc-400">
-                All model inference requests travel directly over <strong>TLS 1.3</strong> straight to the inference node with zero telemetry retention.
-              </p>
-              <div class="text-[11px] font-mono text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded w-fit">
-                Transport: TLS 1.3 Direct Outbound
-              </div>
-            </div>
+            <label class="flex items-center gap-2 cursor-pointer text-xs font-medium text-ink-secondary shrink-0">
+              <span>Enable AES-256:</span>
+              <input
+                type="checkbox"
+                [checked]="cryptoService.isAtRestEncryptionEnabled()"
+                (change)="toggleAtRest($event)"
+                class="sr-only peer"
+              />
+              <div class="w-9 h-5 bg-subtle border border-hairline-strong peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-hairline-strong after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-status-success relative"></div>
+            </label>
           </div>
 
-          <!-- Master Encryption Key Management -->
-          <div class="border border-gray-200 dark:border-zinc-700 rounded-xl p-4 bg-white dark:bg-zinc-850 space-y-4">
-            <div class="flex items-center justify-between">
-              <div>
-                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-800 dark:text-zinc-200">Your Master Document Encryption Key</h3>
-                <p class="text-xs text-gray-500 dark:text-zinc-400">Only you hold this key. If lost, encrypted documents cannot be recovered.</p>
+          <!-- Key Fingerprint Display -->
+          <app-ui-container surface="elevated" padding="xs" radius="md" border="subtle">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-xs font-semibold text-ink-muted shrink-0">SHA-256 Fingerprint:</span>
+                <span class="text-xs font-mono font-bold text-ink truncate">{{ cryptoService.activeKeyFingerprint() }}</span>
               </div>
-              
-              <!-- Toggle at-rest encryption -->
-              <label class="flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700 dark:text-zinc-300">
-                <span>Enable AES-256:</span>
-                <input
-                  type="checkbox"
-                  [checked]="cryptoService.isAtRestEncryptionEnabled()"
-                  (change)="toggleAtRest($event)"
-                  class="sr-only peer"
-                />
-                <div class="w-9 h-5 bg-gray-200 dark:bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600 relative"></div>
-              </label>
+              <span class="text-[11px] font-medium text-status-success-text shrink-0">Active & Valid</span>
             </div>
+          </app-ui-container>
 
-            <!-- Key Fingerprint Display -->
-            <div class="bg-gray-50 dark:bg-zinc-800/80 p-3 rounded-lg border border-gray-200 dark:border-zinc-700 flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <span class="text-xs font-semibold text-gray-500 dark:text-zinc-400">SHA-256 Fingerprint:</span>
-                <span class="text-xs font-mono font-bold text-gray-900 dark:text-zinc-100">{{ cryptoService.activeKeyFingerprint() }}</span>
-              </div>
-              <span class="text-[10px] px-2 py-0.5 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded font-medium">Active & Valid</span>
-            </div>
+          <!-- Key Actions -->
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <app-ui-button variant="secondary" size="sm" (click)="revealKey.set(!revealKey())">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              {{ revealKey() ? 'Hide Raw Key' : 'Reveal Raw Key' }}
+            </app-ui-button>
 
-            <!-- Key Actions -->
-            <div class="flex flex-wrap gap-2 pt-1">
-              <button
-                (click)="revealKey.set(!revealKey())"
-                class="px-3 py-1.5 text-xs font-medium border border-gray-300 dark:border-zinc-700 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-200 transition-colors flex items-center gap-1.5"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                {{ revealKey() ? 'Hide Raw Key' : 'Reveal Raw Key' }}
-              </button>
+            <app-ui-button variant="secondary" size="sm" (click)="exportKeyFile()">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              Download .key File
+            </app-ui-button>
 
-              <button
-                (click)="exportKeyFile()"
-                class="px-3 py-1.5 text-xs font-medium border border-gray-300 dark:border-zinc-700 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-200 transition-colors flex items-center gap-1.5"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                Download .key File
-              </button>
-
-              <button
-                (click)="generateNewKey()"
-                class="px-3 py-1.5 text-xs font-medium bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-lg transition-colors flex items-center gap-1.5"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+            @if (!confirmingRotate()) {
+              <app-ui-button variant="success" size="sm" (click)="confirmingRotate.set(true)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 2v6h-6" />
+                  <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+                  <path d="M3 22v-6h6" />
+                  <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+                </svg>
                 Rotate / Generate Key
-              </button>
-            </div>
-
-            @if (revealKey()) {
-              <div class="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg space-y-1 animate-in fade-in duration-150">
-                <span class="text-[11px] font-bold text-amber-900 dark:text-amber-300 block">Raw 256-bit Hex Key (Store Safely):</span>
-                <input
-                  type="text"
-                  [value]="cryptoService.getRawKey()"
-                  readonly
-                  class="w-full font-mono text-xs p-2 bg-white dark:bg-zinc-900 border border-amber-300 dark:border-amber-700 rounded text-gray-800 dark:text-zinc-200 select-all"
-                />
-              </div>
+              </app-ui-button>
+            } @else {
+              <app-ui-button variant="danger" size="sm" (click)="generateNewKey()">
+                Confirm Key Rotation
+              </app-ui-button>
+              <app-ui-button variant="ghost" size="sm" (click)="confirmingRotate.set(false)">
+                Cancel
+              </app-ui-button>
             }
           </div>
 
-          <!-- Bring Your Own API Keys (BYOK LLM Providers) -->
-          <div class="border border-gray-200 dark:border-zinc-700 rounded-xl p-4 bg-white dark:bg-zinc-850 space-y-4">
-            <div class="flex items-center justify-between">
-              <div>
-                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-800 dark:text-zinc-200">Bring Your Own API Keys (BYOK)</h3>
-                <p class="text-xs text-gray-500 dark:text-zinc-400">Configure personal API tokens for OpenAI, Anthropic, Groq, or OpenRouter</p>
+          @if (confirmingRotate()) {
+            <app-ui-alert-callout
+              tone="warning"
+              [compact]="true"
+              title="Back up your current key first"
+              description="Generating a new master AES key will re-key future encryption. Download your current .key file before confirming."
+            ></app-ui-alert-callout>
+          }
+
+          @if (revealKey()) {
+            <app-ui-alert-callout tone="warning" [compact]="true" title="Raw 256-bit Hex Key (Store Safely)">
+              <div class="mt-2">
+                <app-ui-input
+                  [value]="cryptoService.getRawKey()"
+                  [readonly]="true"
+                  [monospace]="true"
+                  [selectAllOnFocus]="true"
+                  size="sm"
+                  ariaLabel="Raw 256-bit Hex Key"
+                ></app-ui-input>
               </div>
-              <button
-                (click)="isAddingKey.set(!isAddingKey())"
-                class="px-3 py-1 text-xs font-semibold rounded-lg bg-gray-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:bg-gray-800 dark:hover:bg-white transition-colors flex items-center gap-1"
-              >
-                + Add Key
-              </button>
+            </app-ui-alert-callout>
+          }
+        </app-ui-container>
+
+        <!-- Bring Your Own API Keys (BYOK LLM Providers) -->
+        <app-ui-container surface="surface" padding="md" radius="lg" border="subtle" class="space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-ink">Bring Your Own API Keys (BYOK)</h3>
+              <p class="text-xs text-ink-muted">Configure personal API tokens for OpenAI, Anthropic, Groq, or OpenRouter</p>
             </div>
+            <app-ui-button variant="primary" size="sm" (click)="toggleAddKeyForm()">
+              {{ isAddingKey() ? 'Close Form' : '+ Add Key' }}
+            </app-ui-button>
+          </div>
 
-            <!-- Add Key Form -->
-            @if (isAddingKey()) {
-              <div class="p-3.5 bg-gray-50 dark:bg-zinc-800/80 rounded-xl border border-gray-200 dark:border-zinc-700 space-y-3">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <label class="block font-medium text-gray-700 dark:text-zinc-300 mb-1">Provider</label>
-                    <select [(ngModel)]="newKey.provider" class="w-full p-2 bg-white dark:bg-zinc-900 border border-gray-300 dark:border-zinc-700 rounded-lg text-xs text-gray-900 dark:text-zinc-100">
-                      <option value="gemini">Google Gemini</option>
-                      <option value="openai">OpenAI (GPT-4o)</option>
-                      <option value="groq">Groq (Ultra-fast Llama-3)</option>
-                      <option value="anthropic">Anthropic Claude</option>
-                      <option value="openrouter">OpenRouter</option>
-                      <option value="custom">Custom Endpoint</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="block font-medium text-gray-700 dark:text-zinc-300 mb-1">Key Label</label>
-                    <input type="text" [(ngModel)]="newKey.name" placeholder="e.g. My Personal Production Key" class="w-full p-2 bg-white dark:bg-zinc-900 border border-gray-300 dark:border-zinc-700 rounded-lg text-xs text-gray-900 dark:text-zinc-100"/>
-                  </div>
-                  <div class="sm:col-span-2">
-                    <label class="block font-medium text-gray-700 dark:text-zinc-300 mb-1">API Secret Key</label>
-                    <input type="password" [(ngModel)]="newKey.key" placeholder="sk-..." class="w-full p-2 bg-white dark:bg-zinc-900 border border-gray-300 dark:border-zinc-700 rounded-lg text-xs font-mono text-gray-900 dark:text-zinc-100"/>
-                  </div>
-                </div>
+          <!-- Add Key Form -->
+          @if (isAddingKey()) {
+            <app-ui-container surface="elevated" padding="sm" radius="lg" border="subtle" class="space-y-3">
+              @if (keyFormError()) {
+                <app-ui-alert-callout tone="danger" [compact]="true" [description]="keyFormError()"></app-ui-alert-callout>
+              }
 
-                <div class="flex justify-end gap-2">
-                  <button (click)="isAddingKey.set(false)" class="px-3 py-1.5 text-xs text-gray-600 dark:text-zinc-400 hover:bg-gray-200 dark:hover:bg-zinc-700 rounded-lg">Cancel</button>
-                  <button (click)="saveNewApiKey()" class="px-4 py-1.5 text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 rounded-lg">Save Key</button>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <app-ui-form-field label="Provider" forId="byok-provider">
+                  <app-ui-select
+                    selectId="byok-provider"
+                    size="sm"
+                    [(ngModel)]="newKey.provider"
+                    [options]="providerOptions"
+                  ></app-ui-select>
+                </app-ui-form-field>
+
+                <app-ui-form-field label="Key Label" forId="byok-label" [required]="true">
+                  <app-ui-input
+                    inputId="byok-label"
+                    size="sm"
+                    [(ngModel)]="newKey.name"
+                    [invalid]="!!keyFormError() && !newKey.name.trim()"
+                    placeholder="e.g. My Personal Production Key"
+                  ></app-ui-input>
+                </app-ui-form-field>
+
+                <div class="sm:col-span-2">
+                  <app-ui-form-field label="API Secret Key" forId="byok-secret" [required]="true">
+                    <app-ui-input
+                      inputId="byok-secret"
+                      type="password"
+                      size="sm"
+                      [monospace]="true"
+                      [(ngModel)]="newKey.key"
+                      [invalid]="!!keyFormError() && !newKey.key.trim()"
+                      placeholder="sk-..."
+                    ></app-ui-input>
+                  </app-ui-form-field>
                 </div>
               </div>
-            }
 
-            <!-- Active BYOK Keys List -->
-            <div class="space-y-2">
-              @for (k of cryptoService.apiKeys(); track k.name) {
-                <div class="flex items-center justify-between p-3 rounded-lg border border-gray-100 dark:border-zinc-750 bg-gray-50/70 dark:bg-zinc-800/60 hover:bg-gray-50 dark:hover:bg-zinc-800">
-                  <div class="flex items-center gap-3">
-                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                    <div>
-                      <span class="text-xs font-semibold text-gray-900 dark:text-zinc-100 block">{{ k.name }}</span>
-                      <span class="text-[10px] text-gray-400 dark:text-zinc-500 uppercase tracking-wider">{{ k.provider }} • Added {{ k.addedAt | date:'shortDate' }}</span>
+              <div class="flex justify-end gap-2">
+                <app-ui-button variant="ghost" size="sm" (click)="cancelAddKey()">Cancel</app-ui-button>
+                <app-ui-button variant="success" size="sm" (click)="saveNewApiKey()">Save Key</app-ui-button>
+              </div>
+            </app-ui-container>
+          }
+
+          <!-- Active BYOK Keys List -->
+          <div class="space-y-2">
+            @for (k of cryptoService.apiKeys(); track k.name) {
+              <app-ui-container surface="elevated" padding="xs" radius="md" border="subtle" [interactive]="true">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full bg-status-success shrink-0"></span>
+                    <div class="min-w-0">
+                      <span class="text-xs font-semibold text-ink block truncate">{{ k.name }}</span>
+                      <span class="text-[10px] text-ink-muted uppercase tracking-wider">
+                        {{ k.provider }} · Added {{ k.addedAt | date:'shortDate' }}
+                      </span>
                     </div>
                   </div>
-                  <div class="flex items-center gap-2">
-                    <span class="text-[11px] font-mono text-gray-500 dark:text-zinc-400 bg-white dark:bg-zinc-900 px-2 py-0.5 rounded border border-gray-200 dark:border-zinc-700">
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-[11px] font-mono text-ink-secondary bg-surface px-2 py-0.5 rounded-ds-sm border border-hairline">
                       {{ k.key ? (k.key.substring(0, 4) + '••••' + k.key.slice(-4)) : 'System Default' }}
                     </span>
-                    <button
-                      (click)="cryptoService.removeApiKey(k.name)"
-                      class="p-1 text-gray-400 hover:text-red-600 rounded hover:bg-red-50 dark:hover:bg-red-950/40"
+                    <app-ui-button
+                      variant="ghost"
+                      size="xs"
+                      [iconOnly]="true"
                       title="Remove key"
+                      ariaLabel="Remove key"
+                      (click)="cryptoService.removeApiKey(k.name)"
                     >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                    </button>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-status-danger-text">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                      </svg>
+                    </app-ui-button>
                   </div>
                 </div>
-              }
-            </div>
+              </app-ui-container>
+            }
           </div>
-
-        </div>
-
-        <!-- Footer -->
-        <div class="px-6 py-3.5 bg-gray-50 dark:bg-zinc-900 border-t border-gray-100 dark:border-zinc-800 flex justify-end">
-          <button (click)="close.emit()" class="px-4 py-2 text-xs font-semibold bg-gray-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-lg hover:bg-gray-800 dark:hover:bg-white transition-colors cursor-pointer">
-            Done
-          </button>
-        </div>
-
+        </app-ui-container>
       </div>
-    </div>
+
+      <app-ui-modal-footer align="end" tone="elevated">
+        <app-ui-button variant="primary" size="md" (click)="close.emit()">Done</app-ui-button>
+      </app-ui-modal-footer>
+    </app-ui-modal-shell>
   `
 })
 export class ByokModalComponent {
@@ -232,6 +294,17 @@ export class ByokModalComponent {
 
   revealKey = signal<boolean>(false);
   isAddingKey = signal<boolean>(false);
+  confirmingRotate = signal<boolean>(false);
+  keyFormError = signal<string>('');
+
+  readonly providerOptions: UiSelectOption[] = [
+    { value: 'gemini', label: 'Google Gemini' },
+    { value: 'openai', label: 'OpenAI (GPT-4o)' },
+    { value: 'groq', label: 'Groq (Ultra-fast Llama-3)' },
+    { value: 'anthropic', label: 'Anthropic Claude' },
+    { value: 'openrouter', label: 'OpenRouter' },
+    { value: 'custom', label: 'Custom Endpoint' }
+  ];
 
   newKey: ApiKeyConfig = {
     provider: 'openai',
@@ -240,6 +313,16 @@ export class ByokModalComponent {
     isActive: true,
     addedAt: Date.now()
   };
+
+  toggleAddKeyForm() {
+    this.keyFormError.set('');
+    this.isAddingKey.update((v) => !v);
+  }
+
+  cancelAddKey() {
+    this.keyFormError.set('');
+    this.isAddingKey.set(false);
+  }
 
   toggleAtRest(event: Event) {
     const checked = (event.target as HTMLInputElement).checked;
@@ -254,16 +337,15 @@ export class ByokModalComponent {
   }
 
   async generateNewKey() {
-    if (confirm('Generate a new master AES encryption key? (Ensure you export a backup of your current key)')) {
-      const hex = await this.cryptoService.generateNewMasterKey();
-      this.privacyService.logEvent({
-        category: 'encryption',
-        action: 'Master Encryption Key Rotated',
-        details: 'New 256-bit AES-GCM master key derived',
-        userEmail: 'current_user',
-        status: 'encrypted'
-      });
-    }
+    await this.cryptoService.generateNewMasterKey();
+    this.confirmingRotate.set(false);
+    this.privacyService.logEvent({
+      category: 'encryption',
+      action: 'Master Encryption Key Rotated',
+      details: 'New 256-bit AES-GCM master key derived',
+      userEmail: 'current_user',
+      status: 'encrypted'
+    });
   }
 
   exportKeyFile() {
@@ -279,14 +361,15 @@ export class ByokModalComponent {
 
   saveNewApiKey() {
     if (!this.newKey.name.trim() || !this.newKey.key.trim()) {
-      alert('Please provide a key label and secret key string.');
+      this.keyFormError.set('Please provide both a key label and secret key string.');
       return;
     }
-    this.cryptoService.saveApiKey({ ...this.newKey, addedAt: Date.now() });
+    this.keyFormError.set('');
+    this.cryptoService.saveApiKey({ ...this.newKey, name: this.newKey.name.trim(), addedAt: Date.now() });
     this.privacyService.logEvent({
       category: 'byok',
       action: 'Custom Provider Key Added',
-      details: `Key registered for ${this.newKey.provider} (${this.newKey.name})`,
+      details: `Key registered for ${this.newKey.provider} (${this.newKey.name.trim()})`,
       userEmail: 'current_user',
       status: 'encrypted'
     });

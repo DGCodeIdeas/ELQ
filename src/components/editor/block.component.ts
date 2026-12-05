@@ -17,6 +17,9 @@ import { AiService, Suggestion, AiMode } from '../../services/ai.service';
       color: #9ca3af;
       pointer-events: none;
     }
+    :host-context(.dark) .empty-block:empty:before {
+      color: #a8a195;
+    }
   `]
 })
 export class BlockComponent implements AfterViewInit, OnChanges {
@@ -82,13 +85,13 @@ export class BlockComponent implements AfterViewInit, OnChanges {
   getClass() {
     const base = "transition-all duration-200 ease-in-out selection:bg-brand-100 dark:selection:bg-purple-950 selection:text-brand-900 dark:selection:text-purple-200 focus:outline-none";
     switch (this.block.type) {
-      case 'h1': return `${base} text-3xl md:text-4xl font-semibold tracking-tight text-gray-900 dark:text-zinc-100 mb-4 mt-8 leading-tight`;
-      case 'h2': return `${base} text-xl md:text-2xl font-medium tracking-tight text-gray-800 dark:text-zinc-200 mb-3 mt-6 leading-snug`;
-      case 'bullet': return `${base} list-disc list-outside ml-5 text-base md:text-lg text-gray-700 dark:text-zinc-300 leading-7 mb-1 marker:text-gray-400 dark:marker:text-zinc-500 pl-1`;
-      case 'code': return `${base} font-mono text-sm bg-gray-50 dark:bg-zinc-850 text-gray-800 dark:text-zinc-200 p-4 rounded-lg border border-gray-200 dark:border-zinc-700 my-4 shadow-sm overflow-x-auto`;
-      case 'quote': return `${base} text-lg text-gray-600 dark:text-zinc-400 italic border-l-4 border-gray-300 dark:border-zinc-600 pl-5 py-1 my-6`;
+      case 'h1': return `${base} text-3xl md:text-4xl font-semibold tracking-tight text-gray-900 dark:text-[#faf8f5] mb-4 mt-8 leading-tight`;
+      case 'h2': return `${base} text-xl md:text-2xl font-medium tracking-tight text-gray-800 dark:text-[#f3efe6] mb-3 mt-6 leading-snug`;
+      case 'bullet': return `${base} list-disc list-outside ml-5 text-base md:text-lg text-gray-700 dark:text-[#f3efe6] leading-7 mb-1 marker:text-gray-400 dark:marker:text-[#b5aea2] pl-1`;
+      case 'code': return `${base} font-mono text-sm bg-gray-50 dark:bg-[#272522] text-gray-800 dark:text-[#f3efe6] p-4 rounded-lg border border-gray-200 dark:border-[#363430] my-4 shadow-sm overflow-x-auto`;
+      case 'quote': return `${base} text-lg text-gray-600 dark:text-[#d6d0c4] italic border-l-4 border-gray-300 dark:border-[#5c574e] pl-5 py-1 my-6`;
       case 'divider': return `hidden`; 
-      default: return `${base} text-base md:text-lg text-gray-700 dark:text-zinc-300 leading-7 mb-2`; // Paragraph
+      default: return `${base} text-base md:text-lg text-gray-700 dark:text-[#f3efe6] leading-7 mb-2`; // Paragraph
     }
   }
 

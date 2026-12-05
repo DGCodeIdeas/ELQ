@@ -1,5 +1,5 @@
 const express = require('express');
-const { apiRouter } = require('./server-api.cjs');
+const { apiRouter, oauthCallbackHandler } = require('./server-api.cjs');
 
 const app = express();
 // Enable CORS for safety
@@ -14,6 +14,7 @@ app.use((req, res, next) => {
 });
 
 app.use('/api', apiRouter);
+app.get(['/auth/callback', '/auth/callback/'], oauthCallbackHandler);
 
 try {
   const server = app.listen(3001, '127.0.0.1', () => {
@@ -30,6 +31,11 @@ try {
 
 module.exports = {
   '/api': {
+    target: 'http://127.0.0.1:3001',
+    changeOrigin: true,
+    secure: false
+  },
+  '/auth/callback': {
     target: 'http://127.0.0.1:3001',
     changeOrigin: true,
     secure: false

@@ -3,23 +3,71 @@ import { StorageService, Document, Chapter } from './storage.service';
 import { BlockService } from './block.service';
 import { CryptoService } from './crypto.service';
 import { PrivacyService } from './privacy.service';
+import { StorageProviderService } from './storage-provider.service';
+import { AuthService } from './auth.service';
 import JSZip from 'jszip';
 
-export type BackupMethod = 
-  | 'encrypted_vault' 
-  | 'json_vault' 
-  | 'zip_bundle' 
-  | 'incremental' 
-  | 'active_doc' 
+export type BackupMethod =
+  | 'encrypted_vault'
+  | 'json_vault'
+  | 'zip_bundle'
+  | 'incremental'
+  | 'active_doc'
   | 'disaster_html';
 
-export type RemoteType = 
-  | 'download' 
-  | 'local_dir' 
-  | 'github' 
-  | 's3' 
-  | 'webdav' 
+export type RemoteType =
+  | 'download'
+  | 'local_dir'
+  | 'google_drive'
+  | 'onedrive'
+  | 'dropbox'
+  | 'mega'
+  | 'pcloud'
+  | 'box'
+  | 'github'
+  | 's3'
+  | 'webdav'
+  | 'custom_http'
   | 'webhook';
+
+export interface GoogleDriveConfig {
+  folderName: string;
+}
+
+export interface OneDriveConfig {
+  folderPath: string;
+  clientId?: string;
+}
+
+export interface DropboxConfig {
+  folderPath: string;
+  clientId?: string;
+}
+
+export interface MegaConfig {
+  email: string;
+  folderName: string;
+}
+
+export interface PCloudConfig {
+  region: 'us' | 'eu';
+  folderPath: string;
+}
+
+export interface BoxConfig {
+  folderId: string;
+}
+
+export interface CustomHttpConfig {
+  endpointUrl: string;
+  method: 'PUT' | 'POST';
+  authType: 'none' | 'bearer' | 'basic' | 'header';
+  authToken?: string;
+  username?: string;
+  password?: string;
+  customHeaderName?: string;
+  customHeaders?: Record<string, string>;
+}
 
 export interface GitHubConfig {
   token: string;
@@ -60,6 +108,20 @@ export interface LocalDirConfig {
   directoryName: string;
 }
 
+export interface RemoteBackupFile {
+  id: string;
+  name: string;
+  size: number;
+  modifiedTime?: string;
+  webUrl?: string;
+}
+
+export interface RemoteSessionCredential {
+  accessToken?: string;
+  password?: string;
+  connectedAt?: number;
+}
+
 export interface RemoteConfig {
   id: string;
   name: string;
@@ -70,6 +132,13 @@ export interface RemoteConfig {
   lastStatus?: 'success' | 'failed';
   lastError?: string;
   // Specific settings
+  googleDrive?: GoogleDriveConfig;
+  onedrive?: OneDriveConfig;
+  dropbox?: DropboxConfig;
+  mega?: MegaConfig;
+  pcloud?: PCloudConfig;
+  box?: BoxConfig;
+  customHttp?: CustomHttpConfig;
   github?: GitHubConfig;
   s3?: S3Config;
   webdav?: WebDAVConfig;
@@ -126,6 +195,8 @@ export class BackupService {
   private blockService = inject(BlockService);
   private crypto = inject(CryptoService);
   private privacy = inject(PrivacyService);
+  private storageProvider = inject(StorageProviderService);
+  private authService = inject(AuthService);
 
   private readonly REMOTES_STORAGE_KEY = 'eloqui_backup_remotes';
   private readonly LOGS_STORAGE_KEY = 'eloqui_backup_logs';
@@ -137,20 +208,152 @@ export class BackupService {
   readonly backupLogs = signal<BackupLogItem[]>(this.loadLogs());
   readonly autoSettings = signal<AutoBackupSettings>(this.loadAutoSettings());
   readonly lastBackupTimestamp = signal<number>(this.loadLastBackupTime());
-  
+
+  // Ephemeral in-memory only credentials for OAuth & MEGA sessions (never written to localStorage/sessionStorage)
+  readonly sessionCredentials = signal<Record<string, RemoteSessionCredential>>({});
+
   // Status signals
   readonly isBackingUp = signal<boolean>(false);
   readonly backupProgressMessage = signal<string>('');
   readonly activeLocalDirectoryHandle = signal<FileSystemDirectoryHandle | null>(null);
 
   private autoBackupTimer: any = null;
+  private customRemoteSyncTimer: any = null;
+  private lastCustomRemoteSignature = '';
 
   constructor() {
     this.initDefaultRemotesIfEmpty();
     this.initAutoBackupScheduler();
+
+    // Auto-sync to user-selected custom remote when chosen as primary provider
+    effect(() => {
+      const cfg = this.storageProvider.config();
+      const doc = this.blockService.currentDoc();
+
+      if (this.customRemoteSyncTimer) {
+        clearTimeout(this.customRemoteSyncTimer);
+        this.customRemoteSyncTimer = null;
+      }
+
+      if (cfg.provider !== 'backup_remote' || !doc) return;
+
+      const remote =
+        this.remotes().find(r => r.id === cfg.customBackupRemoteId) ||
+        this.remotes().find(r => r.isDefault);
+      if (!remote || remote.type === 'download' || !this.hasActiveAuth(remote)) return;
+
+      const signature = `${remote.id}:${doc.id}:${doc.title}:${doc.lastModified}:${doc.chapters.map(c => `${c.id}:${c.content.length}`).join(',')}`;
+      if (signature === this.lastCustomRemoteSignature) return;
+
+      const debounceMs = Math.max(5000, cfg.idleDebounceSeconds * 1000);
+      this.customRemoteSyncTimer = setTimeout(async () => {
+        if (this.isBackingUp()) return;
+        try {
+          await this.executeBackup('json_vault', remote.id);
+          this.lastCustomRemoteSignature = signature;
+        } catch (err) {
+          console.warn('Custom remote auto-sync failed:', err);
+        }
+      }, debounceMs);
+    });
+  }
+
+  // --- In-Memory Session Credential Management (Never persisted to browser storage) ---
+
+  setSessionCredential(remoteId: string, creds: RemoteSessionCredential) {
+    this.sessionCredentials.update(prev => ({
+      ...prev,
+      [remoteId]: {
+        ...(prev[remoteId] || {}),
+        ...creds,
+        connectedAt: Date.now()
+      }
+    }));
+  }
+
+  clearSessionCredential(remoteId: string) {
+    this.sessionCredentials.update(prev => {
+      const next = { ...prev };
+      delete next[remoteId];
+      return next;
+    });
+  }
+
+  getEffectiveToken(remote: RemoteConfig): string | null {
+    if (remote.type === 'google_drive') {
+      return this.authService.driveAccessToken();
+    }
+    if (remote.type === 'onedrive' || remote.type === 'dropbox' || remote.type === 'pcloud' || remote.type === 'box') {
+      return this.sessionCredentials()[remote.id]?.accessToken || null;
+    }
+    return null;
+  }
+
+  getEffectiveMegaPassword(remote: RemoteConfig): string | null {
+    if (remote.type !== 'mega') return null;
+    return this.sessionCredentials()[remote.id]?.password || null;
+  }
+
+  hasActiveAuth(remote: RemoteConfig): boolean {
+    switch (remote.type) {
+      case 'download':
+        return true;
+      case 'local_dir':
+        return !!this.activeLocalDirectoryHandle();
+      case 'google_drive':
+        return !!this.authService.driveAccessToken();
+      case 'onedrive':
+      case 'dropbox':
+      case 'pcloud':
+      case 'box':
+        return !!this.sessionCredentials()[remote.id]?.accessToken;
+      case 'mega':
+        return Boolean(remote.mega?.email && this.sessionCredentials()[remote.id]?.password);
+      case 'github':
+        return Boolean(remote.github?.token);
+      case 's3':
+        return Boolean(remote.s3?.bucket && remote.s3?.accessKeyId && remote.s3?.secretAccessKey);
+      case 'webdav':
+        return Boolean(remote.webdav?.serverUrl);
+      case 'custom_http':
+        return Boolean(remote.customHttp?.endpointUrl);
+      case 'webhook':
+        return Boolean(remote.webhook?.endpointUrl);
+      default:
+        return false;
+    }
   }
 
   // --- Remote Configuration Management ---
+
+  private sanitizeRemoteForStorage(remote: RemoteConfig): RemoteConfig {
+    const copy: any = { ...remote };
+    if (copy.onedrive) {
+      const { accessToken: _t, ...rest } = copy.onedrive;
+      copy.onedrive = rest;
+    }
+    if (copy.dropbox) {
+      const { accessToken: _t, ...rest } = copy.dropbox;
+      copy.dropbox = rest;
+    }
+    if (copy.mega) {
+      const { password: _p, ...rest } = copy.mega;
+      copy.mega = rest;
+    }
+    if (copy.pcloud) {
+      const { accessToken: _t, ...rest } = copy.pcloud;
+      copy.pcloud = rest;
+    }
+    if (copy.box) {
+      const { accessToken: _t, ...rest } = copy.box;
+      copy.box = rest;
+    }
+    if (copy.googleDrive) {
+      const { accessToken: _t, ...rest } = copy.googleDrive;
+      copy.googleDrive = rest;
+    }
+    return copy;
+  }
 
   private loadRemotes(): RemoteConfig[] {
     try {
@@ -159,11 +362,13 @@ export class BackupService {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) {
           const seen = new Set<string>();
-          return parsed.filter(r => {
-            if (seen.has(r.id)) return false;
-            seen.add(r.id);
-            return true;
-          });
+          return parsed
+            .filter(r => {
+              if (seen.has(r.id)) return false;
+              seen.add(r.id);
+              return true;
+            })
+            .map(r => this.sanitizeRemoteForStorage(r));
         }
       }
     } catch {}
@@ -240,9 +445,10 @@ export class BackupService {
   }
 
   saveRemotes(remotes: RemoteConfig[]) {
-    this.remotes.set(remotes);
+    const cleaned = remotes.map(r => this.sanitizeRemoteForStorage(r));
+    this.remotes.set(cleaned);
     try {
-      localStorage.setItem(this.REMOTES_STORAGE_KEY, JSON.stringify(remotes));
+      localStorage.setItem(this.REMOTES_STORAGE_KEY, JSON.stringify(cleaned));
     } catch (e) {
       console.error('Failed to save remotes to localStorage', e);
     }
@@ -418,6 +624,74 @@ export class BackupService {
     }
   }
 
+  // --- 3P OAuth Popup Flow (Dropbox / OneDrive) ---
+
+  async connectOAuthRemote(remoteId: string, provider: 'dropbox' | 'onedrive', customClientId?: string): Promise<string> {
+    const query = customClientId?.trim() ? `?clientId=${encodeURIComponent(customClientId.trim())}` : '';
+    const urlRes = await fetch(`/api/oauth/${provider}/url${query}`);
+    const urlData = await urlRes.json();
+
+    if (!urlRes.ok || !urlData.ok || !urlData.url) {
+      throw new Error(urlData.error || `Unable to initialize ${provider} OAuth flow.`);
+    }
+
+    const popup = window.open(
+      urlData.url,
+      `eloqui_${provider}_oauth`,
+      'width=560,height=700,resizable=yes,scrollbars=yes'
+    );
+    if (!popup) {
+      throw new Error('OAuth popup was blocked by your browser. Please allow popups for this site and try again.');
+    }
+
+    const handoffCode = await new Promise<string>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        window.removeEventListener('message', onMessage);
+        reject(new Error('OAuth sign-in timed out. Please try again.'));
+      }, 120_000);
+
+      const onMessage = (event: MessageEvent) => {
+        const trustedOrigin =
+          event.origin === window.location.origin ||
+          event.origin.endsWith('.run.app') ||
+          event.origin.startsWith('http://localhost') ||
+          event.origin.startsWith('http://127.0.0.1');
+        if (!trustedOrigin) return;
+
+        const payload = event.data;
+        if (!payload || typeof payload !== 'object') return;
+        if (payload.type !== 'OAUTH_AUTH_SUCCESS' && payload.type !== 'OAUTH_AUTH_ERROR') return;
+
+        clearTimeout(timeout);
+        window.removeEventListener('message', onMessage);
+        try {
+          if (!popup.closed) popup.close();
+        } catch {}
+
+        if (payload.ok && payload.handoffCode) {
+          resolve(String(payload.handoffCode));
+        } else {
+          reject(new Error(payload.error || 'OAuth authorization failed.'));
+        }
+      };
+
+      window.addEventListener('message', onMessage);
+    });
+
+    const exRes = await fetch('/api/oauth/exchange', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ handoffCode })
+    });
+    const exData = await exRes.json();
+    if (!exRes.ok || !exData.ok || !exData.accessToken) {
+      throw new Error(exData.error || 'Failed to exchange OAuth session token.');
+    }
+
+    this.setSessionCredential(remoteId, { accessToken: exData.accessToken });
+    return exData.accessToken;
+  }
+
   // --- Connection Verification ---
 
   async testConnection(remote: RemoteConfig): Promise<{ ok: boolean; message: string; details?: any }> {
@@ -433,15 +707,33 @@ export class BackupService {
     }
 
     let configPayload: any = {};
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const bearerToken = this.getEffectiveToken(remote);
+    if (bearerToken) {
+      headers['Authorization'] = `Bearer ${bearerToken}`;
+    }
+
     if (remote.type === 'github') configPayload = remote.github || {};
     if (remote.type === 's3') configPayload = remote.s3 || {};
     if (remote.type === 'webdav') configPayload = remote.webdav || {};
     if (remote.type === 'webhook') configPayload = remote.webhook || {};
+    if (remote.type === 'google_drive') configPayload = remote.googleDrive || {};
+    if (remote.type === 'onedrive') configPayload = remote.onedrive || {};
+    if (remote.type === 'dropbox') configPayload = remote.dropbox || {};
+    if (remote.type === 'pcloud') configPayload = remote.pcloud || {};
+    if (remote.type === 'box') configPayload = remote.box || {};
+    if (remote.type === 'custom_http') configPayload = remote.customHttp || {};
+    if (remote.type === 'mega') {
+      configPayload = {
+        ...(remote.mega || {}),
+        password: this.getEffectiveMegaPassword(remote) || ''
+      };
+    }
 
     try {
       const res = await fetch('/api/backup/remote/test-connection', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           remoteType: remote.type,
           config: configPayload
@@ -450,7 +742,6 @@ export class BackupService {
 
       const data = await res.json();
       if (data.ok) {
-        // Update remote status
         const updated = this.remotes().map(r => r.id === remote.id ? { ...r, lastStatus: 'success' as const, lastError: undefined } : r);
         this.saveRemotes(updated);
         return { ok: true, message: data.message || 'Connection test successful!', details: data.details };
@@ -464,12 +755,149 @@ export class BackupService {
     }
   }
 
+  // --- Remote Cloud File Listing / Download / Delete ---
+
+  async listRemoteFiles(remoteId: string): Promise<RemoteBackupFile[]> {
+    const remote = this.remotes().find(r => r.id === remoteId);
+    if (!remote) throw new Error('Remote destination not found');
+
+    if (remote.type === 'google_drive') {
+      const token = this.getEffectiveToken(remote);
+      if (!token) throw new Error('Connect Google Drive in this session before browsing files.');
+      const folderName = remote.googleDrive?.folderName || 'Eloqui Backups';
+      const res = await fetch(`/api/backup/remote/google-drive/list?folderName=${encodeURIComponent(folderName)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to list Google Drive backups.');
+      return data.files || [];
+    }
+
+    if (remote.type === 'onedrive') {
+      const token = this.getEffectiveToken(remote);
+      if (!token) throw new Error('Connect OneDrive in this session before browsing files.');
+      const folderPath = remote.onedrive?.folderPath || 'Eloqui Backups';
+      const res = await fetch(`/api/backup/remote/onedrive/list?folderPath=${encodeURIComponent(folderPath)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to list OneDrive backups.');
+      return data.files || [];
+    }
+
+    if (remote.type === 'dropbox') {
+      const token = this.getEffectiveToken(remote);
+      if (!token) throw new Error('Connect Dropbox in this session before browsing files.');
+      const folderPath = remote.dropbox?.folderPath || '/Eloqui Backups';
+      const res = await fetch(`/api/backup/remote/dropbox/list?folderPath=${encodeURIComponent(folderPath)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to list Dropbox backups.');
+      return data.files || [];
+    }
+
+    if (remote.type === 'mega') {
+      const email = remote.mega?.email?.trim();
+      const password = this.getEffectiveMegaPassword(remote);
+      if (!email || !password) throw new Error('Enter your MEGA session password to browse cloud backups.');
+      const res = await fetch('/api/backup/remote/mega/list', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          password,
+          folderName: remote.mega?.folderName || 'Eloqui Backups'
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to list MEGA backups.');
+      return data.files || [];
+    }
+
+    throw new Error(`Cloud browsing is not available for ${this.getRemoteLabel(remote.type)}.`);
+  }
+
+  async inspectRemoteBackupFile(remoteId: string, file: RemoteBackupFile, password?: string): Promise<BackupInspectionResult> {
+    const remote = this.remotes().find(r => r.id === remoteId);
+    if (!remote) throw new Error('Remote destination not found');
+
+    let res: Response;
+    if (remote.type === 'google_drive' || remote.type === 'onedrive' || remote.type === 'dropbox') {
+      const token = this.getEffectiveToken(remote);
+      if (!token) throw new Error(`Connect ${this.getRemoteLabel(remote.type)} first.`);
+      const route =
+        remote.type === 'google_drive'
+          ? '/api/backup/remote/google-drive/download'
+          : remote.type === 'onedrive'
+            ? '/api/backup/remote/onedrive/download'
+            : '/api/backup/remote/dropbox/download';
+      res = await fetch(route, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ fileId: file.id })
+      });
+    } else if (remote.type === 'mega') {
+      const email = remote.mega?.email?.trim();
+      const megaPassword = this.getEffectiveMegaPassword(remote);
+      if (!email || !megaPassword) throw new Error('MEGA session password is required.');
+      res = await fetch('/api/backup/remote/mega/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password: megaPassword, fileId: file.id })
+      });
+    } else {
+      throw new Error(`Download from ${this.getRemoteLabel(remote.type)} is not supported.`);
+    }
+
+    const data = await res.json();
+    if (!res.ok || !data.ok || !data.contentBase64) {
+      throw new Error(data.error || 'Failed to download backup file from remote.');
+    }
+
+    const binary = atob(data.contentBase64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const downloadedFile = new File([bytes], file.name, { type: 'application/octet-stream' });
+    return await this.inspectBackupFile(downloadedFile, password);
+  }
+
+  async deleteGoogleDriveFile(remoteId: string, fileId: string): Promise<void> {
+    const remote = this.remotes().find(r => r.id === remoteId && r.type === 'google_drive');
+    if (!remote) throw new Error('Google Drive remote not found');
+    const token = this.getEffectiveToken(remote);
+    if (!token) throw new Error('Connect Google Drive in this session before deleting files.');
+
+    const res = await fetch(`/api/backup/remote/google-drive/file/${encodeURIComponent(fileId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || 'Failed to delete file from Google Drive.');
+    }
+  }
+
   // --- Main Backup Orchestrator ---
+
+  previewBackupFilename(method: BackupMethod, customFilename?: string): string {
+    if (customFilename?.trim()) return customFilename.trim();
+    const dateStamp = new Date().toISOString().replace(/[:.]/g, '-');
+    if (method === 'encrypted_vault') return `eloqui-vault-encrypted-${dateStamp}.eloqui-backup.enc`;
+    if (method === 'zip_bundle') return `eloqui-manuscript-archive-${dateStamp}.zip`;
+    if (method === 'disaster_html') return `eloqui-disaster-recovery-reader-${dateStamp}.html`;
+    const prefix = method === 'incremental' ? 'incremental' : (method === 'active_doc' ? 'doc' : 'vault');
+    return `eloqui-${prefix}-${dateStamp}.eloqui-vault.json`;
+  }
 
   async executeBackup(
     method: BackupMethod,
     remoteId: string,
-    customPassword?: string
+    customPassword?: string,
+    options?: { overwriteExisting?: boolean; customFilename?: string }
   ): Promise<BackupLogItem> {
     const remote = this.remotes().find(r => r.id === remoteId);
     if (!remote) {
@@ -630,6 +1058,10 @@ export class BackupService {
         payloadContent = this.generateDisasterHtmlReader(docsToInclude, timestamp);
       }
 
+      if (options?.customFilename?.trim()) {
+        filename = options.customFilename.trim();
+      }
+
       // Compute payload size and SHA-256 checksum
       let sizeBytes = 0;
       let checksumSha256 = '';
@@ -730,6 +1162,164 @@ export class BackupService {
         });
         const whData = await res.json();
         if (!whData.ok) throw new Error(whData.error || 'Webhook dispatch failed');
+      }
+      else if (remote.type === 'google_drive') {
+        const token = this.getEffectiveToken(remote);
+        if (!token) {
+          throw new Error('Google Drive is not connected in this session. Sign in with Google Drive permission first.');
+        }
+        const res = await fetch('/api/backup/remote/google-drive', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            folderName: remote.googleDrive?.folderName || 'Eloqui Backups',
+            filename,
+            content: payloadContent,
+            isBase64: isBinary,
+            contentType,
+            overwriteExisting: Boolean(options?.overwriteExisting)
+          })
+        });
+        const gdData = await res.json();
+        if (!res.ok || !gdData.ok) throw new Error(gdData.error || 'Google Drive upload failed');
+        remoteUrl = gdData.htmlUrl;
+      }
+      else if (remote.type === 'onedrive') {
+        const token = this.getEffectiveToken(remote);
+        if (!token) {
+          throw new Error('OneDrive is not connected in this session. Connect via OAuth or enter a session access token.');
+        }
+        const res = await fetch('/api/backup/remote/onedrive', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            folderPath: remote.onedrive?.folderPath || 'Eloqui Backups',
+            filename,
+            content: payloadContent,
+            isBase64: isBinary,
+            contentType
+          })
+        });
+        const odData = await res.json();
+        if (!res.ok || !odData.ok) throw new Error(odData.error || 'OneDrive upload failed');
+        remoteUrl = odData.htmlUrl;
+      }
+      else if (remote.type === 'dropbox') {
+        const token = this.getEffectiveToken(remote);
+        if (!token) {
+          throw new Error('Dropbox is not connected in this session. Connect via OAuth or enter a session access token.');
+        }
+        const res = await fetch('/api/backup/remote/dropbox', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            folderPath: remote.dropbox?.folderPath || '/Eloqui Backups',
+            filename,
+            content: payloadContent,
+            isBase64: isBinary
+          })
+        });
+        const dbxData = await res.json();
+        if (!res.ok || !dbxData.ok) throw new Error(dbxData.error || 'Dropbox upload failed');
+        remoteUrl = dbxData.htmlUrl;
+      }
+      else if (remote.type === 'mega') {
+        const email = remote.mega?.email?.trim();
+        const password = this.getEffectiveMegaPassword(remote);
+        if (!email || !password) {
+          throw new Error('MEGA email and session password are required. Enter your MEGA credentials in Remotes.');
+        }
+        const res = await fetch('/api/backup/remote/mega', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email,
+            password,
+            folderName: remote.mega?.folderName || 'Eloqui Backups',
+            filename,
+            content: payloadContent,
+            isBase64: isBinary
+          })
+        });
+        const megaData = await res.json();
+        if (!res.ok || !megaData.ok) throw new Error(megaData.error || 'MEGA upload failed');
+      }
+      else if (remote.type === 'pcloud') {
+        const token = this.getEffectiveToken(remote);
+        if (!token) {
+          throw new Error('pCloud access token is required for this session.');
+        }
+        const res = await fetch('/api/backup/remote/pcloud', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            region: remote.pcloud?.region || 'us',
+            folderPath: remote.pcloud?.folderPath || '/Eloqui Backups',
+            filename,
+            content: payloadContent,
+            isBase64: isBinary
+          })
+        });
+        const pcData = await res.json();
+        if (!res.ok || !pcData.ok) throw new Error(pcData.error || 'pCloud upload failed');
+      }
+      else if (remote.type === 'box') {
+        const token = this.getEffectiveToken(remote);
+        if (!token) {
+          throw new Error('Box access token is required for this session.');
+        }
+        const res = await fetch('/api/backup/remote/box', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            folderId: remote.box?.folderId || '0',
+            filename,
+            content: payloadContent,
+            isBase64: isBinary
+          })
+        });
+        const boxData = await res.json();
+        if (!res.ok || !boxData.ok) throw new Error(boxData.error || 'Box upload failed');
+        remoteUrl = boxData.htmlUrl;
+      }
+      else if (remote.type === 'custom_http') {
+        const cfg = remote.customHttp || { endpointUrl: '', method: 'PUT', authType: 'none' };
+        const res = await fetch('/api/backup/remote/custom-http', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            endpointUrl: cfg.endpointUrl,
+            method: cfg.method || 'PUT',
+            authType: cfg.authType || 'none',
+            authToken: cfg.authToken,
+            username: cfg.username,
+            password: cfg.password,
+            customHeaderName: cfg.customHeaderName,
+            customHeaders: cfg.customHeaders || {},
+            filename,
+            content: payloadContent,
+            isBase64: isBinary,
+            contentType
+          })
+        });
+        const customData = await res.json();
+        if (!res.ok || !customData.ok) throw new Error(customData.error || 'Custom HTTP upload failed');
+        remoteUrl = customData.url;
       }
 
       // Record success
@@ -1387,10 +1977,17 @@ export class BackupService {
     switch (type) {
       case 'download': return 'Direct Local Download';
       case 'local_dir': return 'Native Folder Sync (Directory API)';
+      case 'google_drive': return 'Google Drive';
+      case 'onedrive': return 'Microsoft OneDrive';
+      case 'dropbox': return 'Dropbox';
+      case 'mega': return 'MEGA Cloud (E2EE)';
+      case 'pcloud': return 'pCloud (US / EU)';
+      case 'box': return 'Box Cloud';
       case 'github': return 'GitHub Repo / Gist';
-      case 's3': return 'AWS S3 / Cloudflare R2 / MinIO';
-      case 'webdav': return 'Nextcloud / ownCloud WebDAV';
-      case 'webhook': return 'Custom Webhook / HTTP Endpoint';
+      case 's3': return 'S3-Compatible (AWS / R2 / B2 / MinIO / Spaces)';
+      case 'webdav': return 'WebDAV (Nextcloud / ownCloud / Koofr / NAS)';
+      case 'custom_http': return 'Custom HTTP / REST Storage API';
+      case 'webhook': return 'Custom Webhook / Automation Endpoint';
       default: return type;
     }
   }

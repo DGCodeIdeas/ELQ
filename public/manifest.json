@@ -2,31 +2,115 @@
   "id": "/",
   "name": "Eloqui - Private AI Writing Assistant & Block Editor",
   "short_name": "Eloqui",
-  "description": "Notion-style block editor with offline font caching, Linguix quality inspector, and zero-knowledge AES-256 storage.",
+  "description": "Privacy-first Notion-style block editor with offline drafting, AES-256 local vault, and editorial AI assistance.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
   "orientation": "any",
   "theme_color": "#7c3aed",
-  "background_color": "#0f0f11",
+  "background_color": "#1a1917",
   "icons": [
     {
-      "src": "/icon-192.svg",
+      "src": "/pwa-192x192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.svg",
+      "src": "/pwa-512x512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-maskable.svg",
+      "src": "/pwa-maskable-512x512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New Draft",
+      "short_name": "New Draft",
+      "description": "Start writing in a fresh blank manuscript",
+      "url": "/?action=new",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Import Manuscript",
+      "short_name": "Import",
+      "description": "Import a Markdown, TXT, or EPUB file",
+      "url": "/?action=import",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Offline Vault",
+      "short_name": "Offline",
+      "description": "Open Offline Studio & cache diagnostics",
+      "url": "/?action=offline",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "/",
+      "accept": {
+        "text/markdown": [".md", ".markdown"],
+        "text/plain": [".txt"],
+        "application/epub+zip": [".epub"]
+      }
+    }
+  ],
+  "share_target": {
+    "action": "/",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "share_title",
+      "text": "share_text",
+      "url": "share_url"
+    }
+  },
+  "screenshots": [
+    {
+      "src": "/screenshot-desktop.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Eloqui Desktop Studio with Chapters, Block Editor, and AI Companion"
+    },
+    {
+      "src": "/screenshot-mobile.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Eloqui Mobile Standalone Workspace with Safe-Area Thumb Bar"
     }
   ],
   "categories": ["productivity", "books", "utilities"]

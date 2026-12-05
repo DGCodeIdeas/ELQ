@@ -1,0 +1,321 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 1. Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    // 2. Entity Validation Helpers (Blueprint Sync)
+    function isValidPrivateProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGoalsMap(goals) {
+      return goals is map
+        && goals.keys().hasAll(['documentTarget', 'dailyTarget', 'wordsWrittenToday', 'lastActiveDate', 'currentStreak'])
+        && goals.keys().hasOnly(['documentTarget', 'dailyTarget', 'wordsWrittenToday', 'lastActiveDate', 'currentStreak'])
+        && goals.documentTarget is number
+        && goals.documentTarget >= 0
+        && goals.documentTarget <= 10000000
+        && goals.dailyTarget is number
+        && goals.dailyTarget >= 0
+        && goals.dailyTarget <= 1000000
+        && goals.wordsWrittenToday is number
+        && goals.wordsWrittenToday >= 0
+        && goals.wordsWrittenToday <= 1000000
+        && goals.lastActiveDate is string
+        && goals.lastActiveDate.size() <= 32
+        && goals.currentStreak is number
+        && goals.currentStreak >= 0
+        && goals.currentStreak <= 100000;
+    }
+
+    function isValidRemoteDocument(data, userId, docId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'title',
+          'isUncensored',
+          'redactionStyle',
+          'chapterOrder',
+          'clientLastModified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'title',
+          'documentType',
+          'isUncensored',
+          'redactionStyle',
+          'customBlacklist',
+          'goals',
+          'chapterOrder',
+          'clientLastModified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == docId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 300
+        && (!('documentType' in data) || (data.documentType is string && data.documentType.size() <= 64))
+        && data.isUncensored is bool
+        && data.redactionStyle is string
+        && data.redactionStyle.size() <= 32
+        && data.redactionStyle in ['blackout', 'blackbar', 'blur', 'spoiler', 'asterisks', 'redact_pill']
+        && (!('customBlacklist' in data) || (
+          data.customBlacklist is list
+          && data.customBlacklist.size() <= 200
+          && (data.customBlacklist.size() == 0 || (data.customBlacklist[0] is string && data.customBlacklist[0].size() <= 100))
+        ))
+        && (!('goals' in data) || isValidGoalsMap(data.goals))
+        && data.chapterOrder is list
+        && data.chapterOrder.size() >= 1
+        && data.chapterOrder.size() <= 500
+        && data.chapterOrder[0] is string
+        && data.chapterOrder[0].size() >= 1
+        && data.chapterOrder[0].size() <= 128
+        && data.clientLastModified is number
+        && data.clientLastModified >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRemoteChapter(data, userId, docId, chapterId) {
+      return data.keys().hasAll([
+          'id',
+          'docId',
+          'ownerId',
+          'title',
+          'content',
+          'orderIndex',
+          'clientLastModified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'docId',
+          'ownerId',
+          'title',
+          'content',
+          'orderIndex',
+          'clientLastModified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == chapterId
+        && isValidId(data.docId)
+        && data.docId == docId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 300
+        && data.content is string
+        && data.content.size() <= 700000
+        && data.orderIndex is number
+        && data.orderIndex >= 0
+        && data.orderIndex <= 10000
+        && data.clientLastModified is number
+        && data.clientLastModified >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 3. Master Gate Relational Helpers
+    function parentDocExists(userId, docId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/documents/$(docId));
+    }
+
+    function parentDocOwner(userId, docId) {
+      return get(/databases/$(database)/documents/users/$(userId)/documents/$(docId)).data.ownerId;
+    }
+
+    function parentDocExistsAfter(userId, docId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId));
+    }
+
+    function parentDocOwnerAfter(userId, docId) {
+      return getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId)).data.ownerId;
+    }
+
+    // 4. Collection Rules
+    match /users/{userId}/private/{profileDocId} {
+      allow get: if isValidId(userId)
+        && profileDocId == 'profile'
+        && isOwner(userId)
+        && existing().uid == request.auth.uid;
+
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && profileDocId == 'profile'
+        && isVerifiedOwner(userId)
+        && isValidPrivateProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && profileDocId == 'profile'
+        && isVerifiedOwner(userId)
+        && isValidPrivateProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /users/{userId}/documents/{docId} {
+      allow get: if isValidId(userId)
+        && isValidId(docId)
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isValidId(userId)
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isValidId(userId)
+        && isValidId(docId)
+        && isVerifiedOwner(userId)
+        && isValidRemoteDocument(incoming(), userId, docId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidId(docId)
+        && isVerifiedOwner(userId)
+        && isValidRemoteDocument(incoming(), userId, docId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'documentType',
+          'isUncensored',
+          'redactionStyle',
+          'customBlacklist',
+          'goals',
+          'chapterOrder',
+          'clientLastModified',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId)
+        && isValidId(docId)
+        && isVerifiedOwner(userId)
+        && existing().ownerId == request.auth.uid;
+
+      match /chapters/{chapterId} {
+        allow get: if isValidId(userId)
+          && isValidId(docId)
+          && isValidId(chapterId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid
+          && parentDocExists(userId, docId)
+          && parentDocOwner(userId, docId) == request.auth.uid;
+
+        allow list: if isValidId(userId)
+          && isValidId(docId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid
+          && existing().docId == docId;
+
+        allow create: if isValidId(userId)
+          && isValidId(docId)
+          && isValidId(chapterId)
+          && isVerifiedOwner(userId)
+          && isValidRemoteChapter(incoming(), userId, docId, chapterId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentDocExistsAfter(userId, docId)
+          && parentDocOwnerAfter(userId, docId) == request.auth.uid;
+
+        allow update: if isValidId(userId)
+          && isValidId(docId)
+          && isValidId(chapterId)
+          && isVerifiedOwner(userId)
+          && isValidRemoteChapter(incoming(), userId, docId, chapterId)
+          && incoming().id == existing().id
+          && incoming().docId == existing().docId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentDocExistsAfter(userId, docId)
+          && parentDocOwnerAfter(userId, docId) == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'content',
+            'orderIndex',
+            'clientLastModified',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId)
+          && isValidId(docId)
+          && isValidId(chapterId)
+          && isVerifiedOwner(userId)
+          && existing().ownerId == request.auth.uid
+          && parentDocExists(userId, docId)
+          && parentDocOwner(userId, docId) == request.auth.uid;
+      }
+    }
+  }
+}

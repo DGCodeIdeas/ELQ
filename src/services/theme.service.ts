@@ -30,17 +30,20 @@ export class ThemeService {
       }
     }
 
-    // Synchronize DOM <html> class and meta color-scheme
+    // Synchronize DOM <html> class and meta color-scheme + PWA theme-color
     effect(() => {
       const dark = this.isDark();
       if (typeof document !== 'undefined') {
         const root = document.documentElement;
+        const themeMeta = document.getElementById('pwaThemeColor');
         if (dark) {
           root.classList.add('dark');
           root.style.colorScheme = 'dark';
+          if (themeMeta) themeMeta.setAttribute('content', '#1a1917');
         } else {
           root.classList.remove('dark');
           root.style.colorScheme = 'light';
+          if (themeMeta) themeMeta.setAttribute('content', '#faf8f5');
         }
       }
     });

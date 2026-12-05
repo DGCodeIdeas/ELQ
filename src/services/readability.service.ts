@@ -316,7 +316,7 @@ export class ReadabilityService {
       return {
         status: 'optimal',
         label: 'Awaiting Content',
-        badgeClass: 'bg-gray-100 text-gray-700 border-gray-200',
+        badgeClass: 'bg-gray-100 dark:bg-[#2e2c28] text-gray-700 dark:text-[#d6d0c4] border-gray-200 dark:border-[#423f38]',
         badgeBg: '#64748b',
         message: 'Write a few paragraphs to calculate audience calibration.',
         actionableTip: 'At least 50–100 words provide optimal statistical accuracy.',
@@ -332,7 +332,7 @@ export class ReadabilityService {
       return {
         status: 'optimal',
         label: 'Optimal Audience Match',
-        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        badgeClass: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70',
         badgeBg: '#10b981',
         message: `Your prose matches the complexity level of typical ${profile.shortLabel} works.`,
         actionableTip: `Current sentence rhythm (${metrics.avgWordsPerSentence} words/sentence) and vocabulary fit comfortably within ${profile.recommendedSentenceLength}.`,
@@ -344,7 +344,7 @@ export class ReadabilityService {
       return {
         status: 'too_dense',
         label: 'Significantly Too Dense',
-        badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+        badgeClass: 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/70',
         badgeBg: '#f43f5e',
         message: `Grade ${currentGrade} is much higher than the ${profile.targetGradeMin}–${profile.targetGradeMax} target for ${profile.shortLabel}.`,
         actionableTip: `Average sentence length is ${metrics.avgWordsPerSentence} words (target is ${profile.recommendedSentenceLength}). Split multi-clause sentences and replace high-syllable terms.`,
@@ -356,7 +356,7 @@ export class ReadabilityService {
       return {
         status: 'slightly_dense',
         label: 'Slightly Dense for Audience',
-        badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+        badgeClass: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/70',
         badgeBg: '#f59e0b',
         message: `Grade ${currentGrade} slightly exceeds the ${profile.targetGradeMin}–${profile.targetGradeMax} range for ${profile.shortLabel}.`,
         actionableTip: `A few longer sentences or polysyllabic words are elevating the score. Review the longest sentences flagged below.`,
@@ -368,7 +368,7 @@ export class ReadabilityService {
       return {
         status: 'too_simple',
         label: 'Substantially Too Simple',
-        badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+        badgeClass: 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/70',
         badgeBg: '#3b82f6',
         message: `Grade ${currentGrade} is noticeably below the ${profile.targetGradeMin}–${profile.targetGradeMax} expectation for ${profile.shortLabel}.`,
         actionableTip: `Prose may feel overly choppy or repetitive. Consider combining short simple sentences to build narrative cadence.`,
@@ -380,7 +380,7 @@ export class ReadabilityService {
     return {
       status: 'slightly_simple',
       label: 'Slightly More Accessible',
-      badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+      badgeClass: 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/70',
       badgeBg: '#0ea5e9',
       message: `Grade ${currentGrade} is slightly below the ${profile.targetGradeMin}–${profile.targetGradeMax} target, making it very quick and accessible.`,
       actionableTip: `Easy to read, but you have room to introduce more nuanced sentence structures if you want richer narrative texture.`,
@@ -514,29 +514,29 @@ export class ReadabilityService {
     typicalAgeRange: string;
   } {
     let readingEaseLabel = 'Standard / Plain English';
-    let readingEaseColor = 'text-emerald-700 bg-emerald-50 border-emerald-200';
+    let readingEaseColor = 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/70';
 
     if (fre >= 90) {
       readingEaseLabel = 'Very Easy / Conversational';
-      readingEaseColor = 'text-teal-700 bg-teal-50 border-teal-200';
+      readingEaseColor = 'text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-800/70';
     } else if (fre >= 80) {
       readingEaseLabel = 'Easy / Plain English';
-      readingEaseColor = 'text-emerald-700 bg-emerald-50 border-emerald-200';
+      readingEaseColor = 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/70';
     } else if (fre >= 70) {
       readingEaseLabel = 'Fairly Easy / Fluid';
-      readingEaseColor = 'text-green-700 bg-green-50 border-green-200';
+      readingEaseColor = 'text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-950/60 border-green-200 dark:border-green-800/70';
     } else if (fre >= 60) {
       readingEaseLabel = 'Standard / Commercial';
-      readingEaseColor = 'text-emerald-700 bg-emerald-50 border-emerald-200';
+      readingEaseColor = 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/70';
     } else if (fre >= 50) {
       readingEaseLabel = 'Fairly Difficult / Sophisticated';
-      readingEaseColor = 'text-amber-700 bg-amber-50 border-amber-200';
+      readingEaseColor = 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800/70';
     } else if (fre >= 30) {
       readingEaseLabel = 'Difficult / Academic';
-      readingEaseColor = 'text-indigo-700 bg-indigo-50 border-indigo-200';
+      readingEaseColor = 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800/70';
     } else {
       readingEaseLabel = 'Very Difficult / Technical';
-      readingEaseColor = 'text-rose-700 bg-rose-50 border-rose-200';
+      readingEaseColor = 'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800/70';
     }
 
     let gradeLevelEquivalent = '8th & 9th Grade';
@@ -591,7 +591,7 @@ export class ReadabilityService {
       colemanLiauIndex: 0,
       automatedReadabilityIndex: 0,
       readingEaseLabel: 'No Text Analyzed',
-      readingEaseColor: 'text-gray-600 bg-gray-50 border-gray-200',
+      readingEaseColor: 'text-gray-600 dark:text-[#d6d0c4] bg-gray-50 dark:bg-[#2e2c28] border-gray-200 dark:border-[#423f38]',
       gradeLevelEquivalent: 'N/A',
       typicalAgeRange: 'N/A',
       estimatedReadingTimeMinutes: 0,

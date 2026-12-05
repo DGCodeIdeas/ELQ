@@ -1,11 +1,12 @@
 const express = require('express');
 const path = require('path');
-const { apiRouter } = require('./server-api.cjs');
+const { apiRouter, oauthCallbackHandler } = require('./server-api.cjs');
 
 const app = express();
 const PORT = 3000;
 
 app.use('/api', apiRouter);
+app.get(['/auth/callback', '/auth/callback/'], oauthCallbackHandler);
 
 // Serve static build from dist
 const distPath = path.join(__dirname, 'dist');

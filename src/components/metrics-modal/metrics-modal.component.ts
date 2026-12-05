@@ -12,12 +12,12 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
   imports: [CommonModule, FormsModule],
   template: `
     <div class="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4">
-      <div class="fixed inset-0 bg-black/45 backdrop-blur-xs transition-opacity" (click)="close.emit()"></div>
+      <div class="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity" (click)="close.emit()"></div>
 
-      <div class="relative w-full max-w-3xl bg-white dark:bg-zinc-900 text-gray-800 dark:text-zinc-200 rounded-2xl shadow-2xl border border-gray-100 dark:border-zinc-800 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
+      <div class="relative w-full max-w-3xl bg-white dark:bg-[#1f1e1b] text-gray-800 dark:text-[#f3efe6] rounded-2xl shadow-2xl border border-gray-100 dark:border-[#363430] overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
         
         <!-- Modal Header -->
-        <div class="px-6 py-4 border-b border-gray-100 dark:border-zinc-800 flex items-center justify-between bg-gray-50/80 dark:bg-zinc-900/80 shrink-0">
+        <div class="px-6 py-4 border-b border-gray-100 dark:border-[#363430] flex items-center justify-between bg-gray-50/80 dark:bg-[#22211e] shrink-0">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 flex items-center justify-center font-bold shadow-2xs">
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -29,92 +29,92 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
             </div>
             <div>
               <div class="flex items-center gap-2">
-                <h2 class="text-base font-bold text-gray-900 dark:text-zinc-100">Document Productivity & Readability</h2>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300">
+                <h2 class="text-base font-bold text-gray-900 dark:text-[#faf8f5]">Document Productivity & Readability</h2>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/70">
                   Grade {{ currentMetrics().fleschKincaidGradeLevel }}
                 </span>
               </div>
-              <p class="text-xs text-gray-500 dark:text-zinc-400">Quantitative complexity metrics, Flesch-Kincaid readability, and writing progression</p>
+              <p class="text-xs text-gray-500 dark:text-[#b5aea2]">Quantitative complexity metrics, Flesch-Kincaid readability, and writing progression</p>
             </div>
           </div>
           <button 
             (click)="close.emit()" 
-            class="p-2 text-gray-400 dark:text-zinc-400 hover:text-gray-600 dark:hover:text-zinc-200 rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors"
+            class="p-2 text-gray-400 dark:text-[#b5aea2] hover:text-gray-600 dark:hover:text-[#faf8f5] rounded-lg hover:bg-gray-100 dark:hover:bg-[#2e2c28] transition-colors cursor-pointer"
             title="Close dialog (Esc)"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
 
-        <div class="overflow-y-auto p-5 sm:p-6 space-y-6 flex-1 text-gray-800 dark:text-zinc-200">
+        <div class="overflow-y-auto p-5 sm:p-6 space-y-6 flex-1 text-gray-800 dark:text-[#f3efe6]">
 
           <!-- Core Stat Cards -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div class="bg-gray-50/90 dark:bg-zinc-800/80 border border-gray-100 dark:border-zinc-700/80 p-3 rounded-xl">
-              <span class="text-[11px] font-medium text-gray-500 dark:text-zinc-400 uppercase tracking-wider block">Current Words</span>
-              <span class="text-2xl font-bold text-gray-900 dark:text-zinc-100 mt-1 block">{{ blockService.wordCount() | number }}</span>
-              <span class="text-[10px] text-gray-400 dark:text-zinc-500">{{ blockService.chapters().length }} chapter(s)</span>
+            <div class="bg-gray-50/90 dark:bg-[#272522] border border-gray-100 dark:border-[#363430] p-3 rounded-xl">
+              <span class="text-[11px] font-medium text-gray-500 dark:text-[#b5aea2] uppercase tracking-wider block">Current Words</span>
+              <span class="text-2xl font-bold text-gray-900 dark:text-[#faf8f5] mt-1 block">{{ blockService.wordCount() | number }}</span>
+              <span class="text-[10px] text-gray-500 dark:text-[#a8a195]">{{ blockService.chapters().length }} chapter(s)</span>
             </div>
-            <div class="bg-purple-50/70 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/50 p-3 rounded-xl">
+            <div class="bg-purple-50/70 dark:bg-purple-950/35 border border-purple-100 dark:border-purple-800/70 p-3 rounded-xl">
               <span class="text-[11px] font-medium text-purple-700 dark:text-purple-300 uppercase tracking-wider block">Document Goal</span>
               <span class="text-2xl font-bold text-purple-900 dark:text-purple-200 mt-1 block">{{ blockService.documentProgress() }}%</span>
-              <span class="text-[10px] text-purple-600 dark:text-purple-400 font-medium">{{ wordsLeftToDocTarget() }} words remaining</span>
+              <span class="text-[10px] text-purple-600 dark:text-purple-300 font-medium">{{ wordsLeftToDocTarget() }} words remaining</span>
             </div>
-            <div class="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/50 p-3 rounded-xl">
+            <div class="bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-100 dark:border-emerald-800/70 p-3 rounded-xl">
               <span class="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 uppercase tracking-wider block">Reading Time</span>
               <span class="text-2xl font-bold text-emerald-900 dark:text-emerald-200 mt-1 block">{{ blockService.readingTime() }} min</span>
-              <span class="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">at ~200 wpm</span>
+              <span class="text-[10px] text-emerald-600 dark:text-emerald-300 font-medium">at ~200 wpm</span>
             </div>
-            <div class="bg-sky-50/70 dark:bg-sky-950/30 border border-sky-100 dark:border-sky-900/50 p-3 rounded-xl">
+            <div class="bg-sky-50/70 dark:bg-sky-950/35 border border-sky-100 dark:border-sky-800/70 p-3 rounded-xl">
               <span class="text-[11px] font-medium text-sky-700 dark:text-sky-300 uppercase tracking-wider block">Speaking Time</span>
               <span class="text-2xl font-bold text-sky-900 dark:text-sky-200 mt-1 block">{{ blockService.speakingTime() }} min</span>
-              <span class="text-[10px] text-sky-600 dark:text-sky-400 font-medium">at ~130 wpm</span>
+              <span class="text-[10px] text-sky-600 dark:text-sky-300 font-medium">at ~130 wpm</span>
             </div>
           </div>
 
           <!-- ============================================================== -->
           <!-- READABILITY & AUDIENCE LEVEL CALIBRATION (THE REQUESTED FEATURE) -->
           <!-- ============================================================== -->
-          <div class="border border-purple-100 dark:border-zinc-700 bg-gradient-to-b from-purple-50/30 dark:from-purple-950/20 via-white dark:via-zinc-900 to-white dark:to-zinc-900 rounded-2xl p-5 shadow-xs space-y-5">
+          <div class="border border-purple-100 dark:border-[#363430] bg-gradient-to-b from-purple-50/30 dark:from-purple-950/25 via-white dark:via-[#22211e] to-white dark:to-[#22211e] rounded-2xl p-5 shadow-xs space-y-5">
             
             <!-- Section Header & Scope Selector -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100 dark:border-zinc-800">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100 dark:border-[#363430]">
               <div>
                 <div class="flex items-center gap-2">
-                  <h3 class="text-sm font-bold text-gray-900 dark:text-zinc-100 flex items-center gap-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-purple-600 dark:text-purple-400">
+                  <h3 class="text-sm font-bold text-gray-900 dark:text-[#faf8f5] flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-purple-600 dark:text-purple-300">
                       <circle cx="12" cy="12" r="10"/>
                       <path d="M12 6v6l4 2"/>
                     </svg>
                     Text Readability & Complexity Score
                   </h3>
-                  <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/70">
                     Live Analyzer
                   </span>
                 </div>
-                <p class="text-xs text-gray-500 dark:text-zinc-400 mt-0.5">
+                <p class="text-xs text-gray-500 dark:text-[#b5aea2] mt-0.5">
                   Flesch-Kincaid & multi-index algorithms calibrated against intended reader demographics
                 </p>
               </div>
 
               <!-- Scope Toggle: Active Chapter vs Whole Document -->
-              <div class="inline-flex p-1 bg-gray-100 dark:bg-zinc-800 rounded-xl text-xs font-medium self-start sm:self-auto shrink-0 border border-gray-200/80 dark:border-zinc-700">
+              <div class="inline-flex p-1 bg-gray-100 dark:bg-[#272522] rounded-xl text-xs font-medium self-start sm:self-auto shrink-0 border border-gray-200/80 dark:border-[#423f38]">
                 <button
                   (click)="analysisScope.set('chapter')"
-                  [class]="'px-3 py-1 rounded-lg transition-all ' + 
+                  [class]="'px-3 py-1 rounded-lg transition-all cursor-pointer ' + 
                     (analysisScope() === 'chapter' 
-                      ? 'bg-white dark:bg-zinc-700 text-gray-900 dark:text-zinc-100 font-bold shadow-2xs' 
-                      : 'text-gray-500 dark:text-zinc-400 hover:text-gray-800 dark:hover:text-zinc-200')"
+                      ? 'bg-white dark:bg-[#2e2c28] text-gray-900 dark:text-[#faf8f5] font-bold shadow-2xs' 
+                      : 'text-gray-500 dark:text-[#b5aea2] hover:text-gray-800 dark:hover:text-[#faf8f5]')"
                   title="Analyze only the currently active chapter"
                 >
                   Active Chapter
                 </button>
                 <button
                   (click)="analysisScope.set('document')"
-                  [class]="'px-3 py-1 rounded-lg transition-all ' + 
+                  [class]="'px-3 py-1 rounded-lg transition-all cursor-pointer ' + 
                     (analysisScope() === 'document' 
-                      ? 'bg-white dark:bg-zinc-700 text-gray-900 dark:text-zinc-100 font-bold shadow-2xs' 
-                      : 'text-gray-500 dark:text-zinc-400 hover:text-gray-800 dark:hover:text-zinc-200')"
+                      ? 'bg-white dark:bg-[#2e2c28] text-gray-900 dark:text-[#faf8f5] font-bold shadow-2xs' 
+                      : 'text-gray-500 dark:text-[#b5aea2] hover:text-gray-800 dark:hover:text-[#faf8f5]')"
                   title="Analyze full aggregated manuscript"
                 >
                   Entire Manuscript
@@ -123,10 +123,10 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
             </div>
 
             <!-- Intended Target Audience Selector -->
-            <div class="bg-slate-50 dark:bg-zinc-800/80 border border-slate-200/80 dark:border-zinc-700 rounded-xl p-3.5 space-y-2.5">
+            <div class="bg-slate-50 dark:bg-[#272522] border border-slate-200/80 dark:border-[#363430] rounded-xl p-3.5 space-y-2.5">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <label for="audienceSelect" class="text-xs font-bold text-gray-800 dark:text-zinc-200 flex items-center gap-1.5">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-indigo-600 dark:text-indigo-400">
+                <label for="audienceSelect" class="text-xs font-bold text-gray-800 dark:text-[#faf8f5] flex items-center gap-1.5">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-indigo-600 dark:text-indigo-300">
                     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
                     <circle cx="9" cy="7" r="4"/>
                     <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
@@ -140,7 +140,7 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
                     id="audienceSelect"
                     [value]="selectedAudienceId()"
                     (change)="onAudienceChange($event)"
-                    class="bg-white dark:bg-zinc-800 border border-gray-300 dark:border-zinc-600 rounded-lg px-2.5 py-1 text-xs font-semibold text-gray-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-purple-500 shadow-2xs cursor-pointer"
+                    class="bg-white dark:bg-[#22211e] border border-gray-300 dark:border-[#423f38] rounded-lg px-2.5 py-1 text-xs font-semibold text-gray-800 dark:text-[#f3efe6] focus:outline-none focus:ring-2 focus:ring-purple-500 shadow-2xs cursor-pointer"
                   >
                     @for (profile of audienceProfiles; track profile.id) {
                       <option [value]="profile.id">
@@ -152,13 +152,13 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
               </div>
 
               <!-- Active Profile Benchmark Info -->
-              <div class="text-[11px] text-gray-600 dark:text-zinc-400 flex flex-wrap items-center justify-between gap-y-1 gap-x-3 pt-1 border-t border-slate-200/60 dark:border-zinc-700">
-                <span class="text-gray-500 dark:text-zinc-400">
-                  <strong class="text-gray-700 dark:text-zinc-300 font-semibold">Benchmark:</strong> {{ currentAudienceProfile().benchmarkExamples }}
+              <div class="text-[11px] text-gray-600 dark:text-[#d6d0c4] flex flex-wrap items-center justify-between gap-y-1 gap-x-3 pt-1 border-t border-slate-200/60 dark:border-[#363430]">
+                <span class="text-gray-500 dark:text-[#b5aea2]">
+                  <strong class="text-gray-700 dark:text-[#faf8f5] font-semibold">Benchmark:</strong> {{ currentAudienceProfile().benchmarkExamples }}
                 </span>
-                <span class="text-gray-500 dark:text-zinc-400">
-                  <strong class="text-gray-700 dark:text-zinc-300 font-semibold">Target Ease:</strong> {{ currentAudienceProfile().targetFleschMin }}–{{ currentAudienceProfile().targetFleschMax }} Flesch · 
-                  <strong class="text-gray-700 dark:text-zinc-300 font-semibold">Pacing:</strong> {{ currentAudienceProfile().recommendedSentenceLength }}
+                <span class="text-gray-500 dark:text-[#b5aea2]">
+                  <strong class="text-gray-700 dark:text-[#faf8f5] font-semibold">Target Ease:</strong> {{ currentAudienceProfile().targetFleschMin }}–{{ currentAudienceProfile().targetFleschMax }} Flesch · 
+                  <strong class="text-gray-700 dark:text-[#faf8f5] font-semibold">Pacing:</strong> {{ currentAudienceProfile().recommendedSentenceLength }}
                 </span>
               </div>
             </div>
@@ -169,18 +169,18 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
             >
               <div class="mt-0.5 shrink-0">
                 @if (audienceMatch().status === 'optimal') {
-                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-emerald-600">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-emerald-600 dark:text-emerald-300">
                     <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
                     <polyline points="22 4 12 14.01 9 11.01"/>
                   </svg>
                 } @else if (audienceMatch().status === 'slightly_dense' || audienceMatch().status === 'slightly_simple') {
-                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-amber-600">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-amber-600 dark:text-amber-300">
                     <circle cx="12" cy="12" r="10"/>
                     <line x1="12" y1="8" x2="12" y2="12"/>
                     <line x1="12" y1="16" x2="12.01" y2="16"/>
                   </svg>
                 } @else {
-                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-rose-600">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-rose-600 dark:text-rose-300">
                     <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/>
                     <line x1="12" y1="8" x2="12" y2="12"/>
                     <line x1="12" y1="16" x2="12.01" y2="16"/>
@@ -190,7 +190,7 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
                   <span class="text-xs font-bold uppercase tracking-wider">{{ audienceMatch().label }}</span>
-                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/80 border border-current shadow-2xs">
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/80 dark:bg-[#1f1e1b]/80 border border-current shadow-2xs">
                     @if (audienceMatch().deltaGrade === 0) {
                       Perfect Target Alignment
                     } @else if (audienceMatch().deltaGrade > 0) {
@@ -201,7 +201,7 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
                   </span>
                 </div>
                 <p class="text-xs mt-1 font-medium">{{ audienceMatch().message }}</p>
-                <p class="text-[11px] opacity-90 mt-1 flex items-center gap-1">
+                <p class="text-[11px] mt-1 flex items-center gap-1">
                   <span class="font-semibold">Tip:</span> {{ audienceMatch().actionableTip }}
                 </p>
               </div>
@@ -211,13 +211,13 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               
               <!-- Card 1: Flesch-Kincaid Grade Level -->
-              <div class="bg-white dark:bg-zinc-800 p-4 rounded-xl border border-gray-200/90 dark:border-zinc-700/80 shadow-2xs flex flex-col justify-between">
+              <div class="bg-white dark:bg-[#272522] p-4 rounded-xl border border-gray-200/90 dark:border-[#363430] shadow-2xs flex flex-col justify-between">
                 <div class="flex items-start justify-between">
                   <div>
-                    <span class="text-[11px] font-bold text-gray-500 dark:text-zinc-400 uppercase tracking-wider block">Flesch-Kincaid Grade</span>
-                    <span class="text-xs text-gray-400 dark:text-zinc-500">US Educational Grade Equivalent</span>
+                    <span class="text-[11px] font-bold text-gray-500 dark:text-[#b5aea2] uppercase tracking-wider block">Flesch-Kincaid Grade</span>
+                    <span class="text-xs text-gray-500 dark:text-[#a8a195]">US Educational Grade Equivalent</span>
                   </div>
-                  <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/70">
                     FKGL Score
                   </span>
                 </div>
@@ -226,23 +226,23 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
                   <span class="text-3xl font-extrabold text-purple-900 dark:text-purple-300 tracking-tight">
                     Grade {{ currentMetrics().fleschKincaidGradeLevel }}
                   </span>
-                  <span class="text-xs font-semibold text-gray-600 dark:text-zinc-400">
+                  <span class="text-xs font-semibold text-gray-600 dark:text-[#d6d0c4]">
                     ({{ currentMetrics().gradeLevelEquivalent }})
                   </span>
                 </div>
 
-                <div class="pt-2 border-t border-gray-100 dark:border-zinc-700 flex items-center justify-between text-[11px] text-gray-500 dark:text-zinc-400">
+                <div class="pt-2 border-t border-gray-100 dark:border-[#363430] flex items-center justify-between text-[11px] text-gray-500 dark:text-[#b5aea2]">
                   <span>Typical Reader Age:</span>
-                  <span class="font-bold text-gray-800 dark:text-zinc-200">{{ currentMetrics().typicalAgeRange }}</span>
+                  <span class="font-bold text-gray-800 dark:text-[#faf8f5]">{{ currentMetrics().typicalAgeRange }}</span>
                 </div>
               </div>
 
               <!-- Card 2: Flesch Reading Ease -->
-              <div class="bg-white dark:bg-zinc-800 p-4 rounded-xl border border-gray-200/90 dark:border-zinc-700/80 shadow-2xs flex flex-col justify-between">
+              <div class="bg-white dark:bg-[#272522] p-4 rounded-xl border border-gray-200/90 dark:border-[#363430] shadow-2xs flex flex-col justify-between">
                 <div class="flex items-start justify-between">
                   <div>
-                    <span class="text-[11px] font-bold text-gray-500 dark:text-zinc-400 uppercase tracking-wider block">Flesch Reading Ease</span>
-                    <span class="text-xs text-gray-400 dark:text-zinc-500">0 to 100 Scale (Higher = Easier to Read)</span>
+                    <span class="text-[11px] font-bold text-gray-500 dark:text-[#b5aea2] uppercase tracking-wider block">Flesch Reading Ease</span>
+                    <span class="text-xs text-gray-500 dark:text-[#a8a195]">0 to 100 Scale (Higher = Easier to Read)</span>
                   </div>
                   <span [class]="'px-2 py-0.5 rounded-md text-[10px] font-bold border ' + currentMetrics().readingEaseColor">
                     {{ currentMetrics().readingEaseLabel }}
@@ -251,16 +251,16 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
 
                 <div class="my-2.5">
                   <div class="flex items-baseline justify-between mb-1.5">
-                    <span class="text-3xl font-extrabold text-gray-900 dark:text-zinc-100 tracking-tight">
-                      {{ currentMetrics().fleschReadingEase }} <span class="text-base font-normal text-gray-400 dark:text-zinc-500">/ 100</span>
+                    <span class="text-3xl font-extrabold text-gray-900 dark:text-[#faf8f5] tracking-tight">
+                      {{ currentMetrics().fleschReadingEase }} <span class="text-base font-normal text-gray-400 dark:text-[#a8a195]">/ 100</span>
                     </span>
-                    <span class="text-xs font-semibold text-gray-500 dark:text-zinc-400">
+                    <span class="text-xs font-semibold text-gray-500 dark:text-[#b5aea2]">
                       {{ currentMetrics().fleschReadingEase >= 60 ? 'Accessible' : 'Dense' }}
                     </span>
                   </div>
 
                   <!-- Meter bar -->
-                  <div class="w-full bg-gray-100 dark:bg-zinc-700 rounded-full h-2.5 overflow-hidden flex">
+                  <div class="w-full bg-gray-100 dark:bg-[#363430] rounded-full h-2.5 overflow-hidden flex">
                     <div 
                       class="h-full rounded-full transition-all duration-300"
                       [style.width.%]="currentMetrics().fleschReadingEase"
@@ -269,9 +269,9 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
                   </div>
                 </div>
 
-                <div class="pt-2 border-t border-gray-100 dark:border-zinc-700 flex items-center justify-between text-[11px] text-gray-500 dark:text-zinc-400">
+                <div class="pt-2 border-t border-gray-100 dark:border-[#363430] flex items-center justify-between text-[11px] text-gray-500 dark:text-[#b5aea2]">
                   <span>Target Range for {{ currentAudienceProfile().shortLabel }}:</span>
-                  <span class="font-bold text-gray-800 dark:text-zinc-200">{{ currentAudienceProfile().targetFleschMin }}–{{ currentAudienceProfile().targetFleschMax }}</span>
+                  <span class="font-bold text-gray-800 dark:text-[#faf8f5]">{{ currentAudienceProfile().targetFleschMin }}–{{ currentAudienceProfile().targetFleschMax }}</span>
                 </div>
               </div>
 
@@ -279,72 +279,72 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
 
             <!-- Detailed Quantitative Metrics Grid -->
             <div class="space-y-2">
-              <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-zinc-400 block">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-[#b5aea2] block">
                 Quantitative Linguistic Breakdown
               </span>
 
               <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5 text-center">
                 
-                <div class="bg-gray-50 dark:bg-zinc-800/80 border border-gray-200/80 dark:border-zinc-700 p-2.5 rounded-xl">
-                  <span class="text-[10px] text-gray-500 dark:text-zinc-400 font-medium block">Avg Sentence</span>
-                  <span class="text-base font-bold text-gray-900 dark:text-zinc-100 mt-0.5 block">
+                <div class="bg-gray-50 dark:bg-[#272522] border border-gray-200/80 dark:border-[#363430] p-2.5 rounded-xl">
+                  <span class="text-[10px] text-gray-500 dark:text-[#b5aea2] font-medium block">Avg Sentence</span>
+                  <span class="text-base font-bold text-gray-900 dark:text-[#faf8f5] mt-0.5 block">
                     {{ currentMetrics().avgWordsPerSentence }}
                   </span>
-                  <span class="text-[9px] text-gray-400 dark:text-zinc-500">words/sentence</span>
+                  <span class="text-[9px] text-gray-500 dark:text-[#a8a195]">words/sentence</span>
                 </div>
 
-                <div class="bg-gray-50 dark:bg-zinc-800/80 border border-gray-200/80 dark:border-zinc-700 p-2.5 rounded-xl">
-                  <span class="text-[10px] text-gray-500 dark:text-zinc-400 font-medium block">Avg Word</span>
-                  <span class="text-base font-bold text-gray-900 dark:text-zinc-100 mt-0.5 block">
+                <div class="bg-gray-50 dark:bg-[#272522] border border-gray-200/80 dark:border-[#363430] p-2.5 rounded-xl">
+                  <span class="text-[10px] text-gray-500 dark:text-[#b5aea2] font-medium block">Avg Word</span>
+                  <span class="text-base font-bold text-gray-900 dark:text-[#faf8f5] mt-0.5 block">
                     {{ currentMetrics().avgSyllablesPerWord }}
                   </span>
-                  <span class="text-[9px] text-gray-400 dark:text-zinc-500">syllables/word</span>
+                  <span class="text-[9px] text-gray-500 dark:text-[#a8a195]">syllables/word</span>
                 </div>
 
-                <div class="bg-gray-50 dark:bg-zinc-800/80 border border-gray-200/80 dark:border-zinc-700 p-2.5 rounded-xl">
-                  <span class="text-[10px] text-gray-500 dark:text-zinc-400 font-medium block">Complex Words</span>
-                  <span class="text-base font-bold text-gray-900 dark:text-zinc-100 mt-0.5 block">
+                <div class="bg-gray-50 dark:bg-[#272522] border border-gray-200/80 dark:border-[#363430] p-2.5 rounded-xl">
+                  <span class="text-[10px] text-gray-500 dark:text-[#b5aea2] font-medium block">Complex Words</span>
+                  <span class="text-base font-bold text-gray-900 dark:text-[#faf8f5] mt-0.5 block">
                     {{ currentMetrics().complexWordPercentage }}%
                   </span>
-                  <span class="text-[9px] text-gray-400 dark:text-zinc-500">3+ syllables</span>
+                  <span class="text-[9px] text-gray-500 dark:text-[#a8a195]">3+ syllables</span>
                 </div>
 
-                <div class="bg-gray-50 dark:bg-zinc-800/80 border border-gray-200/80 dark:border-zinc-700 p-2.5 rounded-xl" title="Gunning Fog Index: Estimates years of formal education needed">
-                  <span class="text-[10px] text-gray-500 dark:text-zinc-400 font-medium block">Gunning Fog</span>
+                <div class="bg-gray-50 dark:bg-[#272522] border border-gray-200/80 dark:border-[#363430] p-2.5 rounded-xl" title="Gunning Fog Index: Estimates years of formal education needed">
+                  <span class="text-[10px] text-gray-500 dark:text-[#b5aea2] font-medium block">Gunning Fog</span>
                   <span class="text-base font-bold text-indigo-900 dark:text-indigo-300 mt-0.5 block">
                     {{ currentMetrics().gunningFogIndex }}
                   </span>
-                  <span class="text-[9px] text-indigo-500 dark:text-indigo-400 font-medium">Fog Index</span>
+                  <span class="text-[9px] text-indigo-500 dark:text-indigo-300 font-medium">Fog Index</span>
                 </div>
 
-                <div class="bg-gray-50 dark:bg-zinc-800/80 border border-gray-200/80 dark:border-zinc-700 p-2.5 rounded-xl" title="Coleman-Liau Index: Character-based readability index">
-                  <span class="text-[10px] text-gray-500 dark:text-zinc-400 font-medium block">Coleman-Liau</span>
+                <div class="bg-gray-50 dark:bg-[#272522] border border-gray-200/80 dark:border-[#363430] p-2.5 rounded-xl" title="Coleman-Liau Index: Character-based readability index">
+                  <span class="text-[10px] text-gray-500 dark:text-[#b5aea2] font-medium block">Coleman-Liau</span>
                   <span class="text-base font-bold text-indigo-900 dark:text-indigo-300 mt-0.5 block">
                     {{ currentMetrics().colemanLiauIndex }}
                   </span>
-                  <span class="text-[9px] text-indigo-500 dark:text-indigo-400 font-medium">CLI Index</span>
+                  <span class="text-[9px] text-indigo-500 dark:text-indigo-300 font-medium">CLI Index</span>
                 </div>
 
-                <div class="bg-gray-50 dark:bg-zinc-800/80 border border-gray-200/80 dark:border-zinc-700 p-2.5 rounded-xl" title="Automated Readability Index">
-                  <span class="text-[10px] text-gray-500 dark:text-zinc-400 font-medium block">Auto Index (ARI)</span>
+                <div class="bg-gray-50 dark:bg-[#272522] border border-gray-200/80 dark:border-[#363430] p-2.5 rounded-xl" title="Automated Readability Index">
+                  <span class="text-[10px] text-gray-500 dark:text-[#b5aea2] font-medium block">Auto Index (ARI)</span>
                   <span class="text-base font-bold text-indigo-900 dark:text-indigo-300 mt-0.5 block">
                     {{ currentMetrics().automatedReadabilityIndex }}
                   </span>
-                  <span class="text-[9px] text-indigo-500 dark:text-indigo-400 font-medium">ARI Score</span>
+                  <span class="text-[9px] text-indigo-500 dark:text-indigo-300 font-medium">ARI Score</span>
                 </div>
 
               </div>
             </div>
 
             <!-- Sentence Length Cadence Distribution -->
-            <div class="bg-gray-50/70 dark:bg-zinc-800/70 border border-gray-200/80 dark:border-zinc-700 rounded-xl p-3.5 space-y-2">
+            <div class="bg-gray-50/70 dark:bg-[#272522] border border-gray-200/80 dark:border-[#363430] rounded-xl p-3.5 space-y-2">
               <div class="flex items-center justify-between text-xs">
-                <span class="font-bold text-gray-700 dark:text-zinc-200">Sentence Length Rhythm & Flow</span>
-                <span class="text-gray-400 dark:text-zinc-500 text-[11px]">{{ currentMetrics().sentenceCount }} total sentences detected</span>
+                <span class="font-bold text-gray-700 dark:text-[#faf8f5]">Sentence Length Rhythm & Flow</span>
+                <span class="text-gray-500 dark:text-[#a8a195] text-[11px]">{{ currentMetrics().sentenceCount }} total sentences detected</span>
               </div>
 
               <!-- Multi-color distribution bar -->
-              <div class="w-full h-3 bg-gray-200 rounded-full overflow-hidden flex">
+              <div class="w-full h-3 bg-gray-200 dark:bg-[#363430] rounded-full overflow-hidden flex">
                 <div 
                   class="bg-emerald-500 h-full transition-all" 
                   [style.width.%]="sentenceDistribution().shortPct"
@@ -363,7 +363,7 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
               </div>
 
               <!-- Legend -->
-              <div class="flex flex-wrap items-center justify-between text-[11px] text-gray-500 pt-1">
+              <div class="flex flex-wrap items-center justify-between text-[11px] text-gray-500 dark:text-[#d6d0c4] pt-1">
                 <div class="flex items-center gap-1.5">
                   <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
                   <span>Short (&lt;12w): <strong>{{ currentMetrics().shortSentencesCount }}</strong> ({{ sentenceDistribution().shortPct }}%)</span>
@@ -380,10 +380,10 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
 
               <!-- Expandable Longest Sentences Inspector -->
               @if (currentMetrics().longestSentences.length > 0) {
-                <div class="pt-2 border-t border-gray-200/80 dark:border-zinc-700">
+                <div class="pt-2 border-t border-gray-200/80 dark:border-[#363430]">
                   <button 
                     (click)="showSentenceInspector.update(v => !v)"
-                    class="text-[11px] font-bold text-purple-700 dark:text-purple-400 hover:text-purple-900 dark:hover:text-purple-300 flex items-center gap-1 transition-colors"
+                    class="text-[11px] font-bold text-purple-700 dark:text-purple-300 hover:text-purple-900 dark:hover:text-purple-200 flex items-center gap-1 transition-colors cursor-pointer"
                   >
                     <span>{{ showSentenceInspector() ? 'Hide' : 'Inspect' }} Longest / Most Complex Sentences</span>
                     <svg 
@@ -406,14 +406,14 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
                   @if (showSentenceInspector()) {
                     <div class="mt-2 space-y-2 animate-in fade-in duration-150">
                       @for (s of currentMetrics().longestSentences; track s.text; let i = $index) {
-                        <div class="bg-white dark:bg-zinc-800 p-2.5 rounded-lg border border-gray-200 dark:border-zinc-700 text-xs shadow-2xs">
+                        <div class="bg-white dark:bg-[#22211e] p-2.5 rounded-lg border border-gray-200 dark:border-[#363430] text-xs shadow-2xs">
                           <div class="flex items-center justify-between mb-1">
                             <span class="text-[10px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300">Sentence #{{ i + 1 }}</span>
-                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70">
                               {{ s.wordCount }} words
                             </span>
                           </div>
-                          <p class="text-gray-700 dark:text-zinc-200 italic font-serif leading-relaxed">
+                          <p class="text-gray-700 dark:text-[#f3efe6] italic font-serif leading-relaxed">
                             "{{ s.text }}"
                           </p>
                         </div>
@@ -428,18 +428,18 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
           </div>
 
           <!-- Historical Word Count Line Chart Container -->
-          <div class="border border-gray-100 dark:border-zinc-800 rounded-xl p-4 bg-white dark:bg-zinc-800/50 shadow-sm space-y-3">
+          <div class="border border-gray-100 dark:border-[#363430] rounded-xl p-4 bg-white dark:bg-[#22211e] shadow-sm space-y-3">
             <div class="flex items-center justify-between">
               <div>
-                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-zinc-200 flex items-center gap-2">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-purple-600 dark:text-purple-400"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-[#faf8f5] flex items-center gap-2">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-purple-600 dark:text-purple-300"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
                   Historical Word Count Over Time
                 </h3>
-                <p class="text-[11px] text-gray-400 dark:text-zinc-500 mt-0.5">Visual progression of document length across writing sessions</p>
+                <p class="text-[11px] text-gray-500 dark:text-[#b5aea2] mt-0.5">Visual progression of document length across writing sessions</p>
               </div>
               <button 
                 (click)="recordSnapshot()"
-                class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 dark:hover:bg-purple-900/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 transition-colors flex items-center gap-1.5"
+                class="px-2.5 py-1 text-[11px] font-medium rounded-md bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/70 transition-colors flex items-center gap-1.5 cursor-pointer"
                 title="Record current word count point"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
@@ -448,7 +448,7 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
             </div>
 
             <!-- SVG Line Chart Canvas -->
-            <div class="relative w-full h-44 bg-gradient-to-b from-gray-50/70 dark:from-zinc-800/80 to-white dark:to-zinc-850 rounded-lg border border-gray-100 dark:border-zinc-700 p-2 overflow-hidden flex flex-col justify-end">
+            <div class="relative w-full h-44 bg-gradient-to-b from-gray-50/70 dark:from-[#272522] to-white dark:to-[#1a1917] rounded-lg border border-gray-100 dark:border-[#363430] p-2 overflow-hidden flex flex-col justify-end">
               @if (chartPoints().length > 1) {
                 <svg class="w-full h-full overflow-visible" viewBox="0 0 500 130" preserveAspectRatio="none">
                   <defs>
@@ -459,9 +459,9 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
                   </defs>
 
                   <!-- Horizontal Grid Lines -->
-                  <line x1="0" y1="20" x2="500" y2="20" stroke="#f3f4f6" class="dark:stroke-zinc-800" stroke-width="1"/>
-                  <line x1="0" y1="65" x2="500" y2="65" stroke="#f3f4f6" class="dark:stroke-zinc-800" stroke-width="1"/>
-                  <line x1="0" y1="110" x2="500" y2="110" stroke="#f3f4f6" class="dark:stroke-zinc-800" stroke-width="1"/>
+                  <line x1="0" y1="20" x2="500" y2="20" stroke="#f3f4f6" class="dark:stroke-[#363430]" stroke-width="1"/>
+                  <line x1="0" y1="65" x2="500" y2="65" stroke="#f3f4f6" class="dark:stroke-[#363430]" stroke-width="1"/>
+                  <line x1="0" y1="110" x2="500" y2="110" stroke="#f3f4f6" class="dark:stroke-[#363430]" stroke-width="1"/>
 
                   <!-- Area Path -->
                   <polygon [attr.points]="chartAreaPoints()" fill="url(#wordCountGradient)"/>
@@ -470,7 +470,7 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
                   <polyline
                     [attr.points]="chartPolylinePoints()"
                     fill="none"
-                    stroke="#7c3aed"
+                    stroke="#8b5cf6"
                     stroke-width="2.5"
                     stroke-linecap="round"
                     stroke-linejoin="round"
@@ -482,7 +482,7 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
                       [attr.cx]="pt.x"
                       [attr.cy]="pt.y"
                       r="4"
-                      class="fill-white dark:fill-zinc-900 stroke-purple-600 stroke-2 hover:r-6 cursor-pointer transition-all"
+                      class="fill-white dark:fill-[#22211e] stroke-purple-500 stroke-2 hover:r-6 cursor-pointer transition-all"
                       (mouseenter)="hoveredPoint.set(pt)"
                       (mouseleave)="hoveredPoint.set(null)"
                     />
@@ -492,21 +492,21 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
                 <!-- Tooltip Overlay -->
                 @if (hoveredPoint(); as h) {
                   <div 
-                    class="absolute top-2 left-1/2 -translate-x-1/2 bg-gray-900 text-white px-2.5 py-1 rounded-md text-[10px] shadow-lg pointer-events-none flex items-center gap-2 z-10"
+                    class="absolute top-2 left-1/2 -translate-x-1/2 bg-gray-900 dark:bg-[#272522] text-white dark:text-[#faf8f5] border border-gray-700 dark:border-[#423f38] px-2.5 py-1 rounded-md text-[10px] shadow-lg pointer-events-none flex items-center gap-2 z-10"
                   >
                     <span class="font-bold text-purple-300">{{ h.count | number }} words</span>
-                    <span class="text-gray-400 border-l border-gray-700 pl-2">{{ h.formattedTime }}</span>
+                    <span class="text-gray-300 dark:text-[#d6d0c4] border-l border-gray-700 dark:border-[#423f38] pl-2">{{ h.formattedTime }}</span>
                   </div>
                 }
               } @else {
-                <div class="h-full flex items-center justify-center text-xs text-gray-400 dark:text-zinc-500">
+                <div class="h-full flex items-center justify-center text-xs text-gray-500 dark:text-[#a8a195]">
                   Record more checkpoints as you write to populate trend analysis.
                 </div>
               }
             </div>
 
             <!-- X-Axis Labels -->
-            <div class="flex justify-between text-[10px] text-gray-400 dark:text-zinc-500 px-1">
+            <div class="flex justify-between text-[10px] text-gray-500 dark:text-[#a8a195] px-1">
               <span>Start of Tracked Sessions</span>
               <span>Recent Output</span>
               <span>Current Checkpoint</span>
@@ -514,18 +514,18 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
           </div>
 
           <!-- Productivity Goal Target Controls -->
-          <div class="border border-gray-100 dark:border-zinc-800 rounded-xl p-4 bg-gray-50/50 dark:bg-zinc-800/40 space-y-4">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-zinc-200 flex items-center gap-2">
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-emerald-600 dark:text-emerald-400"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+          <div class="border border-gray-100 dark:border-[#363430] rounded-xl p-4 bg-gray-50/50 dark:bg-[#22211e] space-y-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-[#faf8f5] flex items-center gap-2">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-emerald-600 dark:text-emerald-300"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
               Set Writing Productivity Targets
             </h3>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <!-- Document Target -->
-              <div class="bg-white dark:bg-zinc-800 p-3.5 rounded-lg border border-gray-200/80 dark:border-zinc-700 shadow-sm space-y-2">
-                <div class="flex justify-between items-center text-xs font-medium text-gray-800 dark:text-zinc-200">
+              <div class="bg-white dark:bg-[#272522] p-3.5 rounded-lg border border-gray-200/80 dark:border-[#363430] shadow-sm space-y-2">
+                <div class="flex justify-between items-center text-xs font-medium text-gray-800 dark:text-[#f3efe6]">
                   <span>Document Target</span>
-                  <span class="font-bold text-purple-700 dark:text-purple-400">{{ docTargetInput }} words</span>
+                  <span class="font-bold text-purple-700 dark:text-purple-300">{{ docTargetInput }} words</span>
                 </div>
                 <input
                   type="range"
@@ -534,22 +534,22 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
                   step="500"
                   [(ngModel)]="docTargetInput"
                   (ngModelChange)="applyGoals()"
-                  class="w-full accent-purple-600 h-1.5 bg-gray-200 dark:bg-zinc-700 rounded-lg cursor-pointer"
+                  class="w-full accent-purple-500 h-1.5 bg-gray-200 dark:bg-[#363430] rounded-lg cursor-pointer"
                 />
-                <div class="w-full bg-gray-100 dark:bg-zinc-700 rounded-full h-2 overflow-hidden mt-2">
+                <div class="w-full bg-gray-100 dark:bg-[#363430] rounded-full h-2 overflow-hidden mt-2">
                   <div class="bg-purple-600 h-full rounded-full transition-all" [style.width.%]="blockService.documentProgress()"></div>
                 </div>
-                <div class="flex justify-between text-[10px] text-gray-400 dark:text-zinc-500">
+                <div class="flex justify-between text-[10px] text-gray-500 dark:text-[#b5aea2]">
                   <span>{{ blockService.wordCount() }} written</span>
                   <span>{{ blockService.documentProgress() }}% achieved</span>
                 </div>
               </div>
 
               <!-- Daily Target -->
-              <div class="bg-white dark:bg-zinc-800 p-3.5 rounded-lg border border-gray-200/80 dark:border-zinc-700 shadow-sm space-y-2">
-                <div class="flex justify-between items-center text-xs font-medium text-gray-800 dark:text-zinc-200">
+              <div class="bg-white dark:bg-[#272522] p-3.5 rounded-lg border border-gray-200/80 dark:border-[#363430] shadow-sm space-y-2">
+                <div class="flex justify-between items-center text-xs font-medium text-gray-800 dark:text-[#f3efe6]">
                   <span>Daily Target</span>
-                  <span class="font-bold text-emerald-700 dark:text-emerald-400">{{ dailyTargetInput }} words/day</span>
+                  <span class="font-bold text-emerald-700 dark:text-emerald-300">{{ dailyTargetInput }} words/day</span>
                 </div>
                 <input
                   type="range"
@@ -558,12 +558,12 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
                   step="100"
                   [(ngModel)]="dailyTargetInput"
                   (ngModelChange)="applyGoals()"
-                  class="w-full accent-emerald-600 h-1.5 bg-gray-200 dark:bg-zinc-700 rounded-lg cursor-pointer"
+                  class="w-full accent-emerald-500 h-1.5 bg-gray-200 dark:bg-[#363430] rounded-lg cursor-pointer"
                 />
-                <div class="w-full bg-gray-100 dark:bg-zinc-700 rounded-full h-2 overflow-hidden mt-2">
+                <div class="w-full bg-gray-100 dark:bg-[#363430] rounded-full h-2 overflow-hidden mt-2">
                   <div class="bg-emerald-600 h-full rounded-full transition-all" [style.width.%]="blockService.dailyProgress()"></div>
                 </div>
-                <div class="flex justify-between text-[10px] text-gray-400 dark:text-zinc-500">
+                <div class="flex justify-between text-[10px] text-gray-500 dark:text-[#b5aea2]">
                   <span>Streak: {{ blockService.currentStreak() }} day(s)</span>
                   <span>{{ blockService.dailyProgress() }}% today</span>
                 </div>
@@ -573,14 +573,14 @@ import { WordCountHistoryPoint } from '../../services/storage.service';
         </div>
 
         <!-- Footer -->
-        <div class="px-6 py-3.5 bg-gray-50 dark:bg-zinc-900 border-t border-gray-100 dark:border-zinc-800 flex items-center justify-between gap-2">
-          <div class="text-[11px] text-gray-500 dark:text-zinc-400 flex items-center gap-1.5">
+        <div class="px-6 py-3.5 bg-gray-50 dark:bg-[#22211e] border-t border-gray-100 dark:border-[#363430] flex items-center justify-between gap-2">
+          <div class="text-[11px] text-gray-500 dark:text-[#b5aea2] flex items-center gap-1.5">
             <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
             <span>Real-time analysis active across {{ blockService.chapters().length }} chapters</span>
           </div>
           <button 
             (click)="close.emit()" 
-            class="px-4 py-2 bg-gray-900 dark:bg-zinc-100 hover:bg-black dark:hover:bg-white text-white dark:text-zinc-900 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+            class="px-4 py-2 bg-gray-900 dark:bg-[#f3efe6] hover:bg-black dark:hover:bg-[#faf8f5] text-white dark:text-[#1a1917] rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
           >
             Done
           </button>

@@ -13,131 +13,189 @@ import { BlockService } from '../../services/block.service';
     <div class="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4">
       <div class="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity" (click)="close.emit()"></div>
 
-      <div class="relative w-full max-w-lg bg-white dark:bg-zinc-900 text-gray-800 dark:text-zinc-200 rounded-2xl shadow-2xl border border-gray-200 dark:border-zinc-800 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
+      <div class="relative w-full max-w-lg bg-surface text-ink rounded-ds-xl shadow-ds-modal border border-hairline overflow-hidden flex flex-col animate-fade-in-up">
         
         <!-- Header -->
-        <div class="px-5 py-3.5 border-b border-gray-100 dark:border-zinc-800 flex items-center justify-between bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shrink-0">
-          <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center font-bold text-sm">
-              ⚡
+        <div class="px-5 py-3.5 border-b border-hairline flex items-center justify-between bg-gradient-to-r from-[#1a1917] via-indigo-950 to-[#1a1917] text-white shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-ds-md bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              </svg>
             </div>
-            <div>
-              <h2 class="text-sm font-bold text-white tracking-tight">Offline Mode & PWA Studio</h2>
-              <p class="text-[11px] text-indigo-200/80">Local storage, offline font cache, and progressive web app capabilities</p>
+            <div class="min-w-0">
+              <h2 class="text-sm font-bold text-[#faf8f5] tracking-tight truncate">Offline Mode & PWA Studio</h2>
+              <p class="text-[11px] text-indigo-200/90 truncate">App shell cache, install status, and offline AES-256 vault</p>
             </div>
           </div>
           
-          <button (click)="close.emit()" class="text-white/70 hover:text-white p-1.5 rounded-lg hover:bg-white/10 cursor-pointer">
+          <button
+            type="button"
+            (click)="close.emit()"
+            aria-label="Close Offline Studio"
+            class="text-white/75 hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer -mr-2 shrink-0"
+          >
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
 
-        <div class="p-5 space-y-4 text-xs overflow-y-auto max-h-[80vh]">
+        <div class="p-5 space-y-4 text-xs overflow-y-auto max-h-[80vh] bg-surface">
           
-          <!-- Status Banner -->
-          <div [class]="'p-3.5 rounded-xl border flex items-center justify-between ' + 
+          <!-- Network Status Banner -->
+          <div [class]="'p-3.5 rounded-ds-lg border flex items-center justify-between gap-2 ' + 
             (offlineService.isOffline() 
-              ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200' 
-              : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200')">
-            <div class="flex items-center gap-2.5">
-              <span [class]="'w-3 h-3 rounded-full animate-pulse shrink-0 ' + (offlineService.isOffline() ? 'bg-amber-500' : 'bg-emerald-500')"></span>
-              <div>
-                <div class="font-bold text-xs">{{ offlineService.statusLabel() }}</div>
-                <div class="text-[10px] opacity-80">
-                  {{ offlineService.isOffline() ? 'Local writing saved to IndexedDB with AES-256 encryption' : 'Network connected. Cloud sync available' }}
+              ? 'bg-status-warning-soft border-status-warning-border text-status-warning-text' 
+              : 'bg-status-success-soft border-status-success-border text-status-success-text')">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span [class]="'w-2.5 h-2.5 rounded-full animate-pulse shrink-0 ' + (offlineService.isOffline() ? 'bg-amber-500' : 'bg-emerald-500')"></span>
+              <div class="min-w-0">
+                <div class="font-bold text-xs truncate">{{ offlineService.statusLabel() }}</div>
+                <div class="text-[10px] opacity-90">
+                  {{ offlineService.isOffline() ? 'Local writing saved to IndexedDB with AES-256 encryption' : 'Network connected. Cloud sync & app updates ready' }}
                 </div>
               </div>
             </div>
 
             <!-- Manual Toggle -->
             <button 
+              type="button"
               (click)="offlineService.toggleSimulatedOffline()"
-              class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 font-bold text-gray-800 dark:text-zinc-200 shadow-2xs hover:bg-gray-50 dark:hover:bg-zinc-750 cursor-pointer text-[11px] shrink-0"
+              class="ds-focus-ring min-h-[36px] px-2.5 py-1.5 rounded-ds-md bg-surface border border-hairline-strong font-bold text-ink shadow-ds-xs hover:bg-subtle cursor-pointer text-[11px] shrink-0 whitespace-nowrap"
             >
               {{ offlineService.isSimulatingOffline() ? 'Disable Airplane Mode' : 'Simulate Offline' }}
             </button>
           </div>
 
-          <!-- PWA Install Banner if applicable -->
-          @if (offlineService.canInstallPwa()) {
-            <div class="p-3.5 bg-purple-50 dark:bg-purple-950/40 rounded-xl border border-purple-200 dark:border-purple-800 flex items-center justify-between">
-              <div>
-                <div class="font-bold text-purple-900 dark:text-purple-200">Install Eloqui App</div>
-                <div class="text-[10px] text-purple-700 dark:text-purple-300">Run as a standalone desktop app on your system</div>
+          <!-- PWA App Install & Runtime Mode Card -->
+          <div class="p-3.5 bg-accent-soft rounded-ds-lg border border-accent-border flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="font-bold text-accent-text flex items-center gap-2">
+                <span>{{ offlineService.isAppInstalled() ? 'Running Standalone PWA' : 'Install Eloqui App' }}</span>
               </div>
-              <button 
-                (click)="offlineService.triggerPwaInstall()"
-                class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-bold text-[11px] shadow-xs cursor-pointer"
+              <div class="text-[11px] text-ink-secondary mt-0.5">
+                @if (offlineService.isAppInstalled()) {
+                  Installed on device with app shortcuts, file handling, and standalone frame.
+                } @else if (offlineService.canInstallPwa()) {
+                  Install for offline desktop/mobile window, shortcuts, and direct file opening.
+                } @else if (offlineService.isIOS()) {
+                  Use Safari Share &gt; Add to Home Screen for full-screen standalone mode.
+                } @else {
+                  Install via browser address bar or view step-by-step installation guide.
+                }
+              </div>
+            </div>
+
+            @if (!offlineService.isAppInstalled()) {
+              <button
+                type="button"
+                (click)="offlineService.installOrGuide()"
+                class="ds-focus-ring min-h-[38px] px-3 py-1.5 bg-accent hover:bg-accent-hover text-accent-fg rounded-ds-md font-bold text-[11px] shadow-ds-xs cursor-pointer whitespace-nowrap shrink-0"
               >
-                Install PWA
+                {{ offlineService.canInstallPwa() ? 'Install App' : 'Install Guide' }}
+              </button>
+            } @else {
+              <span class="px-2.5 py-1 rounded-ds-sm bg-surface border border-hairline text-[10px] font-bold text-status-success-text whitespace-nowrap shrink-0">
+                Standalone
+              </span>
+            }
+          </div>
+
+          <!-- Service Worker Update Row -->
+          @if (offlineService.updateAvailable()) {
+            <div class="p-3 rounded-ds-lg bg-status-info-soft border border-status-info-border flex items-center justify-between gap-3">
+              <div>
+                <div class="font-bold text-status-info-text">New App Version Ready</div>
+                <div class="text-[10px] text-ink-secondary">Reload to activate the updated offline service worker</div>
+              </div>
+              <button
+                type="button"
+                (click)="offlineService.applyAppUpdate()"
+                class="ds-focus-ring min-h-[36px] px-3 rounded-ds-md bg-accent hover:bg-accent-hover text-accent-fg font-bold text-[11px] cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Reload Update
               </button>
             </div>
           }
 
           <!-- Storage Diagnostics Grid -->
           <div class="grid grid-cols-3 gap-2.5 text-center">
-            <div class="p-3 bg-gray-50 dark:bg-zinc-800 rounded-xl border border-gray-100 dark:border-zinc-700/60">
-              <div class="text-base font-bold text-purple-600 dark:text-purple-400">
+            <div class="p-3 bg-elevated rounded-ds-lg border border-hairline">
+              <div class="text-base font-bold text-accent-text">
                 {{ blockService.documents().length }}
               </div>
-              <div class="text-[10px] text-gray-500 font-bold uppercase mt-0.5">Documents</div>
+              <div class="text-[10px] text-ink-muted font-bold uppercase mt-0.5">Documents</div>
             </div>
-            <div class="p-3 bg-gray-50 dark:bg-zinc-800 rounded-xl border border-gray-100 dark:border-zinc-700/60">
-              <div class="text-base font-bold text-purple-600 dark:text-purple-400">
+            <div class="p-3 bg-elevated rounded-ds-lg border border-hairline">
+              <div class="text-base font-bold text-accent-text">
                 {{ fontService.offlineFontsList().length }}
               </div>
-              <div class="text-[10px] text-gray-500 font-bold uppercase mt-0.5">Offline Fonts</div>
+              <div class="text-[10px] text-ink-muted font-bold uppercase mt-0.5">Offline Fonts</div>
             </div>
-            <div class="p-3 bg-gray-50 dark:bg-zinc-800 rounded-xl border border-gray-100 dark:border-zinc-700/60">
-              <div class="text-base font-bold text-purple-600 dark:text-purple-400">
+            <div class="p-3 bg-elevated rounded-ds-lg border border-hairline">
+              <div class="text-base font-bold text-accent-text">
                 {{ (fontService.totalOfflineStorageBytes() / 1024) | number:'1.0-0' }} KB
               </div>
-              <div class="text-[10px] text-gray-500 font-bold uppercase mt-0.5">Font DB</div>
+              <div class="text-[10px] text-ink-muted font-bold uppercase mt-0.5">Font DB</div>
             </div>
           </div>
 
-          <!-- Offline Capabilities Checklist -->
-          <div class="p-3.5 bg-gray-50/80 dark:bg-zinc-800/60 rounded-xl border border-gray-200/80 dark:border-zinc-700/80 space-y-2">
-            <div class="font-bold text-[11px] text-gray-900 dark:text-zinc-100 uppercase tracking-wider">
-              Offline Capabilities Verified
+          <!-- Offline & Native PWA Capabilities Checklist -->
+          <div class="p-3.5 bg-elevated rounded-ds-lg border border-hairline space-y-2">
+            <div class="font-bold text-[11px] text-ink uppercase tracking-wider">
+              PWA & Offline Capabilities
             </div>
-            <div class="space-y-1.5 text-[11px] text-gray-600 dark:text-zinc-300">
+            <div class="space-y-1.5 text-[11px] text-ink-secondary">
               <div class="flex items-center gap-2">
-                <span class="text-emerald-600 dark:text-emerald-400 font-bold">✓</span>
-                <span>Complete manuscript drafting, block reordering, and autosave</span>
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-status-success-text shrink-0"><polyline points="20 6 9 17 4 12" /></svg>
+                <span>Complete offline manuscript drafting, reordering, and AES-256 autosave</span>
               </div>
               <div class="flex items-center gap-2">
-                <span class="text-emerald-600 dark:text-emerald-400 font-bold">✓</span>
-                <span>Zero-knowledge AES-256 client-side encryption</span>
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-status-success-text shrink-0"><polyline points="20 6 9 17 4 12" /></svg>
+                <span>Direct OS file opening for .md, .markdown, .txt, and .epub files</span>
               </div>
               <div class="flex items-center gap-2">
-                <span class="text-emerald-600 dark:text-emerald-400 font-bold">✓</span>
-                <span>Offline typography rendering with downloaded font binaries</span>
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-status-success-text shrink-0"><polyline points="20 6 9 17 4 12" /></svg>
+                <span>App shortcuts (New Draft, Import, Vault) & mobile Share Target</span>
               </div>
               <div class="flex items-center gap-2">
-                <span class="text-emerald-600 dark:text-emerald-400 font-bold">✓</span>
-                <span>Local export to Markdown, JSON Vault, and HTML</span>
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-status-success-text shrink-0"><polyline points="20 6 9 17 4 12" /></svg>
+                <span>Local export to PDF, Markdown, JSON Vault, and HTML</span>
               </div>
             </div>
           </div>
 
           <!-- Cache details -->
-          <div class="space-y-1.5 pt-2 border-t border-gray-100 dark:border-zinc-800">
-            <div class="flex items-center justify-between text-[11px] font-bold text-gray-700 dark:text-zinc-300">
+          <div class="space-y-1.5 pt-2 border-t border-hairline">
+            <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-ink">
               <span>Service Worker Cache Storage</span>
-              <button (click)="offlineService.purgeAllCaches()" class="text-red-500 hover:underline font-normal cursor-pointer">
-                Purge Caches
-              </button>
+              <div class="flex items-center gap-3">
+                <button
+                  type="button"
+                  (click)="offlineService.checkForUpdates()"
+                  class="text-accent-text hover:underline font-medium cursor-pointer"
+                >
+                  {{ offlineService.isCheckingForUpdate() ? 'Checking...' : 'Check Updates' }}
+                </button>
+                <button
+                  type="button"
+                  (click)="offlineService.purgeAllCaches()"
+                  class="text-status-danger-text hover:underline font-normal cursor-pointer"
+                >
+                  Purge Caches
+                </button>
+              </div>
             </div>
             <div class="space-y-1">
               @for (entry of offlineService.cachedEntries(); track entry.name) {
-                <div class="p-2 bg-gray-50 dark:bg-zinc-800/60 rounded-lg flex items-center justify-between text-[11px]">
-                  <span class="font-mono text-gray-700 dark:text-zinc-300">{{ entry.name }}</span>
-                  <span class="text-gray-400">{{ entry.itemCount }} items (~{{ entry.estimatedSizeKb }} KB)</span>
+                <div class="p-2 bg-elevated border border-hairline rounded-ds-md flex items-center justify-between text-[11px]">
+                  <span class="font-mono text-ink truncate">{{ entry.name }}</span>
+                  <span class="text-ink-muted shrink-0">{{ entry.itemCount }} items (~{{ entry.estimatedSizeKb }} KB)</span>
                 </div>
               }
               @if (offlineService.cachedEntries().length === 0) {
-                <div class="text-[11px] text-gray-400 p-2 text-center">Service worker precache active</div>
+                <div class="text-[11px] text-ink-muted p-2 text-center">
+                  {{ offlineService.isServiceWorkerActive() ? 'Service worker active — caches populate on navigation' : 'Registering service worker...' }}
+                </div>
               }
             </div>
           </div>

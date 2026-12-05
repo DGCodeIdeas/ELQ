@@ -3,6 +3,9 @@ import { StorageService, Document, Chapter, ChatMessage, ChatSession, WordCountH
 import { RagService } from './rag.service';
 import { ReadabilityService, ReadabilityMetrics, AudienceMatchResult } from './readability.service';
 import { HistoryService, DocumentSnapshot } from './history.service';
+import { AuthService } from './auth.service';
+import { RemoteStorageService } from './remote-storage.service';
+import { StorageProviderService } from './storage-provider.service';
 import JSZip from 'jszip';
 
 export const DEFAULT_SENSITIVE_TERMS = [
@@ -83,12 +86,17 @@ export function blocksToHtml(blocks: Block[]): string {
 })
 export class BlockService {
   private storage = inject(StorageService);
+  private authService = inject(AuthService);
+  storageProvider = inject(StorageProviderService);
+  remoteStorage = inject(RemoteStorageService);
   ragService = inject(RagService);
   readabilityService = inject(ReadabilityService);
   historyService = inject(HistoryService);
 
   // State
   readonly isLoading = signal(true);
+  readonly localLoaded = signal(false);
+  readonly isCloudSyncing = signal(false);
   readonly documents = signal<Document[]>([]);
   readonly currentDocId = signal<string | null>(null);
   readonly currentDoc = signal<Document | null>(null);
@@ -103,8 +111,11 @@ export class BlockService {
   readonly lastSavedAt = signal<Date | null>(null);
 
   private saveTimer: any = null;
+  private remoteSaveTimer: any = null;
   private ragTimer: any = null;
   private lastIndexedSignature = '';
+  private lastSyncedUid: string | null = null;
+  private syncInFlight = false;
   
   // Derived state for the editor
   readonly chapters = computed(() => this.currentDoc()?.chapters || []);
@@ -269,10 +280,36 @@ export class BlockService {
 
   constructor() {
     this.loadDocuments();
+
+    // Cloud Sync trigger when Firebase Auth completes sign-in and a Firebase provider is active
+    effect(() => {
+      const localReady = this.localLoaded();
+      const authReady = this.authService.authReady();
+      const uid = this.authService.cloudUid();
+      const isFirebase = this.storageProvider.isFirebaseProvider();
+
+      if (!localReady || !authReady) return;
+
+      if (!isFirebase) {
+        if (this.remoteSaveTimer) {
+          clearTimeout(this.remoteSaveTimer);
+          this.remoteSaveTimer = null;
+        }
+        return;
+      }
+
+      if (uid && uid !== this.lastSyncedUid) {
+        this.lastSyncedUid = uid;
+        void this.syncWithCloud(uid, { isManual: false });
+      } else if (!uid) {
+        this.lastSyncedUid = null;
+      }
+    });
     
-    // Debounced Auto-save effect (prevents locking up memory & IndexedDB on fast typing/pasting/streaming)
+    // Debounced Auto-save effect (persists locally fast every 1.2s; Firebase remote writes throttled by provider policy)
     effect(() => {
       const doc = this.currentDoc();
+      const providerCfg = this.storageProvider.config();
       if (doc) {
         this.saveStatus.set('saving');
         if (this.saveTimer) clearTimeout(this.saveTimer);
@@ -280,11 +317,35 @@ export class BlockService {
           this.storage.saveDocument(doc).then(() => {
             this.saveStatus.set('saved');
             this.lastSavedAt.set(new Date());
+            // Keep sidebar metadata updated
+            this.documents.update(list =>
+              list.map(d => (d.id === doc.id ? { ...d, title: doc.title, lastModified: doc.lastModified } : d))
+            );
           }).catch(err => {
             console.error('Save failed', err);
             this.saveStatus.set('error');
           });
         }, 1200);
+
+        // Separate, longer quota-safe remote Firebase debounce
+        if (this.remoteSaveTimer) clearTimeout(this.remoteSaveTimer);
+        const uid = this.authService.cloudUid();
+        const autoPolicy = this.storageProvider.canPerformAutoFirebaseWrite();
+        if (uid && autoPolicy.allowed) {
+          const remoteDebounceMs = Math.max(5000, providerCfg.idleDebounceSeconds * 1000);
+          this.remoteSaveTimer = setTimeout(() => {
+            this.remoteStorage.saveRemoteDocument(uid, doc, { isManual: false }).catch(err => {
+              console.warn('Cloud auto-sync error:', err);
+            });
+          }, remoteDebounceMs);
+        } else if (uid && this.storageProvider.isFirebaseProvider()) {
+          if (this.storageProvider.isDailyLimitReached()) {
+            this.remoteStorage.syncStatus.set('capped');
+            this.remoteStorage.writeLimitNotice.set(autoPolicy.reason || 'Daily write limit reached');
+          } else if (providerCfg.firebaseSyncMode === 'manual_only') {
+            this.remoteStorage.syncStatus.set('paused');
+          }
+        }
       }
     });
 
@@ -305,6 +366,98 @@ export class BlockService {
     });
   }
 
+  private isUntouchedStarterDoc(doc: Document): boolean {
+    return (
+      doc.title === 'Untitled Book' &&
+      doc.chapters.length === 1 &&
+      (doc.chapters[0].title === 'Chapter 1' || !doc.chapters[0].title) &&
+      (doc.chapters[0].content || '').includes('Start writing here...')
+    );
+  }
+
+  async syncWithCloud(forcedUid?: string, options?: { isManual?: boolean }): Promise<void> {
+    if (!this.storageProvider.isFirebaseProvider()) return;
+    const uid = forcedUid || this.authService.cloudUid();
+    if (!uid || this.syncInFlight) return;
+
+    const isManual = !!options?.isManual;
+    this.syncInFlight = true;
+    this.isCloudSyncing.set(true);
+
+    try {
+      const remoteDocs = await this.remoteStorage.fetchUserDocuments(uid);
+      const localList = await this.storage.getAllDocuments();
+      const localDecryptedDocs: Document[] = [];
+      for (const item of localList) {
+        const full = await this.storage.getDocument(item.id);
+        if (full) localDecryptedDocs.push(full);
+      }
+
+      const remoteMap = new Map(remoteDocs.map(d => [d.id, d]));
+      const localMap = new Map(localDecryptedDocs.map(d => [d.id, d]));
+      const mergedMap = new Map<string, Document>();
+
+      // 1. Pull remote documents and resolve conflicts against local copies
+      for (const remoteDoc of remoteDocs) {
+        const localDoc = localMap.get(remoteDoc.id);
+        if (!localDoc) {
+          await this.storage.saveDocument(remoteDoc);
+          mergedMap.set(remoteDoc.id, remoteDoc);
+        } else if (remoteDoc.lastModified > localDoc.lastModified) {
+          const mergedDoc: Document = {
+            ...remoteDoc,
+            chatSessions: localDoc.chatSessions,
+            wordCountHistory: localDoc.wordCountHistory
+          };
+          await this.storage.saveDocument(mergedDoc);
+          mergedMap.set(mergedDoc.id, mergedDoc);
+
+          if (this.currentDocId() === mergedDoc.id) {
+            this.currentDoc.set(mergedDoc);
+            const activeCh = this.activeChapterId();
+            if (!activeCh || !mergedDoc.chapters.some(c => c.id === activeCh)) {
+              this.activeChapterId.set(mergedDoc.chapters[0]?.id || null);
+            }
+          }
+        } else {
+          mergedMap.set(localDoc.id, localDoc);
+          if (localDoc.lastModified > remoteDoc.lastModified) {
+            await this.remoteStorage.saveRemoteDocument(uid, localDoc, { isManual });
+          }
+        }
+      }
+
+      // 2. Push local-only manuscripts up to the user's cloud vault (respecting write limits unless manual)
+      for (const localDoc of localDecryptedDocs) {
+        if (remoteMap.has(localDoc.id)) continue;
+        if (remoteDocs.length > 0 && this.isUntouchedStarterDoc(localDoc)) {
+          await this.storage.deleteDocument(localDoc.id);
+          continue;
+        }
+        await this.remoteStorage.saveRemoteDocument(uid, localDoc, { isManual });
+        mergedMap.set(localDoc.id, localDoc);
+      }
+
+      const mergedList = Array.from(mergedMap.values()).sort(
+        (a, b) => (b.lastModified || 0) - (a.lastModified || 0)
+      );
+
+      this.documents.set(mergedList);
+
+      const currentId = this.currentDocId();
+      if (mergedList.length > 0 && (!currentId || !mergedMap.has(currentId))) {
+        this.selectDocument(mergedList[0].id);
+      } else if (mergedList.length === 0) {
+        await this.createNewDocument();
+      }
+    } catch (err) {
+      console.error('Cloud sync failed:', err);
+    } finally {
+      this.syncInFlight = false;
+      this.isCloudSyncing.set(false);
+    }
+  }
+
   async loadDocuments() {
     this.isLoading.set(true);
     try {
@@ -315,6 +468,7 @@ export class BlockService {
         } else if (docs.length === 0) {
           await this.createNewDocument();
         }
+        this.localLoaded.set(true);
     } finally {
         setTimeout(() => {
             this.isLoading.set(false);
@@ -351,8 +505,14 @@ export class BlockService {
     };
     
     await this.storage.saveDocument(newDoc);
-    this.documents.update(docs => [...docs, newDoc]);
+    this.documents.update(docs => [newDoc, ...docs]);
     this.selectDocument(newDoc.id);
+    const uid = this.authService.cloudUid();
+    if (uid) {
+      this.remoteStorage.saveRemoteDocument(uid, newDoc).catch(err => {
+        console.warn('Cloud save for new document failed:', err);
+      });
+    }
   }
 
   async createDocumentFromImport(title: string, chapters: Chapter[]) {
@@ -377,13 +537,26 @@ export class BlockService {
     };
     
     await this.storage.saveDocument(newDoc);
-    this.documents.update(docs => [...docs, newDoc]);
+    this.documents.update(docs => [newDoc, ...docs]);
     this.selectDocument(newDoc.id);
+    const uid = this.authService.cloudUid();
+    if (uid) {
+      this.remoteStorage.saveRemoteDocument(uid, newDoc).catch(err => {
+        console.warn('Cloud save for imported document failed:', err);
+      });
+    }
   }
 
   async deleteDocument(id: string) {
     await this.storage.deleteDocument(id);
     this.documents.update(docs => docs.filter(d => d.id !== id));
+
+    const uid = this.authService.cloudUid();
+    if (uid) {
+      this.remoteStorage.deleteRemoteDocument(uid, id).catch(err => {
+        console.warn('Cloud delete failed:', err);
+      });
+    }
     
     if (this.currentDocId() === id) {
        this.currentDoc.set(null);
@@ -673,9 +846,61 @@ export class BlockService {
       
       this.currentDoc.update(doc => {
           if (!doc) return null;
-          return { ...doc, chapters: [...doc.chapters, newChapter] };
+          return { ...doc, chapters: [...doc.chapters, newChapter], lastModified: Date.now() };
       });
       this.activeChapterId.set(newChapter.id);
+  }
+
+  deleteChapter(id: string): { deletedCount: number; resetToBlank: boolean } {
+      return this.deleteChapters([id]);
+  }
+
+  deleteChapters(ids: string[]): { deletedCount: number; resetToBlank: boolean } {
+      const doc = this.currentDoc();
+      if (!doc || !ids || ids.length === 0) {
+          return { deletedCount: 0, resetToBlank: false };
+      }
+
+      const idSet = new Set(ids);
+      const originalChapters = doc.chapters || [];
+      const deletedCount = originalChapters.filter(c => idSet.has(c.id)).length;
+      if (deletedCount === 0) {
+          return { deletedCount: 0, resetToBlank: false };
+      }
+
+      const activeId = this.activeChapterId();
+      const activeIdx = originalChapters.findIndex(c => c.id === activeId);
+      const remaining = originalChapters.filter(c => !idSet.has(c.id));
+
+      let nextChapters = remaining;
+      let nextActiveId: string | null = activeId;
+      let resetToBlank = false;
+
+      if (remaining.length === 0) {
+          const blankChapter: Chapter = {
+              id: crypto.randomUUID(),
+              title: 'Chapter 1',
+              content: '<h1>Chapter 1</h1><p>Start writing here...</p>',
+              lastModified: Date.now()
+          };
+          nextChapters = [blankChapter];
+          nextActiveId = blankChapter.id;
+          resetToBlank = true;
+      } else if (!activeId || idSet.has(activeId)) {
+          const fallbackIdx = activeIdx >= 0 ? Math.min(activeIdx, remaining.length - 1) : 0;
+          nextActiveId = remaining[fallbackIdx].id;
+      }
+
+      this.currentDoc.update(d => {
+          if (!d) return null;
+          return { ...d, chapters: nextChapters, lastModified: Date.now() };
+      });
+
+      if (nextActiveId) {
+          this.activeChapterId.set(nextActiveId);
+      }
+
+      return { deletedCount, resetToBlank };
   }
 
   updateActiveChapterContent(content: string) {

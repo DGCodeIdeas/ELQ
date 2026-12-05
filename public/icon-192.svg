@@ -1,11 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
   <defs>
-    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#7c3aed" />
+    <linearGradient id="eloquiGrad192" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8b5cf6" />
+      <stop offset="55%" stop-color="#7c3aed" />
       <stop offset="100%" stop-color="#4c1d95" />
     </linearGradient>
   </defs>
-  <rect width="192" height="192" rx="40" fill="url(#grad)" />
-  <path d="M52 140V52h44c16 0 28 9 28 22 0 9-5 16-13 19 11 3 17 11 17 21 0 15-13 26-31 26H52zm22-48h20c6 0 10-3 10-8s-4-8-10-8H74v16zm0 32h22c7 0 12-4 12-9s-5-9-12-9H74v18z" fill="#ffffff" />
-  <circle cx="140" cy="52" r="10" fill="#34d399" />
+  <rect width="192" height="192" rx="42" fill="url(#eloquiGrad192)" />
+  <rect x="6" y="6" width="180" height="180" rx="36" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="2" />
+  <path d="M56 50h78v19.5H78v18h46v18.5H78v18h58v19H56V50z" fill="#faf8f5" />
+  <circle cx="144" cy="48" r="9" fill="#34d399" />
 </svg>

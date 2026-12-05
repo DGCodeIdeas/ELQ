@@ -34,11 +34,23 @@ export class AiService {
 
     let customKey: string | undefined = undefined;
 
+    const curated = this.modelService.freeModels.find(m => m.id === modelId);
+
     if (customModel && customModel.apiKey) {
       customKey = customModel.apiKey;
+    } else if (curated) {
+      if (curated.category === 'gemini') {
+        customKey = this.crypto.getActiveKeyForProvider('gemini') || undefined;
+      } else if (curated.category === 'groq') {
+        customKey = this.crypto.getActiveKeyForProvider('groq') || undefined;
+      } else if (curated.category === 'openrouter') {
+        customKey = this.crypto.getActiveKeyForProvider('openrouter') || undefined;
+      } else if (curated.category === 'cerebras') {
+        customKey = this.crypto.getActiveKeyForProvider('cerebras') || undefined;
+      }
     } else if (modelId.startsWith('gemini')) {
       customKey = this.crypto.getActiveKeyForProvider('gemini') || undefined;
-    } else if (modelId.includes('groq') || ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it'].includes(modelId)) {
+    } else if (modelId.includes('groq')) {
       customKey = this.crypto.getActiveKeyForProvider('groq') || undefined;
     } else if (modelId.includes('openrouter') || modelId.includes(':free')) {
       customKey = this.crypto.getActiveKeyForProvider('openrouter') || undefined;

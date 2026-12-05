@@ -16,7 +16,7 @@
     </div>
   } @else {
     <!-- Floating Toolbar -->
-    <div class="sticky top-2 sm:top-3 z-40 flex items-center justify-center gap-1.5 sm:gap-2 mb-3 sm:mb-4 max-w-full px-2 overflow-x-auto no-scrollbar py-1">
+    <div class="sticky top-2 sm:top-3 z-40 flex items-center justify-start 2xl:justify-center gap-1.5 sm:gap-2 mb-3 sm:mb-4 w-full max-w-full px-2 overflow-x-auto no-scrollbar py-1">
       <!-- Formatting Tools -->
       <div class="flex items-center gap-0.5 sm:gap-1 bg-white/95 dark:bg-[#272522]/95 backdrop-blur-md border border-gray-200/80 dark:border-[#363430] p-1 sm:p-1.5 rounded-full shadow-lg ring-1 ring-black/5 dark:ring-white/10 shrink-0">
         <button (click)="exec('formatBlock', 'h1')" (mousedown)="$event.preventDefault()" class="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-[#363430] rounded-full text-gray-700 dark:text-[#f3efe6] font-bold text-xs transition-colors" title="Heading 1">H1</button>
@@ -88,7 +88,7 @@
           <span class="hidden sm:inline">Linguix Check</span>
           <span class="sm:hidden">Linguix</span>
           @if (scanResults().length > 0) {
-            <span class="w-4 h-4 rounded-full bg-white dark:bg-zinc-900 text-emerald-800 dark:text-emerald-400 text-[10px] font-bold flex items-center justify-center">
+            <span class="w-4 h-4 rounded-full bg-white dark:bg-[#1a1917] text-emerald-800 dark:text-emerald-300 text-[10px] font-bold flex items-center justify-center">
               {{ scanResults().length }}
             </span>
           }
@@ -100,8 +100,8 @@
         (click)="blockService.toggleProcessingMode()" 
         [class]="'flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full shadow-lg ring-1 ring-black/5 dark:ring-white/10 text-xs font-semibold transition-all shrink-0 ' + 
           (blockService.isUnfiltered() 
-            ? 'bg-slate-900 dark:bg-zinc-800 hover:bg-slate-800 dark:hover:bg-zinc-700 text-white border border-slate-700 dark:border-zinc-600' 
-            : 'bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700')"
+            ? 'bg-slate-900 dark:bg-[#2e2c28] hover:bg-slate-800 dark:hover:bg-[#363430] text-white dark:text-[#faf8f5] border border-slate-700 dark:border-[#423f38]' 
+            : 'bg-white dark:bg-[#272522] hover:bg-slate-50 dark:hover:bg-[#2e2c28] text-slate-800 dark:text-[#f3efe6] border border-slate-200 dark:border-[#423f38]')"
         [title]="blockService.isUnfiltered() ? 'Mode: Unfiltered (Impartial & Direct). Click to switch to Filtered.' : 'Mode: Filtered (Moderated & Redacted). Click to switch to Unfiltered.'"
       >
         @if (blockService.isUnfiltered()) {
@@ -117,7 +117,7 @@
           <span class="hidden sm:inline">Filtered</span>
           <span class="sm:hidden">Filtered</span>
           @if (blockService.sensitiveTermsCount() > 0) {
-            <span class="w-4 h-4 rounded-full bg-slate-200 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 text-[10px] font-bold flex items-center justify-center">
+            <span class="w-4 h-4 rounded-full bg-slate-200 dark:bg-[#363430] text-slate-800 dark:text-[#f3efe6] text-[10px] font-bold flex items-center justify-center">
               {{ blockService.sensitiveTermsCount() }}
             </span>
           }
@@ -129,8 +129,8 @@
         (click)="toggleFocusMode()" 
         [class]="'flex items-center gap-1.5 px-2.5 sm:px-4 py-1.5 rounded-full shadow-lg ring-1 ring-black/5 dark:ring-white/10 transition-all text-xs font-medium shrink-0 cursor-pointer ' + 
           (isFocusMode() 
-            ? 'bg-gray-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:bg-black dark:hover:bg-white' 
-            : 'bg-white dark:bg-zinc-900 text-gray-700 dark:text-zinc-200 hover:bg-gray-50 dark:hover:bg-zinc-800 border border-gray-200 dark:border-zinc-700')"
+            ? 'bg-gray-900 dark:bg-[#f3efe6] text-white dark:text-[#1a1917] hover:bg-black dark:hover:bg-[#faf8f5]' 
+            : 'bg-white dark:bg-[#272522] text-gray-700 dark:text-[#f3efe6] hover:bg-gray-50 dark:hover:bg-[#2e2c28] border border-gray-200 dark:border-[#423f38]')"
       >
         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/>
@@ -145,24 +145,24 @@
       
       <!-- Document State Header Banner (Neutral Parity) -->
       @if (!blockService.isUnfiltered()) {
-        <div class="mb-5 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-800 dark:text-zinc-200 font-sans">
+        <div class="mb-5 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#272522] border border-slate-200 dark:border-[#363430] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-800 dark:text-[#f3efe6] font-sans">
           <div class="flex items-center gap-2">
-            <span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[11px] font-semibold">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-slate-200 dark:bg-[#2e2c28] text-slate-700 dark:text-[#f3efe6] text-[11px] font-semibold">
               <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="21" y2="21"/><line x1="4" x2="20" y1="3" y2="3"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="9" x2="9" y1="8" y2="16"/><line x1="15" x2="15" y1="8" y2="16"/></svg>
             </span>
             <span><strong>Filtered Mode:</strong> Standard content moderation and visual redactions active.</span>
             @if (blockService.sensitiveTermsCount() > 0) {
-              <span class="bg-slate-200/80 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[10px] px-2 py-0.5 rounded-full font-medium">
+              <span class="bg-slate-200/80 dark:bg-[#363430] text-slate-700 dark:text-[#f3efe6] text-[10px] px-2 py-0.5 rounded-full font-medium">
                 {{ blockService.sensitiveTermsCount() }} flagged {{ blockService.sensitiveTermsCount() === 1 ? 'term' : 'terms' }}
               </span>
             }
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <!-- Style Selector -->
             <select 
               [ngModel]="blockService.censorshipConfig().redactionStyle"
               (ngModelChange)="blockService.setCensorshipRedactionStyle($event)"
-              class="bg-white dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 text-xs rounded-lg px-2 py-1 outline-none font-medium cursor-pointer"
+              class="bg-white dark:bg-[#2e2c28] border border-slate-300 dark:border-[#423f38] text-slate-800 dark:text-[#f3efe6] text-xs rounded-lg px-2 py-1 outline-none font-medium cursor-pointer"
               title="Change visual redaction style"
             >
               <option value="spoiler">Spoiler (Hover to reveal)</option>
@@ -175,14 +175,14 @@
             <button 
               (click)="showRedactedPreview.set(!showRedactedPreview())"
               [class]="'px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ' + 
-                (showRedactedPreview() ? 'bg-slate-900 dark:bg-zinc-700 text-white' : 'bg-white dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-700 border border-slate-300 dark:border-zinc-700')"
+                (showRedactedPreview() ? 'bg-slate-900 dark:bg-[#363430] text-white dark:text-[#faf8f5]' : 'bg-white dark:bg-[#2e2c28] text-slate-800 dark:text-[#f3efe6] hover:bg-slate-100 dark:hover:bg-[#363430] border border-slate-300 dark:border-[#423f38]')"
             >
               {{ showRedactedPreview() ? 'Edit Content' : 'Preview Redactions' }}
             </button>
 
             <button 
               (click)="requestExport.emit()"
-              class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 transition-colors flex items-center gap-1 shadow-2xs"
+              class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800/70 transition-colors flex items-center gap-1 shadow-2xs"
               title="Export document respecting active redactions"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -191,7 +191,7 @@
 
             <button 
               (click)="blockService.setProcessingMode('unfiltered')"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-200/60 dark:hover:bg-zinc-700/60 transition-colors"
+              class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-[#d6d0c4] hover:text-slate-900 dark:hover:text-[#faf8f5] hover:bg-slate-200/60 dark:hover:bg-[#363430] transition-colors"
               title="Switch to Unfiltered Mode"
             >
               Switch to Unfiltered
@@ -199,16 +199,16 @@
           </div>
         </div>
       } @else {
-        <div class="mb-5 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700 flex items-center justify-between gap-2 text-xs text-slate-800 dark:text-zinc-200 font-sans">
+        <div class="mb-5 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#272522] border border-slate-200 dark:border-[#363430] flex items-center justify-between gap-2 text-xs text-slate-800 dark:text-[#f3efe6] font-sans">
           <div class="flex items-center gap-2">
-            <span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-slate-900 dark:bg-zinc-700 text-white text-[11px] font-semibold">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-slate-900 dark:bg-[#363430] text-white dark:text-[#faf8f5] text-[11px] font-semibold">
               <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
             </span>
             <span><strong>Unfiltered Mode:</strong> Direct, unmoderated processing. Zero redactions, unbiased assistance, and complete creative latitude.</span>
           </div>
           <button 
             (click)="blockService.setProcessingMode('filtered')"
-            class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-700 border border-slate-300 dark:border-zinc-700 transition-colors shrink-0"
+            class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white dark:bg-[#2e2c28] text-slate-700 dark:text-[#f3efe6] hover:bg-slate-100 dark:hover:bg-[#363430] border border-slate-300 dark:border-[#423f38] transition-colors shrink-0"
             title="Switch to Filtered Mode"
           >
             Switch to Filtered
@@ -217,13 +217,13 @@
       }
 
       <!-- Document Register & Type Indicator -->
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100/80 dark:border-zinc-800 text-xs">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100/80 dark:border-[#363430] text-xs">
         <div class="flex items-center gap-2">
-          <span class="text-gray-400 dark:text-zinc-500 font-medium">Document Register:</span>
+          <span class="text-gray-400 dark:text-[#a8a195] font-medium">Document Register:</span>
           <select 
             [ngModel]="blockService.documentType()"
             (ngModelChange)="blockService.setDocumentType($event)"
-            class="bg-purple-50/70 dark:bg-purple-950/40 hover:bg-purple-100/70 dark:hover:bg-purple-900/40 border border-purple-200/80 dark:border-purple-800/80 text-purple-900 dark:text-purple-300 font-semibold text-xs rounded-lg px-2.5 py-1 outline-none cursor-pointer transition-colors shadow-2xs"
+            class="bg-purple-50/70 dark:bg-purple-950/40 hover:bg-purple-100/70 dark:hover:bg-purple-900/40 border border-purple-200/80 dark:border-purple-800/80 text-purple-900 dark:text-purple-200 font-semibold text-xs rounded-lg px-2.5 py-1 outline-none cursor-pointer transition-colors shadow-2xs"
             title="Sets the writing register and tone tuning for AI paraphrasing and suggestions"
           >
             <optgroup label="Fiction & Creative">
@@ -269,7 +269,7 @@
 
         <button 
           (click)="openParaphraseModal()"
-          class="text-purple-700 dark:text-purple-400 hover:text-purple-900 dark:hover:text-purple-300 font-semibold flex items-center gap-1.5 transition-colors"
+          class="text-purple-700 dark:text-purple-300 hover:text-purple-900 dark:hover:text-purple-200 font-semibold flex items-center gap-1.5 transition-colors"
           title="Open AI Paraphraser for selection or text"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -280,12 +280,12 @@
       </div>
 
       <!-- Book Title -->
-      <div class="mb-6 border-b border-gray-100 dark:border-zinc-800 pb-5">
+      <div class="mb-6 border-b border-gray-100 dark:border-[#363430] pb-5">
         <input
           [ngModel]="blockService.docTitle()"
           (ngModelChange)="blockService.updateTitle($event)"
           placeholder="Document Title"
-          class="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-zinc-100 placeholder-gray-300 dark:placeholder-zinc-600 border-none outline-none w-full bg-transparent text-center"
+          class="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-[#faf8f5] placeholder-gray-300 dark:placeholder-[#a8a195] border-none outline-none w-full bg-transparent text-center"
           [style.fontFamily]="fontService.activeHeadingFontFamily()"
         />
       </div>
@@ -295,14 +295,14 @@
         [ngModel]="blockService.activeChapterTitle()"
         (ngModelChange)="blockService.updateActiveChapterTitle($event)"
         placeholder="Chapter Title"
-        class="text-xl sm:text-2xl font-semibold text-gray-800 dark:text-zinc-200 placeholder-gray-300 dark:placeholder-zinc-600 border-none outline-none w-full bg-transparent mb-6"
+        class="text-xl sm:text-2xl font-semibold text-gray-800 dark:text-[#f3efe6] placeholder-gray-300 dark:placeholder-[#a8a195] border-none outline-none w-full bg-transparent mb-6"
         [style.fontFamily]="fontService.activeHeadingFontFamily()"
       />
 
       <!-- Active Chapter Content (Redacted View or Editable Editor) -->
       @if (showRedactedPreview() && !blockService.isUncensored()) {
         <div 
-          class="prose prose-slate dark:prose-invert max-w-none focus:outline-none min-h-[50vh] text-gray-800 dark:text-zinc-200 leading-relaxed flex-1 text-base sm:text-lg select-text"
+          class="prose prose-slate dark:prose-invert max-w-none focus:outline-none min-h-[50vh] text-gray-800 dark:text-[#f3efe6] leading-relaxed flex-1 text-base sm:text-lg select-text"
           [style.fontFamily]="fontService.activeFontFamily()"
           [style.fontSize]="fontService.activeFontSize()"
           [style.lineHeight]="fontService.activeLineHeight()"
@@ -313,7 +313,7 @@
         <div 
           #editor
           contenteditable="true"
-          class="prose prose-slate dark:prose-invert max-w-none focus:outline-none min-h-[50vh] text-gray-800 dark:text-zinc-200 leading-relaxed flex-1 text-base sm:text-lg"
+          class="prose prose-slate dark:prose-invert max-w-none focus:outline-none min-h-[50vh] text-gray-800 dark:text-[#f3efe6] leading-relaxed flex-1 text-base sm:text-lg"
           [style.fontFamily]="fontService.activeFontFamily()"
           [style.fontSize]="fontService.activeFontSize()"
           [style.lineHeight]="fontService.activeLineHeight()"
@@ -330,12 +330,12 @@
       }
       
       <!-- Chapter Navigation Footer -->
-      <div class="mt-12 pt-6 border-t border-gray-100 dark:border-zinc-800 flex justify-between items-center text-xs text-gray-400 dark:text-zinc-500 font-sans">
-        <button (click)="prevChapter()" class="hover:text-gray-900 dark:hover:text-zinc-100 flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 transition-colors">
+      <div class="mt-12 pt-6 border-t border-gray-100 dark:border-[#363430] flex justify-between items-center text-xs text-gray-400 dark:text-[#a8a195] font-sans">
+        <button (click)="prevChapter()" class="hover:text-gray-900 dark:hover:text-[#faf8f5] flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-[#272522] transition-colors">
           ← Previous
         </button>
         <span class="font-medium">Chapter {{ (blockService.activeChapterIndex() + 1) }} of {{ blockService.chapters().length }}</span>
-        <button (click)="nextChapter()" class="hover:text-gray-900 dark:hover:text-zinc-100 flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 transition-colors">
+        <button (click)="nextChapter()" class="hover:text-gray-900 dark:hover:text-[#faf8f5] flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-[#272522] transition-colors">
           Next →
         </button>
       </div>
@@ -345,7 +345,7 @@
 
 <!-- Linguix Review Slide-over Panel -->
 @if (showReviewDrawer()) {
-  <div class="fixed bottom-4 right-4 z-50 w-96 max-w-[calc(100vw-2rem)] bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-zinc-800 overflow-hidden flex flex-col max-h-[80vh] animate-in slide-in-from-bottom-5 duration-200 text-gray-900 dark:text-zinc-100">
+  <div class="fixed bottom-4 right-4 z-50 w-96 max-w-[calc(100vw-2rem)] bg-white dark:bg-[#1f1e1b] rounded-2xl shadow-2xl border border-gray-200 dark:border-[#363430] overflow-hidden flex flex-col max-h-[80vh] animate-in slide-in-from-bottom-5 duration-200 text-gray-900 dark:text-[#f3efe6]">
     
     <!-- Drawer Header -->
     <div class="px-4 py-3 bg-gradient-to-r from-emerald-50 dark:from-emerald-950/50 to-teal-50 dark:to-teal-950/50 border-b border-emerald-100 dark:border-emerald-900/50 flex items-center justify-between">
@@ -354,18 +354,18 @@
           ✓
         </div>
         <div>
-          <h3 class="text-xs font-bold text-gray-900 dark:text-zinc-100">Linguix Quality Score</h3>
-          <p class="text-[10px] text-gray-500 dark:text-zinc-400">Intelligent grammar & clarity analysis</p>
+          <h3 class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">Linguix Quality Score</h3>
+          <p class="text-[10px] text-gray-500 dark:text-[#d6d0c4]">Intelligent grammar & clarity analysis</p>
         </div>
       </div>
 
       <div class="flex items-center gap-2">
         @if (linguixScore() !== null) {
-          <span class="px-2 py-0.5 rounded-full text-xs font-black bg-white dark:bg-zinc-800 text-emerald-700 dark:text-emerald-400 shadow-sm border border-emerald-200 dark:border-emerald-800">
+          <span class="px-2 py-0.5 rounded-full text-xs font-black bg-white dark:bg-[#272522] text-emerald-700 dark:text-emerald-300 shadow-sm border border-emerald-200 dark:border-emerald-800">
             {{ linguixScore() }}/100
           </span>
         }
-        <button (click)="showReviewDrawer.set(false)" class="text-gray-400 dark:text-zinc-400 hover:text-gray-600 dark:hover:text-zinc-200 p-1 rounded-md">
+        <button (click)="showReviewDrawer.set(false)" class="text-gray-400 dark:text-[#b5aea2] hover:text-gray-600 dark:hover:text-[#faf8f5] p-1 rounded-md">
           ✕
         </button>
       </div>
@@ -374,30 +374,30 @@
     <!-- Drawer Body -->
     <div class="p-4 overflow-y-auto space-y-3 flex-1">
       @if (scanResults().length > 0) {
-        <div class="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-zinc-800">
-          <span class="text-xs font-semibold text-gray-700 dark:text-zinc-300">{{ scanResults().length }} improvements found</span>
-          <button (click)="applyAllSuggestions()" class="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 font-bold hover:underline">
+        <div class="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-[#363430]">
+          <span class="text-xs font-semibold text-gray-700 dark:text-[#f3efe6]">{{ scanResults().length }} improvements found</span>
+          <button (click)="applyAllSuggestions()" class="text-xs text-emerald-600 dark:text-emerald-300 hover:text-emerald-700 dark:hover:text-emerald-200 font-bold hover:underline">
             Accept All
           </button>
         </div>
 
         <div class="space-y-2.5">
           @for (s of scanResults(); track $index) {
-            <div class="p-3 rounded-xl border border-gray-200 dark:border-zinc-700 bg-gray-50/50 dark:bg-zinc-800/60 hover:bg-gray-50 dark:hover:bg-zinc-800/90 space-y-1.5 transition-colors">
+            <div class="p-3 rounded-xl border border-gray-200 dark:border-[#423f38] bg-gray-50/50 dark:bg-[#272522] hover:bg-gray-50 dark:hover:bg-[#2e2c28] space-y-1.5 transition-colors">
               <div class="flex items-center justify-between">
-                <span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white dark:bg-zinc-700 text-gray-600 dark:text-zinc-200 border border-gray-200 dark:border-zinc-600">
+                <span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white dark:bg-[#363430] text-gray-600 dark:text-[#f3efe6] border border-gray-200 dark:border-[#423f38]">
                   {{ s.type }}
                 </span>
-                <span class="text-[10px] text-gray-400 dark:text-zinc-400">{{ s.explanation }}</span>
+                <span class="text-[10px] text-gray-400 dark:text-[#d6d0c4]">{{ s.explanation }}</span>
               </div>
 
               <div class="text-xs">
-                <span class="line-through text-red-500 bg-red-50 dark:bg-red-950/40 dark:text-red-400 px-1 py-0.5 rounded mr-1.5">{{ s.original }}</span>
-                <span class="text-emerald-700 dark:text-emerald-300 font-semibold bg-emerald-50 dark:bg-emerald-950/40 px-1 py-0.5 rounded">→ {{ s.suggestion }}</span>
+                <span class="line-through text-red-500 bg-red-50 dark:bg-red-950/50 dark:text-red-300 px-1 py-0.5 rounded mr-1.5">{{ s.original }}</span>
+                <span class="text-emerald-700 dark:text-emerald-300 font-semibold bg-emerald-50 dark:bg-emerald-950/50 px-1 py-0.5 rounded">→ {{ s.suggestion }}</span>
               </div>
 
               <div class="flex items-center justify-end gap-2 pt-1">
-                <button (click)="dismissSuggestion(s)" class="text-[11px] text-gray-400 dark:text-zinc-400 hover:text-gray-600 dark:hover:text-zinc-200 px-2 py-0.5 rounded hover:bg-gray-200/50 dark:hover:bg-zinc-700/50">
+                <button (click)="dismissSuggestion(s)" class="text-[11px] text-gray-400 dark:text-[#b5aea2] hover:text-gray-600 dark:hover:text-[#faf8f5] px-2 py-0.5 rounded hover:bg-gray-200/50 dark:hover:bg-[#363430]">
                   Dismiss
                 </button>
                 <button (click)="acceptSuggestion(s)" class="text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 rounded-md shadow-xs">
@@ -412,17 +412,17 @@
           <p class="font-semibold">{{ scanMessage() }}</p>
         </div>
       } @else if (isScanning()) {
-        <div class="py-12 text-center text-xs text-gray-400 dark:text-zinc-500 space-y-2">
+        <div class="py-12 text-center text-xs text-gray-400 dark:text-[#b5aea2] space-y-2">
           <div class="animate-spin text-lg">⚙</div>
           <p>Analyzing document for grammar, syntax, and tone enhancements...</p>
         </div>
       } @else {
-        <div class="py-8 text-center text-xs text-gray-500 dark:text-zinc-400 space-y-2">
+        <div class="py-8 text-center text-xs text-gray-500 dark:text-[#d6d0c4] space-y-2">
           <div class="w-10 h-10 mx-auto rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold">
             ✓
           </div>
-          <p class="font-semibold text-gray-800 dark:text-zinc-200">Your text is looking sharp!</p>
-          <p class="text-gray-400 dark:text-zinc-500 text-[11px]">No grammatical, spelling, or clarity errors detected.</p>
+          <p class="font-semibold text-gray-800 dark:text-[#faf8f5]">Your text is looking sharp!</p>
+          <p class="text-gray-400 dark:text-[#a8a195] text-[11px]">No grammatical, spelling, or clarity errors detected.</p>
         </div>
       }
     </div>

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "ng serve",
     "build": "ng build",
+    "lint": "eslint firestore.rules",
     "start": "node server.cjs",
     "preview": "ng serve --configuration=production"
   },
@@ -18,10 +19,14 @@
     "@angular/core": "^21.1.0",
     "@angular/forms": "^21.1.0",
     "@angular/platform-browser": "^21.1.0",
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@google/genai": "^1.37.0",
+    "eslint": "^10.16.0",
+    "firebase": "^13.4.0",
     "jspdf": "^4.2.1",
     "jszip": "3.10.1",
     "marked": "12.0.0",
+    "megajs": "^1.3.10",
     "rxjs": "^7.8.2",
     "tailwindcss": "latest"
   },

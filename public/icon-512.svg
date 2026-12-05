@@ -1,16 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="grad512" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#7c3aed" />
+    <linearGradient id="eloquiGrad512" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8b5cf6" />
+      <stop offset="55%" stop-color="#7c3aed" />
       <stop offset="100%" stop-color="#4c1d95" />
     </linearGradient>
-    <filter id="glow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#7c3aed" flood-opacity="0.4" />
-    </filter>
+    <linearGradient id="nibGrad512" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#faf8f5" />
+      <stop offset="100%" stop-color="#ede9fe" />
+    </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="110" fill="url(#grad512)" />
-  <g filter="url(#glow)">
-    <path d="M140 372V140h115c42 0 74 24 74 58 0 24-13 42-35 50 28 8 44 29 44 55 0 40-34 69-82 69H140zm58-126h52c16 0 26-8 26-21s-10-21-26-21h-52v42zm0 84h58c18 0 31-10 31-24s-13-24-31-24h-58v48z" fill="#ffffff" />
-  </g>
-  <circle cx="372" cy="140" r="26" fill="#34d399" />
+  <rect width="512" height="512" rx="112" fill="url(#eloquiGrad512)" />
+  <rect x="16" y="16" width="480" height="480" rx="98" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="4" />
+  <path d="M150 132h206v52H208v48h124v50H208v48h154v50H150V132z" fill="url(#nibGrad512)" />
+  <path d="M372 104l28 28-44 44-28-28 44-44z" fill="#34d399" />
+  <circle cx="386" cy="118" r="10" fill="#faf8f5" />
 </svg>
