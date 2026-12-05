@@ -7,11 +7,11 @@ import {
   getDoc,
   getDocs,
   limit,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch
 } from 'firebase/firestore';
 import { handleFirestoreError, OperationType, resolveFirebaseContext } from '../firebase';
@@ -223,7 +223,7 @@ export class RemoteStorageService {
     try {
       const docsQuery = query(
         collection(db, 'users', cleanUid, 'documents'),
-        orderBy('updatedAt', 'desc'),
+        where('ownerId', '==', cleanUid),
         limit(50)
       );
 
@@ -246,7 +246,8 @@ export class RemoteStorageService {
         const chaptersPath = `users/${cleanUid}/documents/${docId}/chapters`;
         const chaptersQuery = query(
           collection(db, 'users', cleanUid, 'documents', docId, 'chapters'),
-          orderBy('orderIndex', 'asc'),
+          where('ownerId', '==', cleanUid),
+          where('docId', '==', docId),
           limit(250)
         );
 
@@ -260,7 +261,13 @@ export class RemoteStorageService {
         const chapterMap = new Map<string, Chapter>();
         const chSigMap = new Map<string, string>();
 
-        chapterSnapshots.docs.forEach((cSnap, idx) => {
+        const sortedChapterDocs = [...chapterSnapshots.docs].sort((a, b) => {
+          const aIdx = typeof a.data()['orderIndex'] === 'number' ? a.data()['orderIndex'] : 0;
+          const bIdx = typeof b.data()['orderIndex'] === 'number' ? b.data()['orderIndex'] : 0;
+          return aIdx - bIdx;
+        });
+
+        sortedChapterDocs.forEach((cSnap, idx) => {
           const chRaw = cSnap.data();
           const chId = this.sanitizeId(cSnap.id);
           const ch: Chapter = {
@@ -330,6 +337,8 @@ export class RemoteStorageService {
 
         loadedDocs.push(docObj);
       }
+
+      loadedDocs.sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0));
 
       this.remoteDocIds.set(fetchedIds);
       this.syncStatus.set(
@@ -453,7 +462,12 @@ export class RemoteStorageService {
         const chaptersPath = `${docPath}/chapters`;
         try {
           const existingChaptersSnap = await getDocs(
-            query(collection(db, 'users', cleanUid, 'documents', docId, 'chapters'), limit(500))
+            query(
+              collection(db, 'users', cleanUid, 'documents', docId, 'chapters'),
+              where('ownerId', '==', cleanUid),
+              where('docId', '==', docId),
+              limit(500)
+            )
           );
           const existingIds = new Set(existingChaptersSnap.docs.map(d => d.id));
           for (const item of chaptersToWrite) {
@@ -653,7 +667,12 @@ export class RemoteStorageService {
       let chapterSnaps;
       try {
         chapterSnaps = await getDocs(
-          query(collection(db, 'users', cleanUid, 'documents', cleanDocId, 'chapters'), limit(500))
+          query(
+            collection(db, 'users', cleanUid, 'documents', cleanDocId, 'chapters'),
+            where('ownerId', '==', cleanUid),
+            where('docId', '==', cleanDocId),
+            limit(500)
+          )
         );
       } catch (error) {
         handleFirestoreError(error, OperationType.LIST, chaptersPath, auth);

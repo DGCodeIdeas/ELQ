@@ -198,7 +198,7 @@ service cloud.firestore {
       allow get: if isValidId(userId)
         && profileDocId == 'profile'
         && isOwner(userId)
-        && existing().uid == request.auth.uid;
+        && (resource == null || existing().uid == request.auth.uid);
 
       allow list: if false;
 
@@ -225,7 +225,7 @@ service cloud.firestore {
       allow get: if isValidId(userId)
         && isValidId(docId)
         && isOwner(userId)
-        && existing().ownerId == request.auth.uid;
+        && (resource == null || existing().ownerId == request.auth.uid);
 
       allow list: if isValidId(userId)
         && isOwner(userId)
@@ -268,7 +268,7 @@ service cloud.firestore {
           && isValidId(docId)
           && isValidId(chapterId)
           && isOwner(userId)
-          && existing().ownerId == request.auth.uid
+          && (resource == null || existing().ownerId == request.auth.uid)
           && parentDocExists(userId, docId)
           && parentDocOwner(userId, docId) == request.auth.uid;
 
