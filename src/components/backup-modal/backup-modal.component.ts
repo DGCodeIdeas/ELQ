@@ -1679,14 +1679,20 @@ interface DriveConfirmPrompt {
             @if (editingType() === 'local_dir') {
               <div class="p-3 bg-purple-50/60 dark:bg-purple-950/35 rounded-xl border border-purple-200 dark:border-purple-800/60 space-y-2">
                 <p class="text-xs text-purple-900 dark:text-purple-200 leading-relaxed">
-                  Local Folder Sync uses the native browser File System Access API to write snapshots directly into a chosen folder on your drive.
+                  Local Folder Sync uses the native File System Access API to write snapshots directly into a chosen folder on your drive.
                 </p>
-                <button
-                  (click)="pickLocalFolder()"
-                  class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-bold text-xs cursor-pointer"
-                >
-                  Select Folder On Disk...
-                </button>
+                @if (supportsDirectoryPicker) {
+                  <button
+                    (click)="pickLocalFolder()"
+                    class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-bold text-xs cursor-pointer"
+                  >
+                    Select Folder On Disk...
+                  </button>
+                } @else {
+                  <div class="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 text-[11px] text-amber-900 dark:text-amber-200">
+                    Direct folder handles are not supported in Firefox or mobile browsers. Please use <span class="font-semibold">Browser Direct Download</span>, <span class="font-semibold">Google Drive</span>, <span class="font-semibold">Dropbox</span>, <span class="font-semibold">MEGA</span>, or <span class="font-semibold">WebDAV</span> instead.
+                  </div>
+                }
               </div>
             }
 
@@ -1727,6 +1733,7 @@ export class BackupModalComponent implements OnInit {
 
   readonly devCallbackUrl = 'https://ais-dev-jszcsw2x4wyozelsz73fjg-383998559762.europe-west2.run.app/auth/callback';
   readonly prodCallbackUrl = 'https://ais-pre-jszcsw2x4wyozelsz73fjg-383998559762.europe-west2.run.app/auth/callback';
+  readonly supportsDirectoryPicker = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
 
   activeTab = signal<'backup' | 'remotes' | 'schedule' | 'restore' | 'logs'>('backup');
 

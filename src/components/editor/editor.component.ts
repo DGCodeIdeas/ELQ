@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject, signal, computed, ViewChild, ElementRef, effect, Output, EventEmitter, ChangeDetectorRef } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, signal, computed, ViewChild, ElementRef, effect, Output, EventEmitter, ChangeDetectorRef, AfterViewInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
@@ -6,8 +6,16 @@ import { BlockService } from '../../services/block.service';
 import { AiService, Suggestion } from '../../services/ai.service';
 import { AuthService } from '../../services/auth.service';
 import { FontService } from '../../services/font.service';
+import { OfflineService } from '../../services/offline.service';
 import { ParaphraseModalComponent } from '../paraphrase/paraphrase-modal.component';
 import { EditorAiBubbleComponent } from './editor-ai-bubble.component';
+import { copyTextSafely } from '../../utils/clipboard.util';
+
+interface ChapterHistoryState {
+  past: string[];
+  future: string[];
+  lastSnapshot: string;
+}
 
 @Component({
   selector: 'app-editor',
@@ -34,13 +42,18 @@ import { EditorAiBubbleComponent } from './editor-ai-bubble.component';
     }
   `]
 })
-export class EditorComponent {
+export class EditorComponent implements AfterViewInit, OnDestroy {
   blockService = inject(BlockService);
   aiService = inject(AiService);
   authService = inject(AuthService);
   fontService = inject(FontService);
+  offlineService = inject(OfflineService);
   sanitizer = inject(DomSanitizer);
   cdr = inject(ChangeDetectorRef);
+
+  extremeDraftText = signal<string>('');
+  extremeActionNotice = signal<string | null>(null);
+  private lastExtremeSyncedChapterId: string | null = null;
 
   @ViewChild('editor') editorRef!: ElementRef<HTMLDivElement>;
   @Output() focusModeChange = new EventEmitter<boolean>();
@@ -53,6 +66,8 @@ export class EditorComponent {
   private isTyping = false;
   private inputDebounceTimer: any = null;
   private lastRenderedChapterId: string | null = null;
+  private readonly MAX_UNDO_STEPS = 60;
+  private chapterHistory = new Map<string, ChapterHistoryState>();
 
   // Selection & Paraphrase State
   selectedText = signal<string>('');
@@ -93,24 +108,309 @@ export class EditorComponent {
       const content = this.blockService.activeChapterContent();
       
       if (activeId !== this.lastRenderedChapterId || !this.isTyping) {
+        const chapterChanged = activeId !== this.lastRenderedChapterId;
         this.lastRenderedChapterId = activeId;
         this.isTyping = false;
         this.editorContent.set(content);
+
+        if (activeId) {
+          const existing = this.chapterHistory.get(activeId);
+          if (!existing) {
+            this.chapterHistory.set(activeId, {
+              past: [],
+              future: [],
+              lastSnapshot: content
+            });
+          } else if (!chapterChanged && content !== existing.lastSnapshot) {
+            this.pushHistorySnapshot(activeId, content);
+          }
+        }
+
+        if (chapterChanged || activeId !== this.lastExtremeSyncedChapterId) {
+          this.lastExtremeSyncedChapterId = activeId;
+          this.extremeDraftText.set(this.htmlToPlainTextForFallback(content));
+        }
+
         if (this.editorRef?.nativeElement) {
           this.editorRef.nativeElement.innerHTML = content;
-          this.editorRef.nativeElement.scrollTop = 0;
+          if (chapterChanged) {
+            this.editorRef.nativeElement.scrollTop = 0;
+            this.savedRange = null;
+          }
+          this.ensureParagraphSeparator();
         }
         this.cdr.markForCheck();
       }
     });
   }
 
+  private htmlToPlainTextForFallback(html: string): string {
+    if (!html) return '';
+    try {
+      const normalized = html
+        .replace(/<\/(p|div|h1|h2|h3|h4|li|blockquote)>/gi, '\n\n')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<[^>]+>/g, '');
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(normalized, 'text/html');
+      return (doc.body.textContent || '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    } catch {
+      return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+  }
+
+  onExtremeDraftChange(text: string) {
+    this.extremeDraftText.set(text);
+  }
+
+  saveExtremeDraftToChapter() {
+    const plain = this.extremeDraftText();
+    const html = this.formatPlainTextAsHtml(plain) || '<p></p>';
+    const chapterId = this.blockService.activeChapterId();
+    if (chapterId) {
+      this.pushHistorySnapshot(chapterId, html);
+    }
+    this.editorContent.set(html);
+    this.blockService.updateActiveChapterContent(html);
+    this.setExtremeNotice('Draft applied to active chapter.');
+  }
+
+  downloadExtremeDraft(ext: 'md' | 'txt') {
+    const title = (this.blockService.activeChapterTitle() || this.blockService.docTitle() || 'eloqui-draft').trim();
+    const safeName = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'eloqui-draft';
+    const body = this.extremeDraftText().trim() || this.htmlToPlainTextForFallback(this.blockService.activeChapterContent());
+    const content = ext === 'md' ? `# ${title}\n\n${body}\n` : `${title}\n\n${body}\n`;
+    const mime = ext === 'md' ? 'text/markdown;charset=utf-8' : 'text/plain;charset=utf-8';
+    const filename = `${safeName}.${ext}`;
+
+    try {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this.setExtremeNotice(`Downloaded ${filename}`);
+    } catch {
+      try {
+        const dataUri = `data:${mime},${encodeURIComponent(content)}`;
+        const a = document.createElement('a');
+        a.href = dataUri;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        this.setExtremeNotice(`Exported ${filename}`);
+      } catch {
+        this.setExtremeNotice('Download blocked. Use Copy Text instead.');
+      }
+    }
+  }
+
+  async copyExtremeDraft() {
+    const text = this.extremeDraftText().trim() || this.htmlToPlainTextForFallback(this.blockService.activeChapterContent());
+    const ok = await copyTextSafely(text);
+    this.setExtremeNotice(ok ? 'Copied draft to clipboard.' : 'Select text manually to copy.');
+  }
+
+  exitExtremeFallbackMode() {
+    this.offlineService.setExtremeFallbackPreview(false);
+    if (this.offlineService.lowDataPreference() === 'on') {
+      this.offlineService.setLowDataPreference('auto');
+    } else if (this.offlineService.operaDataSavingTier() === 'extreme') {
+      this.offlineService.setLowDataPreference('off');
+    }
+  }
+
+  private setExtremeNotice(message: string) {
+    this.extremeActionNotice.set(message);
+    setTimeout(() => {
+      if (this.extremeActionNotice() === message) {
+        this.extremeActionNotice.set(null);
+      }
+    }, 3500);
+  }
+
+  ngAfterViewInit() {
+    this.ensureParagraphSeparator();
+  }
+
+  ngOnDestroy() {
+    if (this.inputDebounceTimer) {
+      clearTimeout(this.inputDebounceTimer);
+      this.inputDebounceTimer = null;
+    }
+  }
+
+  private ensureParagraphSeparator() {
+    try {
+      if (typeof document !== 'undefined' && document.queryCommandSupported?.('defaultParagraphSeparator')) {
+        document.execCommand('defaultParagraphSeparator', false, 'p');
+      }
+    } catch {}
+  }
+
+  private getOrCreateHistory(chapterId: string, fallbackContent: string): ChapterHistoryState {
+    let state = this.chapterHistory.get(chapterId);
+    if (!state) {
+      state = { past: [], future: [], lastSnapshot: fallbackContent };
+      this.chapterHistory.set(chapterId, state);
+    }
+    return state;
+  }
+
+  private pushHistorySnapshot(chapterId: string, newHtml: string) {
+    if (!chapterId) return;
+    const state = this.getOrCreateHistory(chapterId, newHtml);
+    if (state.lastSnapshot === newHtml) return;
+    state.past.push(state.lastSnapshot);
+    if (state.past.length > this.MAX_UNDO_STEPS) {
+      state.past.shift();
+    }
+    state.future = [];
+    state.lastSnapshot = newHtml;
+  }
+
+  focusEditor() {
+    if (this.editorRef?.nativeElement) {
+      this.editorRef.nativeElement.focus();
+      this.ensureParagraphSeparator();
+    }
+  }
+
+  onEditorFocus() {
+    this.ensureParagraphSeparator();
+  }
+
+  onEditorKeyDown(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const key = e.key.toLowerCase();
+      if (key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          this.redo();
+        } else {
+          this.undo();
+        }
+        return;
+      }
+      if (key === 'y') {
+        e.preventDefault();
+        this.redo();
+        return;
+      }
+    }
+  }
+
+  undo(): boolean {
+    const editor = this.editorRef?.nativeElement;
+    const chapterId = this.blockService.activeChapterId();
+    if (!editor || !chapterId) {
+      return document.execCommand('undo');
+    }
+
+    if (this.inputDebounceTimer) {
+      clearTimeout(this.inputDebounceTimer);
+      this.inputDebounceTimer = null;
+    }
+
+    const currentHtml = editor.innerHTML;
+    const state = this.getOrCreateHistory(chapterId, currentHtml);
+    if (currentHtml !== state.lastSnapshot) {
+      state.past.push(state.lastSnapshot);
+      if (state.past.length > this.MAX_UNDO_STEPS) state.past.shift();
+      state.lastSnapshot = currentHtml;
+    }
+
+    if (state.past.length > 0) {
+      const previousHtml = state.past.pop()!;
+      state.future.push(state.lastSnapshot);
+      state.lastSnapshot = previousHtml;
+      this.isTyping = true;
+      editor.innerHTML = previousHtml;
+      this.editorContent.set(previousHtml);
+      this.blockService.updateActiveChapterContent(previousHtml);
+      this.restoreCaretToEnd(editor);
+      this.cdr.markForCheck();
+      return true;
+    }
+
+    editor.focus();
+    const nativeResult = document.execCommand('undo');
+    if (nativeResult) {
+      const updated = editor.innerHTML;
+      state.lastSnapshot = updated;
+      this.blockService.updateActiveChapterContent(updated);
+    }
+    return nativeResult;
+  }
+
+  redo(): boolean {
+    const editor = this.editorRef?.nativeElement;
+    const chapterId = this.blockService.activeChapterId();
+    if (!editor || !chapterId) {
+      return document.execCommand('redo');
+    }
+
+    if (this.inputDebounceTimer) {
+      clearTimeout(this.inputDebounceTimer);
+      this.inputDebounceTimer = null;
+    }
+
+    const state = this.getOrCreateHistory(chapterId, editor.innerHTML);
+    if (state.future.length > 0) {
+      const nextHtml = state.future.pop()!;
+      state.past.push(state.lastSnapshot);
+      if (state.past.length > this.MAX_UNDO_STEPS) state.past.shift();
+      state.lastSnapshot = nextHtml;
+      this.isTyping = true;
+      editor.innerHTML = nextHtml;
+      this.editorContent.set(nextHtml);
+      this.blockService.updateActiveChapterContent(nextHtml);
+      this.restoreCaretToEnd(editor);
+      this.cdr.markForCheck();
+      return true;
+    }
+
+    editor.focus();
+    const nativeResult = document.execCommand('redo');
+    if (nativeResult) {
+      const updated = editor.innerHTML;
+      state.lastSnapshot = updated;
+      this.blockService.updateActiveChapterContent(updated);
+    }
+    return nativeResult;
+  }
+
+  private restoreCaretToEnd(editor: HTMLElement) {
+    try {
+      editor.focus();
+      const sel = window.getSelection();
+      if (!sel) return;
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      this.savedRange = range.cloneRange();
+    } catch {}
+  }
+
   onInput(e: Event) {
     this.isTyping = true;
     const html = (e.target as HTMLElement).innerHTML;
-    
+    const chapterId = this.blockService.activeChapterId();
+
     if (this.inputDebounceTimer) clearTimeout(this.inputDebounceTimer);
     this.inputDebounceTimer = setTimeout(() => {
+      if (chapterId) {
+        this.pushHistorySnapshot(chapterId, html);
+      }
       this.blockService.updateActiveChapterContent(html);
     }, 150);
   }
@@ -119,9 +419,15 @@ export class EditorComponent {
     this.isTyping = false;
     if (this.inputDebounceTimer) {
       clearTimeout(this.inputDebounceTimer);
+      this.inputDebounceTimer = null;
     }
-    if (this.editorRef) {
-      this.blockService.updateActiveChapterContent(this.editorRef.nativeElement.innerHTML);
+    if (this.editorRef?.nativeElement) {
+      const html = this.editorRef.nativeElement.innerHTML;
+      const chapterId = this.blockService.activeChapterId();
+      if (chapterId) {
+        this.pushHistorySnapshot(chapterId, html);
+      }
+      this.blockService.updateActiveChapterContent(html);
     }
   }
 
@@ -143,37 +449,80 @@ export class EditorComponent {
     if (!cleanHtml) return;
 
     this.isTyping = true;
+    const editor = this.editorRef?.nativeElement;
+    if (editor) {
+      editor.focus();
+    }
+
+    let inserted = false;
     try {
-      if (document.queryCommandSupported('insertHTML')) {
-        document.execCommand('insertHTML', false, cleanHtml);
-      } else {
+      if (document.queryCommandSupported?.('insertHTML')) {
+        inserted = document.execCommand('insertHTML', false, cleanHtml);
+      }
+    } catch {
+      inserted = false;
+    }
+
+    if (!inserted) {
+      try {
         const selection = window.getSelection();
-        if (selection && selection.rangeCount > 0) {
+        if (selection && editor) {
+          if (selection.rangeCount === 0 || !editor.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+            const fallbackRange = document.createRange();
+            fallbackRange.selectNodeContents(editor);
+            fallbackRange.collapse(false);
+            selection.removeAllRanges();
+            selection.addRange(fallbackRange);
+          }
           const range = selection.getRangeAt(0);
           range.deleteContents();
           const temp = document.createElement('div');
           temp.innerHTML = cleanHtml;
           const frag = document.createDocumentFragment();
           let node: ChildNode | null;
+          let lastInserted: ChildNode | null = null;
           while ((node = temp.firstChild)) {
-            frag.appendChild(node);
+            lastInserted = frag.appendChild(node);
           }
           range.insertNode(frag);
+          if (lastInserted) {
+            const afterRange = document.createRange();
+            afterRange.setStartAfter(lastInserted);
+            afterRange.collapse(true);
+            selection.removeAllRanges();
+            selection.addRange(afterRange);
+            this.savedRange = afterRange.cloneRange();
+          }
+          inserted = true;
         }
+      } catch {
+        inserted = false;
       }
-    } catch (err) {
-      document.execCommand('insertText', false, pastedText);
     }
 
-    if (this.editorRef) {
-      this.blockService.updateActiveChapterContent(this.editorRef.nativeElement.innerHTML);
+    if (!inserted && pastedText) {
+      try {
+        document.execCommand('insertText', false, pastedText);
+      } catch {}
+    }
+
+    if (editor) {
+      const updated = editor.innerHTML;
+      const chapterId = this.blockService.activeChapterId();
+      if (chapterId) {
+        this.pushHistorySnapshot(chapterId, updated);
+      }
+      this.blockService.updateActiveChapterContent(updated);
     }
   }
 
   private sanitizePastedHtml(rawHtml: string): string {
     try {
+      const withoutFragments = rawHtml
+        .replace(/<!--StartFragment-->/gi, '')
+        .replace(/<!--EndFragment-->/gi, '');
       const parser = new DOMParser();
-      const doc = parser.parseFromString(rawHtml, 'text/html');
+      const doc = parser.parseFromString(withoutFragments, 'text/html');
       const forbiddenTags = ['script', 'style', 'iframe', 'object', 'embed', 'link', 'meta', 'svg', 'canvas', 'form', 'input'];
       forbiddenTags.forEach(tag => {
         const elements = doc.querySelectorAll(tag);
@@ -228,11 +577,41 @@ export class EditorComponent {
   }
 
   exec(command: string, value: string = '') {
-    document.execCommand(command, false, value);
-    if (this.editorRef) {
-      this.blockService.updateActiveChapterContent(this.editorRef.nativeElement.innerHTML);
+    const editor = this.editorRef?.nativeElement;
+    if (editor) {
+      editor.focus();
+      this.ensureParagraphSeparator();
+      try {
+        const sel = window.getSelection();
+        if (
+          sel &&
+          this.savedRange &&
+          (sel.rangeCount === 0 || !editor.contains(sel.getRangeAt(0).commonAncestorContainer)) &&
+          editor.contains(this.savedRange.commonAncestorContainer)
+        ) {
+          sel.removeAllRanges();
+          sel.addRange(this.savedRange);
+        }
+      } catch {}
     }
-    this.editorRef.nativeElement.focus();
+
+    let normalizedValue = value;
+    if (command === 'formatBlock' && value) {
+      const cleanTag = value.replace(/[<>]/g, '').toLowerCase();
+      normalizedValue = `<${cleanTag}>`;
+    }
+
+    document.execCommand(command, false, normalizedValue);
+
+    if (editor) {
+      const html = editor.innerHTML;
+      const chapterId = this.blockService.activeChapterId();
+      if (chapterId) {
+        this.pushHistorySnapshot(chapterId, html);
+      }
+      this.blockService.updateActiveChapterContent(html);
+      editor.focus();
+    }
   }
 
   nextChapter() {
@@ -281,7 +660,12 @@ export class EditorComponent {
     // Replace first occurrence of original with suggestion safely
     if (current.includes(s.original)) {
       const updated = current.replace(s.original, s.suggestion);
+      const chapterId = this.blockService.activeChapterId();
+      if (chapterId) this.pushHistorySnapshot(chapterId, updated);
       this.blockService.updateActiveChapterContent(updated);
+      if (this.editorRef?.nativeElement) {
+        this.editorRef.nativeElement.innerHTML = updated;
+      }
     }
     // Remove from results list
     this.scanResults.update(list => list.filter(item => item !== s));
@@ -298,7 +682,12 @@ export class EditorComponent {
         content = content.replace(s.original, s.suggestion);
       }
     }
+    const chapterId = this.blockService.activeChapterId();
+    if (chapterId) this.pushHistorySnapshot(chapterId, content);
     this.blockService.updateActiveChapterContent(content);
+    if (this.editorRef?.nativeElement) {
+      this.editorRef.nativeElement.innerHTML = content;
+    }
     this.scanResults.set([]);
     this.linguixScore.set(100);
   }
@@ -379,12 +768,15 @@ export class EditorComponent {
 
     // Position floating pill above selection
     const rect = range.getBoundingClientRect();
-    if (rect && rect.width > 0) {
+    if (rect && rect.width > 0 && rect.height > 0) {
       const top = Math.max(10, rect.top - 44);
-      const left = Math.max(10, rect.left + rect.width / 2);
+      const winWidth = typeof window !== 'undefined' ? window.innerWidth : 800;
+      const left = Math.min(Math.max(80, rect.left + rect.width / 2), Math.max(80, winWidth - 80));
       this.floatingPillTop.set(top);
       this.floatingPillLeft.set(left);
       this.showFloatingPill.set(true);
+    } else {
+      this.showFloatingPill.set(false);
     }
   }
 
@@ -462,6 +854,8 @@ export class EditorComponent {
     const formatted = `<p>${newText.replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>`;
     const current = this.blockService.activeChapterContent();
     const updated = current + formatted;
+    const chapterId = this.blockService.activeChapterId();
+    if (chapterId) this.pushHistorySnapshot(chapterId, updated);
     this.blockService.updateActiveChapterContent(updated);
     if (this.editorRef?.nativeElement) {
       this.editorRef.nativeElement.innerHTML = updated;
@@ -472,11 +866,13 @@ export class EditorComponent {
   applyParaphraseReplacement(newText: string) {
     this.isTyping = true;
     let replaced = false;
+    const chapterId = this.blockService.activeChapterId();
 
     if (this.savedRange && this.editorRef?.nativeElement) {
       try {
+        this.editorRef.nativeElement.focus();
         const sel = window.getSelection();
-        if (sel) {
+        if (sel && this.editorRef.nativeElement.contains(this.savedRange.commonAncestorContainer)) {
           sel.removeAllRanges();
           sel.addRange(this.savedRange);
           replaced = document.execCommand('insertText', false, newText);
@@ -493,13 +889,16 @@ export class EditorComponent {
       const current = this.blockService.activeChapterContent();
       if (this.savedSelectedText && current.includes(this.savedSelectedText)) {
         const updated = current.replace(this.savedSelectedText, newText);
+        if (chapterId) this.pushHistorySnapshot(chapterId, updated);
         this.blockService.updateActiveChapterContent(updated);
         if (this.editorRef?.nativeElement) {
           this.editorRef.nativeElement.innerHTML = updated;
         }
       }
     } else if (this.editorRef?.nativeElement) {
-      this.blockService.updateActiveChapterContent(this.editorRef.nativeElement.innerHTML);
+      const updated = this.editorRef.nativeElement.innerHTML;
+      if (chapterId) this.pushHistorySnapshot(chapterId, updated);
+      this.blockService.updateActiveChapterContent(updated);
     }
 
     this.savedSelectedText = newText;
@@ -519,6 +918,8 @@ export class EditorComponent {
         updated = current + insertHtml;
       }
 
+      const chapterId = this.blockService.activeChapterId();
+      if (chapterId) this.pushHistorySnapshot(chapterId, updated);
       this.blockService.updateActiveChapterContent(updated);
       this.editorRef.nativeElement.innerHTML = updated;
       this.cdr.markForCheck();

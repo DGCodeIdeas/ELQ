@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { CryptoService } from './crypto.service';
 import { PrivacyService } from './privacy.service';
+import { OfflineService } from './offline.service';
 
 export interface Block {
   id: string;
@@ -65,37 +66,73 @@ export interface Document {
 export class StorageService {
   private crypto = inject(CryptoService);
   private privacy = inject(PrivacyService);
+  private offlineService = inject(OfflineService);
 
   private dbName = 'EloquiDB';
   private storeName = 'documents';
   private version = 4;
   private db: IDBDatabase | null = null;
+  private initPromise: Promise<void> | null = null;
+  private useMemoryFallback = false;
+  private memoryFallbackDocs = new Map<string, Document>();
 
   constructor() {
-    this.initDB();
+    void this.initDB();
   }
 
   private initDB(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.dbName, this.version);
+    if (this.db || this.useMemoryFallback) {
+      return Promise.resolve();
+    }
+    if (this.initPromise) {
+      return this.initPromise;
+    }
 
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        this.db = request.result;
+    this.initPromise = new Promise((resolve) => {
+      if (typeof indexedDB === 'undefined') {
+        this.activateMemoryFallback('IndexedDB unavailable');
         resolve();
-      };
+        return;
+      }
 
-      request.onupgradeneeded = (event: any) => {
-        const db = event.target.result;
-        if (!db.objectStoreNames.contains(this.storeName)) {
-          db.createObjectStore(this.storeName, { keyPath: 'id' });
-        }
-      };
+      try {
+        const request = indexedDB.open(this.dbName, this.version);
+
+        request.onerror = () => {
+          this.activateMemoryFallback(request.error?.message || 'IndexedDB open blocked');
+          resolve();
+        };
+
+        request.onsuccess = () => {
+          this.db = request.result;
+          resolve();
+        };
+
+        request.onupgradeneeded = (event: any) => {
+          const db = event.target.result;
+          if (!db.objectStoreNames.contains(this.storeName)) {
+            db.createObjectStore(this.storeName, { keyPath: 'id' });
+          }
+        };
+      } catch (err: any) {
+        this.activateMemoryFallback(err?.message || 'IndexedDB restricted in browser context');
+        resolve();
+      }
     });
+
+    return this.initPromise;
+  }
+
+  private activateMemoryFallback(reason: string) {
+    if (!this.useMemoryFallback) {
+      console.warn('StorageService falling back to in-memory vault:', reason);
+    }
+    this.useMemoryFallback = true;
+    this.offlineService.reportStorageFallback(true);
   }
 
   async saveDocument(doc: Document): Promise<void> {
-    if (!this.db) await this.initDB();
+    await this.initDB();
 
     // Prepare encrypted chapters if encryption enabled
     const encryptedChapters: Chapter[] = await Promise.all(
@@ -123,120 +160,181 @@ export class StorageService {
         wordsWrittenToday: 0,
         lastActiveDate: new Date().toISOString().split('T')[0],
         currentStreak: 1
-      }
+      },
+      documentType: doc.documentType
     };
 
-    return new Promise((resolve, reject) => {
-      const transaction = this.db!.transaction([this.storeName], 'readwrite');
-      const store = transaction.objectStore(this.storeName);
+    if (this.useMemoryFallback || !this.db) {
+      this.memoryFallbackDocs.set(docToSave.id, docToSave);
+      return;
+    }
 
-      const request = store.put(docToSave);
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        this.privacy.logEvent({
-          category: 'document',
-          action: 'Document Saved',
-          details: `Document "${doc.title}" saved. Encryption: ${this.crypto.isAtRestEncryptionEnabled() ? 'AES-GCM-256' : 'Plaintext'}`,
-          userEmail: 'current_user',
-          status: this.crypto.isAtRestEncryptionEnabled() ? 'encrypted' : 'processed'
-        });
+    return new Promise((resolve) => {
+      try {
+        const transaction = this.db!.transaction([this.storeName], 'readwrite');
+        const store = transaction.objectStore(this.storeName);
+
+        const request = store.put(docToSave);
+        request.onerror = () => {
+          this.activateMemoryFallback(request.error?.message || 'IndexedDB write failed');
+          this.memoryFallbackDocs.set(docToSave.id, docToSave);
+          resolve();
+        };
+        request.onsuccess = () => {
+          this.privacy.logEvent({
+            category: 'document',
+            action: 'Document Saved',
+            details: `Document "${doc.title}" saved. Encryption: ${this.crypto.isAtRestEncryptionEnabled() ? 'AES-GCM-256' : 'Plaintext'}`,
+            userEmail: 'current_user',
+            status: this.crypto.isAtRestEncryptionEnabled() ? 'encrypted' : 'processed'
+          });
+          resolve();
+        };
+      } catch (err: any) {
+        this.activateMemoryFallback(err?.message || 'IndexedDB write error');
+        this.memoryFallbackDocs.set(docToSave.id, docToSave);
         resolve();
-      };
+      }
     });
   }
 
-  async getDocument(id: string): Promise<Document | undefined> {
-    if (!this.db) await this.initDB();
-    return new Promise((resolve, reject) => {
-      const transaction = this.db!.transaction([this.storeName], 'readonly');
-      const store = transaction.objectStore(this.storeName);
-      const request = store.get(id);
-      request.onerror = () => reject(request.error);
-      request.onsuccess = async () => {
-        const doc = request.result;
-        if (doc) {
-          // Decrypt chapters if encrypted
-          if (doc.chapters && Array.isArray(doc.chapters)) {
-            doc.chapters = await Promise.all(
-              doc.chapters.map(async (ch: Chapter) => ({
-                ...ch,
-                content: await this.crypto.decryptText(ch.content)
-              }))
-            );
-          }
+  private async hydrateDocument(doc: Document | undefined): Promise<Document | undefined> {
+    if (!doc) return undefined;
 
-          // Legacy migration check
-          if (!doc.chapters || doc.chapters.length === 0) {
-            doc.chapters = [{
-              id: crypto.randomUUID(),
-              title: 'Chapter 1',
-              content: '<p>Start writing here...</p>',
-              lastModified: Date.now()
-            }];
-          }
+    const cloned: Document = {
+      ...doc,
+      chapters: doc.chapters ? doc.chapters.map(ch => ({ ...ch })) : []
+    };
 
-          // Initialize wordCountHistory if missing
-          if (!doc.wordCountHistory) {
-            doc.wordCountHistory = [];
-          }
+    if (cloned.chapters.length > 0) {
+      cloned.chapters = await Promise.all(
+        cloned.chapters.map(async (ch: Chapter) => ({
+          ...ch,
+          content: await this.crypto.decryptText(ch.content)
+        }))
+      );
+    }
 
-          if (!doc.goals) {
-            doc.goals = {
-              documentTarget: 3000,
-              dailyTarget: 500,
-              wordsWrittenToday: 0,
-              lastActiveDate: new Date().toISOString().split('T')[0],
-              currentStreak: 1
-            };
-          }
-        }
-        resolve(doc);
+    if (cloned.chapters.length === 0) {
+      cloned.chapters = [{
+        id: crypto.randomUUID(),
+        title: 'Chapter 1',
+        content: '<p>Start writing here...</p>',
+        lastModified: Date.now()
+      }];
+    }
+
+    if (!cloned.wordCountHistory) {
+      cloned.wordCountHistory = [];
+    }
+
+    if (!cloned.goals) {
+      cloned.goals = {
+        documentTarget: 3000,
+        dailyTarget: 500,
+        wordsWrittenToday: 0,
+        lastActiveDate: new Date().toISOString().split('T')[0],
+        currentStreak: 1
       };
+    }
+
+    return cloned;
+  }
+
+  async getDocument(id: string): Promise<Document | undefined> {
+    await this.initDB();
+
+    if (this.useMemoryFallback || !this.db) {
+      return this.hydrateDocument(this.memoryFallbackDocs.get(id));
+    }
+
+    return new Promise((resolve) => {
+      try {
+        const transaction = this.db!.transaction([this.storeName], 'readonly');
+        const store = transaction.objectStore(this.storeName);
+        const request = store.get(id);
+        request.onerror = async () => {
+          this.activateMemoryFallback(request.error?.message || 'IndexedDB read failed');
+          resolve(await this.hydrateDocument(this.memoryFallbackDocs.get(id)));
+        };
+        request.onsuccess = async () => {
+          resolve(await this.hydrateDocument(request.result));
+        };
+      } catch (err: any) {
+        this.activateMemoryFallback(err?.message || 'IndexedDB read error');
+        void this.hydrateDocument(this.memoryFallbackDocs.get(id)).then(resolve);
+      }
     });
   }
 
   async getAllDocuments(): Promise<Document[]> {
-    if (!this.db) await this.initDB();
-    return new Promise((resolve, reject) => {
-      const transaction = this.db!.transaction([this.storeName], 'readonly');
-      const store = transaction.objectStore(this.storeName);
-      const request = store.getAll();
-      request.onerror = () => reject(request.error);
-      request.onsuccess = async () => {
-        const docs = request.result || [];
-        // Lightly sanitize without full chapter decryption on list load
-        for (const doc of docs) {
-          if (!doc.chapters || doc.chapters.length === 0) {
-            doc.chapters = [{
-              id: crypto.randomUUID(),
-              title: 'Chapter 1',
-              content: '<p>Start writing here...</p>',
-              lastModified: Date.now()
-            }];
+    await this.initDB();
+
+    if (this.useMemoryFallback || !this.db) {
+      return Array.from(this.memoryFallbackDocs.values()).map(d => ({ ...d }));
+    }
+
+    return new Promise((resolve) => {
+      try {
+        const transaction = this.db!.transaction([this.storeName], 'readonly');
+        const store = transaction.objectStore(this.storeName);
+        const request = store.getAll();
+        request.onerror = () => {
+          this.activateMemoryFallback(request.error?.message || 'IndexedDB list failed');
+          resolve(Array.from(this.memoryFallbackDocs.values()).map(d => ({ ...d })));
+        };
+        request.onsuccess = () => {
+          const docs = request.result || [];
+          for (const doc of docs) {
+            if (!doc.chapters || doc.chapters.length === 0) {
+              doc.chapters = [{
+                id: crypto.randomUUID(),
+                title: 'Chapter 1',
+                content: '<p>Start writing here...</p>',
+                lastModified: Date.now()
+              }];
+            }
           }
-        }
-        resolve(docs);
-      };
+          resolve(docs);
+        };
+      } catch (err: any) {
+        this.activateMemoryFallback(err?.message || 'IndexedDB list error');
+        resolve(Array.from(this.memoryFallbackDocs.values()).map(d => ({ ...d })));
+      }
     });
   }
 
   async deleteDocument(id: string): Promise<void> {
-    if (!this.db) await this.initDB();
-    return new Promise((resolve, reject) => {
-      const transaction = this.db!.transaction([this.storeName], 'readwrite');
-      const store = transaction.objectStore(this.storeName);
-      const request = store.delete(id);
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        this.privacy.logEvent({
-          category: 'document',
-          action: 'Document Purged',
-          details: `Document ID: ${id} deleted from local IndexedDB`,
-          userEmail: 'current_user',
-          status: 'processed'
-        });
+    await this.initDB();
+
+    if (this.useMemoryFallback || !this.db) {
+      this.memoryFallbackDocs.delete(id);
+      return;
+    }
+
+    return new Promise((resolve) => {
+      try {
+        const transaction = this.db!.transaction([this.storeName], 'readwrite');
+        const store = transaction.objectStore(this.storeName);
+        const request = store.delete(id);
+        request.onerror = () => {
+          this.memoryFallbackDocs.delete(id);
+          resolve();
+        };
+        request.onsuccess = () => {
+          this.privacy.logEvent({
+            category: 'document',
+            action: 'Document Purged',
+            details: `Document ID: ${id} deleted from local IndexedDB`,
+            userEmail: 'current_user',
+            status: 'processed'
+          });
+          resolve();
+        };
+      } catch {
+        this.memoryFallbackDocs.delete(id);
         resolve();
-      };
+      }
     });
   }
 }

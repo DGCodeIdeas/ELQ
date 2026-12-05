@@ -1,4 +1,5 @@
-import { Injectable, signal, computed, inject } from '@angular/core';
+import { Injectable, signal, computed, inject, effect } from '@angular/core';
+import { OfflineService } from './offline.service';
 
 export type FontProvider = 'google' | 'bunny' | 'fontshare' | 'fontsource' | 'system' | 'custom';
 export type FontCategory = 'serif' | 'sans-serif' | 'monospace' | 'display' | 'handwriting';
@@ -35,6 +36,7 @@ export interface TypographySettings {
   providedIn: 'root'
 })
 export class FontService {
+  private offlineService = inject(OfflineService);
   private readonly TYPOGRAPHY_KEY = 'eloqui_typography_settings';
   private readonly TEMP_CACHED_KEY = 'eloqui_temp_cached_fonts';
   private readonly OFFLINE_FONTS_DB = 'EloquiFontsDB';
@@ -65,11 +67,21 @@ export class FontService {
 
   readonly activeFontFamily = computed(() => {
     const font = this.activeBodyFont();
+    if (this.offlineService.isLowDataModeActive() && font && font.provider !== 'system' && !(font.isOffline && font.offlineBlobUrl)) {
+      if (font.category === 'monospace') return "ui-monospace, 'Courier New', monospace";
+      if (font.category === 'serif' || font.category === 'display') return "Georgia, 'Times New Roman', serif";
+      return "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    }
     return font ? font.family : "'Merriweather', Georgia, serif";
   });
 
   readonly activeHeadingFontFamily = computed(() => {
     const font = this.activeHeadingFont();
+    if (this.offlineService.isLowDataModeActive() && font && font.provider !== 'system' && !(font.isOffline && font.offlineBlobUrl)) {
+      if (font.category === 'monospace') return "ui-monospace, 'Courier New', monospace";
+      if (font.category === 'serif' || font.category === 'display') return "Georgia, 'Times New Roman', serif";
+      return "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    }
     return font ? font.family : "'Merriweather', Georgia, serif";
   });
 
@@ -115,11 +127,16 @@ export class FontService {
     });
     this.loadTempCachedFonts();
 
-    // Ensure active body and heading fonts are loaded into the page
-    this.ensureFontLoaded(this.activeBodyFont());
-    if (this.activeHeadingFont().id !== this.activeBodyFont().id) {
-      this.ensureFontLoaded(this.activeHeadingFont());
-    }
+    // Ensure active body and heading fonts are loaded into the page (or deferred while Low-Data Mode is active)
+    effect(() => {
+      const lowData = this.offlineService.isLowDataModeActive();
+      if (!lowData) {
+        this.ensureFontLoaded(this.activeBodyFont());
+        if (this.activeHeadingFont().id !== this.activeBodyFont().id) {
+          this.ensureFontLoaded(this.activeHeadingFont());
+        }
+      }
+    });
   }
 
   // --- IndexedDB for Permanent Offline Fonts ---
@@ -130,21 +147,26 @@ export class FontService {
         resolve();
         return;
       }
-      const req = indexedDB.open(this.OFFLINE_FONTS_DB, 1);
-      req.onupgradeneeded = (e: any) => {
-        const db = e.target.result;
-        if (!db.objectStoreNames.contains(this.OFFLINE_FONTS_STORE)) {
-          db.createObjectStore(this.OFFLINE_FONTS_STORE, { keyPath: 'id' });
-        }
-      };
-      req.onsuccess = () => {
-        this.db = req.result;
+      try {
+        const req = indexedDB.open(this.OFFLINE_FONTS_DB, 1);
+        req.onupgradeneeded = (e: any) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(this.OFFLINE_FONTS_STORE)) {
+            db.createObjectStore(this.OFFLINE_FONTS_STORE, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => {
+          this.db = req.result;
+          resolve();
+        };
+        req.onerror = () => {
+          console.warn('Failed to open IndexedDB for offline fonts');
+          resolve();
+        };
+      } catch (err) {
+        console.warn('IndexedDB unavailable for offline fonts:', err);
         resolve();
-      };
-      req.onerror = () => {
-        console.warn('Failed to open IndexedDB for offline fonts');
-        resolve();
-      };
+      }
     });
   }
 
@@ -315,6 +337,9 @@ export class FontService {
     
     // If already offline-injected, no network needed
     if (font.isOffline && font.offlineBlobUrl) return;
+
+    // Skip remote font CSS network fetch when Low-Data Mode / Opera Data Saving is active
+    if (this.offlineService.isLowDataModeActive()) return;
 
     const linkId = `font-link-${font.id}`;
     if (document.getElementById(linkId)) return;

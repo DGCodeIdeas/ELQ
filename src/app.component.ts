@@ -104,6 +104,8 @@ export class AppComponent implements OnInit {
   showToolsMenu = signal(false);
   isFocusMode = signal(false);
   isLoadingSample = signal(false);
+  isDraggingFile = signal(false);
+  private fileDragDepth = 0;
   importStatusMessage = signal<string | null>(null);
 
   // Modal Control Signals
@@ -337,10 +339,18 @@ export class AppComponent implements OnInit {
   }
 
   undo() {
+    if (this.editorComponent) {
+      this.editorComponent.undo();
+      return;
+    }
     document.execCommand('undo');
   }
 
   redo() {
+    if (this.editorComponent) {
+      this.editorComponent.redo();
+      return;
+    }
     document.execCommand('redo');
   }
 
@@ -490,19 +500,38 @@ export class AppComponent implements OnInit {
   async handleImport(event: Event) {
     const input = event.target as HTMLInputElement;
     if (input.files && input.files.length > 0) {
-      const file = input.files[0];
+      const files = Array.from(input.files);
       try {
-        this.importStatusMessage.set(`Importing ${file.name}...`);
-        const result = await this.importService.importFile(file);
-        await this.blockService.createDocumentFromImport(result.title, result.chapters);
-        this.importStatusMessage.set(`Successfully imported "${result.title}"!`);
-        setTimeout(() => this.importStatusMessage.set(null), 4000);
-      } catch (e) {
-        console.error('Import failed', e);
-        this.importStatusMessage.set('Failed to import file. Please ensure it is a valid .md, .txt, or .epub file.');
-        setTimeout(() => this.importStatusMessage.set(null), 5000);
+        await this.importMultipleFiles(files);
       } finally {
         input.value = '';
+      }
+    }
+  }
+
+  handleDragEnter(event: DragEvent) {
+    if (event.dataTransfer?.types?.includes('Files')) {
+      event.preventDefault();
+      this.fileDragDepth++;
+      this.isDraggingFile.set(true);
+    }
+  }
+
+  handleDragOver(event: DragEvent) {
+    if (event.dataTransfer?.types?.includes('Files')) {
+      event.preventDefault();
+      if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = 'copy';
+      }
+    }
+  }
+
+  handleDragLeave(event: DragEvent) {
+    if (event.dataTransfer?.types?.includes('Files')) {
+      event.preventDefault();
+      this.fileDragDepth = Math.max(0, this.fileDragDepth - 1);
+      if (this.fileDragDepth === 0) {
+        this.isDraggingFile.set(false);
       }
     }
   }
@@ -531,23 +560,39 @@ export class AppComponent implements OnInit {
 
   async handleDrop(event: DragEvent) {
     event.preventDefault();
+    this.fileDragDepth = 0;
+    this.isDraggingFile.set(false);
     const files = event.dataTransfer?.files;
     if (files && files.length > 0) {
-      const file = files[0];
+      await this.importMultipleFiles(Array.from(files));
+    }
+  }
+
+  private async importMultipleFiles(files: File[]) {
+    let importedCount = 0;
+    let lastTitle = '';
+    for (const file of files) {
       const lower = file.name.toLowerCase();
-      if (lower.endsWith('.epub') || lower.endsWith('.txt') || lower.endsWith('.md') || lower.endsWith('.markdown')) {
-        try {
-          this.importStatusMessage.set(`Importing ${file.name}...`);
-          const result = await this.importService.importFile(file);
-          await this.blockService.createDocumentFromImport(result.title, result.chapters);
-          this.importStatusMessage.set(`Successfully imported "${result.title}"!`);
-          setTimeout(() => this.importStatusMessage.set(null), 4000);
-        } catch (err) {
-          console.error('Drop import error', err);
-          this.importStatusMessage.set('Import failed. Please check file format.');
-          setTimeout(() => this.importStatusMessage.set(null), 4000);
-        }
+      if (!(lower.endsWith('.epub') || lower.endsWith('.txt') || lower.endsWith('.md') || lower.endsWith('.markdown'))) {
+        continue;
       }
+      try {
+        this.importStatusMessage.set(`Importing ${file.name}...`);
+        const result = await this.importService.importFile(file);
+        await this.blockService.createDocumentFromImport(result.title, result.chapters);
+        importedCount++;
+        lastTitle = result.title;
+      } catch (err) {
+        console.error('Import error', err);
+      }
+    }
+
+    if (importedCount === 1) {
+      this.showToast(`Successfully imported "${lastTitle}"!`);
+    } else if (importedCount > 1) {
+      this.showToast(`Imported ${importedCount} manuscripts into your library.`);
+    } else if (files.length > 0) {
+      this.showToast('Unsupported file format. Supported: .md, .markdown, .txt, .epub.', 5000);
     }
   }
 

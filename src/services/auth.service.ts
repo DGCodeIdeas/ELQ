@@ -1,5 +1,5 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
-import { Auth, GoogleAuthProvider, Unsubscribe, User, onAuthStateChanged, signInWithPopup, signOut as firebaseSignOut } from 'firebase/auth';
+import { Auth, GoogleAuthProvider, Unsubscribe, User, getRedirectResult, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut as firebaseSignOut } from 'firebase/auth';
 import { getDefaultFirebaseContext, resolveFirebaseContext } from '../firebase';
 import { RemoteStorageService } from './remote-storage.service';
 import { StorageProviderService } from './storage-provider.service';
@@ -38,6 +38,7 @@ export class AuthService {
   readonly authReady = signal<boolean>(false);
   readonly isSigningIn = signal<boolean>(false);
   readonly authError = signal<string | null>(null);
+  readonly popupBlockedFallbackPrompt = signal<'google' | 'drive' | null>(null);
   readonly activeFirebaseProjectId = signal<string>(getDefaultFirebaseContext().projectId);
 
   // In-memory only OAuth access token for Google Drive (never persisted to localStorage/sessionStorage)
@@ -109,6 +110,38 @@ export class AuthService {
       this.remoteStorage.clearSessionCache();
       this.authReady.set(false);
 
+      // Recover OAuth/Firebase session seamlessly when returning from a Firefox/mobile redirect flow
+      void getRedirectResult(ctx.auth)
+        .then(result => {
+          if (result) {
+            const credential = GoogleAuthProvider.credentialFromResult(result);
+            if (credential?.accessToken) {
+              this.driveAccessToken.set(credential.accessToken);
+            }
+            this.popupBlockedFallbackPrompt.set(null);
+          }
+        })
+        .catch(err => {
+          if (err?.code && err.code !== 'auth/no-auth-event') {
+            console.warn('Redirect sign-in notice:', err.message || err.code);
+          }
+        });
+
+      const defaultCtx = getDefaultFirebaseContext();
+      if (defaultCtx.auth !== ctx.auth) {
+        void getRedirectResult(defaultCtx.auth)
+          .then(result => {
+            if (result) {
+              const credential = GoogleAuthProvider.credentialFromResult(result);
+              if (credential?.accessToken) {
+                this.driveAccessToken.set(credential.accessToken);
+              }
+              this.popupBlockedFallbackPrompt.set(null);
+            }
+          })
+          .catch(() => {});
+      }
+
       this.unsubscribeAuth = onAuthStateChanged(ctx.auth, async user => {
         this.firebaseUser.set(user);
         if (user) {
@@ -176,6 +209,7 @@ export class AuthService {
   async signInWithGoogle(): Promise<boolean> {
     this.isSigningIn.set(true);
     this.authError.set(null);
+    this.popupBlockedFallbackPrompt.set(null);
     try {
       const cfg = this.storageProvider.config();
       const ctx = await resolveFirebaseContext(
@@ -193,13 +227,16 @@ export class AuthService {
     } catch (err: any) {
       const code = err?.code || '';
       if (code === 'auth/popup-closed-by-user') {
-        this.authError.set('Sign-in popup was closed before completing login.');
-      } else if (code === 'auth/popup-blocked') {
-        this.authError.set('Popup was blocked by your browser. Please allow popups for this site and try again.');
+        this.popupBlockedFallbackPrompt.set('google');
+        this.authError.set('Sign-in popup was closed before completing login. You can also try Redirect Sign-In below.');
+      } else if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request' || code === 'auth/operation-not-supported-in-this-environment') {
+        this.popupBlockedFallbackPrompt.set('google');
+        this.authError.set('Sign-in popup was blocked by your browser, Firefox tracking protection, or Opera Ad Blocker. Allow popups or use Redirect Sign-In below.');
       } else if (code === 'auth/unauthorized-domain') {
         this.authError.set('This domain is not authorized in your Firebase Auth settings.');
       } else {
-        this.authError.set(err?.message || 'Google Sign-In failed. Please try again.');
+        this.popupBlockedFallbackPrompt.set('google');
+        this.authError.set(err?.message || 'Google Sign-In failed. Please try again or use Redirect Sign-In.');
       }
       return false;
     } finally {
@@ -207,9 +244,29 @@ export class AuthService {
     }
   }
 
+  async signInWithGoogleRedirect(): Promise<void> {
+    this.isSigningIn.set(true);
+    this.authError.set(null);
+    this.popupBlockedFallbackPrompt.set(null);
+    try {
+      const cfg = this.storageProvider.config();
+      const ctx = await resolveFirebaseContext(
+        cfg.provider === 'custom_firebase',
+        cfg.customFirebaseConfig
+      );
+      this.activeAuthInstance = ctx.auth;
+      this.activeProviderInstance = ctx.provider;
+      await signInWithRedirect(ctx.auth, ctx.provider);
+    } catch (err: any) {
+      this.isSigningIn.set(false);
+      this.authError.set(err?.message || 'Redirect sign-in failed to initialize.');
+    }
+  }
+
   async connectGoogleDrive(): Promise<string | null> {
     this.isSigningIn.set(true);
     this.authError.set(null);
+    this.popupBlockedFallbackPrompt.set(null);
     try {
       // Use Eloqui's provisioned OAuth Firebase context so Google Drive works regardless of selected DB provider
       const defaultCtx = getDefaultFirebaseContext();
@@ -223,15 +280,30 @@ export class AuthService {
     } catch (err: any) {
       const code = err?.code || '';
       if (code === 'auth/popup-closed-by-user') {
+        this.popupBlockedFallbackPrompt.set('drive');
         this.authError.set('Google Drive connection popup was closed before finishing.');
-      } else if (code === 'auth/popup-blocked') {
-        this.authError.set('Popup was blocked by your browser. Please allow popups and try again.');
+      } else if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request') {
+        this.popupBlockedFallbackPrompt.set('drive');
+        this.authError.set('Popup was blocked by your browser, Firefox tracking protection, or Opera Ad Blocker. Allow popups or use Redirect Sign-In.');
       } else {
         this.authError.set(err?.message || 'Google Drive connection failed.');
       }
       return null;
     } finally {
       this.isSigningIn.set(false);
+    }
+  }
+
+  async connectGoogleDriveRedirect(): Promise<void> {
+    this.isSigningIn.set(true);
+    this.authError.set(null);
+    this.popupBlockedFallbackPrompt.set(null);
+    try {
+      const defaultCtx = getDefaultFirebaseContext();
+      await signInWithRedirect(defaultCtx.auth, defaultCtx.provider);
+    } catch (err: any) {
+      this.isSigningIn.set(false);
+      this.authError.set(err?.message || 'Google Drive redirect sign-in failed.');
     }
   }
 

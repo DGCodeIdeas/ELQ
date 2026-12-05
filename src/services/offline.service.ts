@@ -1,4 +1,4 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { Injectable, signal, computed, effect } from '@angular/core';
 
 export interface CacheEntryInfo {
   name: string;
@@ -6,12 +6,17 @@ export interface CacheEntryInfo {
   estimatedSizeKb: number;
 }
 
+export type OperaBrowserVariant = 'none' | 'opera_desktop' | 'opera_gx' | 'opera_mobile' | 'opera_mini' | 'opera_ios';
+export type OperaDataSavingTier = 'none' | 'standard' | 'high' | 'extreme';
+export type LowDataPreference = 'auto' | 'on' | 'off';
+
 @Injectable({
   providedIn: 'root'
 })
 export class OfflineService {
   private readonly SIMULATE_OFFLINE_KEY = 'eloqui_simulate_offline_mode';
   private readonly MOBILE_BANNER_DISMISSED_KEY = 'eloqui_pwa_mobile_banner_dismissed';
+  private readonly LOW_DATA_PREF_KEY = 'eloqui_low_data_mode';
   private readonly MOBILE_DWELL_MS = 12000;
 
   private swRegistration: ServiceWorkerRegistration | null = null;
@@ -26,9 +31,67 @@ export class OfflineService {
   readonly canInstallPwa = signal<boolean>(false);
   readonly isAppInstalled = signal<boolean>(false);
   readonly isIOS = signal<boolean>(this.detectIOS());
+  readonly isAndroid = signal<boolean>(this.detectAndroid());
+  readonly isFirefox = signal<boolean>(this.detectFirefox());
+  readonly isFirefoxAndroid = computed(() => this.isFirefox() && this.isAndroid());
+  readonly isFirefoxDesktop = computed(() => this.isFirefox() && !this.isAndroid() && !this.isIOS());
+
+  // Opera Family & Data Saving Signals
+  readonly operaVariant = signal<OperaBrowserVariant>(this.detectOperaVariant());
+  readonly isOpera = computed(() => this.operaVariant() !== 'none');
+  readonly isOperaDesktop = computed(() => this.operaVariant() === 'opera_desktop' || this.operaVariant() === 'opera_gx');
+  readonly isOperaGX = computed(() => this.operaVariant() === 'opera_gx');
+  readonly isOperaMobile = computed(() => this.operaVariant() === 'opera_mobile' || this.operaVariant() === 'opera_ios');
+  readonly isOperaMini = computed(() => this.operaVariant() === 'opera_mini');
+  readonly isOperaMiniProxyHeuristic = signal<boolean>(this.detectOperaMiniExtremeHeuristic());
+
+  readonly isNetworkSaveData = signal<boolean>(this.readNetworkSaveData());
+  readonly networkEffectiveType = signal<string>(this.readNetworkEffectiveType());
+  readonly lowDataPreference = signal<LowDataPreference>(this.loadLowDataPreference());
+  readonly extremeFallbackPreview = signal<boolean>(false);
+
+  readonly operaDataSavingTier = computed<OperaDataSavingTier>(() => {
+    if (this.extremeFallbackPreview()) return 'extreme';
+    const variant = this.operaVariant();
+    if (variant === 'opera_mini' && this.isOperaMiniProxyHeuristic()) {
+      return 'extreme';
+    }
+    if (this.isNetworkSaveData() || this.networkEffectiveType() === '2g' || this.networkEffectiveType() === 'slow-2g') {
+      return 'high';
+    }
+    if (variant === 'opera_mini') {
+      return 'high';
+    }
+    if (variant !== 'none') {
+      return 'standard';
+    }
+    return 'none';
+  });
+
+  readonly isLowDataModeActive = computed(() => {
+    const pref = this.lowDataPreference();
+    if (pref === 'on') return true;
+    if (pref === 'off') return false;
+    const tier = this.operaDataSavingTier();
+    return tier === 'high' || tier === 'extreme' || this.isNetworkSaveData();
+  });
+
+  readonly isExtremeModeActive = computed(() => {
+    if (this.extremeFallbackPreview()) return true;
+    if (this.lowDataPreference() === 'off') return false;
+    return this.operaDataSavingTier() === 'extreme';
+  });
+
   readonly showInstallGuide = signal<boolean>(false);
   readonly mobileBannerDwellElapsed = signal<boolean>(false);
   readonly mobileBannerDismissed = signal<boolean>(this.loadMobileBannerDismissed());
+
+  // Storage Persistence & Private Browsing Fallback Signals
+  readonly isStoragePersistent = signal<boolean | null>(null);
+  readonly storagePersistenceSupported = signal<boolean>(
+    typeof navigator !== 'undefined' && !!navigator.storage?.persist
+  );
+  readonly isPrivateStorageFallback = signal<boolean>(false);
 
   // Service Worker Lifecycle & Update Banner
   readonly isServiceWorkerActive = signal<boolean>(false);
@@ -48,11 +111,16 @@ export class OfflineService {
   readonly statusLabel = computed(() => {
     if (this.isSimulatingOffline()) return 'Offline Mode (Manual)';
     if (!this.isDeviceOnline()) return 'Offline (No Connection)';
+    if (this.isExtremeModeActive()) return 'Opera Mini Extreme Fallback';
+    if (this.isLowDataModeActive()) return 'Online (Low-Data Mode)';
     return 'Online (Synced)';
   });
 
   readonly canShowInstallTrigger = computed(() => {
-    return !this.isAppInstalled() && (this.canInstallPwa() || this.isIOS());
+    return (
+      !this.isAppInstalled() &&
+      (this.canInstallPwa() || this.isIOS() || this.isFirefoxDesktop() || this.isFirefoxAndroid() || this.isOpera())
+    );
   });
 
   readonly showMobileInstallBanner = computed(() => {
@@ -60,7 +128,7 @@ export class OfflineService {
       !this.isAppInstalled() &&
       !this.mobileBannerDismissed() &&
       this.mobileBannerDwellElapsed() &&
-      (this.canInstallPwa() || this.isIOS())
+      (this.canInstallPwa() || this.isIOS() || this.isFirefoxAndroid() || this.isOperaMobile() || this.isOperaMini())
     );
   });
 
@@ -69,10 +137,18 @@ export class OfflineService {
   });
 
   constructor() {
+    effect(() => {
+      const lowData = this.isLowDataModeActive();
+      if (typeof document !== 'undefined') {
+        document.documentElement.classList.toggle('low-data-mode', lowData);
+      }
+    });
+
     this.initNetworkListeners();
     this.initServiceWorkerAndPwa();
     this.initMobileDwellTimer();
     this.refreshCacheStats();
+    void this.checkStoragePersistence();
   }
 
   private detectIOS(): boolean {
@@ -81,6 +157,122 @@ export class OfflineService {
     const isAppleMobile = /iphone|ipad|ipod/i.test(ua);
     const isIPadOS = navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1;
     return isAppleMobile || isIPadOS;
+  }
+
+  private detectAndroid(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    return /android/i.test(navigator.userAgent || '');
+  }
+
+  private detectFirefox(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    return /firefox|fxios/i.test(navigator.userAgent || '');
+  }
+
+  private detectOperaVariant(): OperaBrowserVariant {
+    if (typeof navigator === 'undefined') return 'none';
+    const ua = navigator.userAgent || '';
+    if (/opera mini|operamini/i.test(ua)) return 'opera_mini';
+    if (/opios/i.test(ua)) return 'opera_ios';
+    const isOperaUa = /\bopr\/|\bopera\b|opera gx|\bopgx/i.test(ua);
+    if (!isOperaUa) return 'none';
+    if (/android|mobile|opera mobi|opera touch/i.test(ua)) return 'opera_mobile';
+    if (/opera gx|\bopgx/i.test(ua)) return 'opera_gx';
+    return 'opera_desktop';
+  }
+
+  private detectOperaMiniExtremeHeuristic(): boolean {
+    if (typeof navigator === 'undefined' || typeof window === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    if (!/opera mini|operamini/i.test(ua)) return false;
+    // Extreme / OBML proxy mode typically reports Presto or omits Chrome/ServiceWorker/IndexedDB
+    const hasPrestoOrMini = /presto/i.test(ua) || !/chrome\//i.test(ua);
+    const lacksCoreApis = !('indexedDB' in window) || !('serviceWorker' in navigator);
+    return hasPrestoOrMini || lacksCoreApis;
+  }
+
+  private getNetworkConnection(): any {
+    if (typeof navigator === 'undefined') return null;
+    return (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection || null;
+  }
+
+  private readNetworkSaveData(): boolean {
+    try {
+      return Boolean(this.getNetworkConnection()?.saveData);
+    } catch {
+      return false;
+    }
+  }
+
+  private readNetworkEffectiveType(): string {
+    try {
+      return this.getNetworkConnection()?.effectiveType || 'unknown';
+    } catch {
+      return 'unknown';
+    }
+  }
+
+  private loadLowDataPreference(): LowDataPreference {
+    try {
+      const val = localStorage.getItem(this.LOW_DATA_PREF_KEY);
+      if (val === 'auto' || val === 'on' || val === 'off') return val;
+    } catch {}
+    return 'auto';
+  }
+
+  setLowDataPreference(pref: LowDataPreference) {
+    this.lowDataPreference.set(pref);
+    try {
+      localStorage.setItem(this.LOW_DATA_PREF_KEY, pref);
+    } catch {}
+    this.syncLowDataStateToServiceWorker();
+  }
+
+  setExtremeFallbackPreview(enabled: boolean) {
+    this.extremeFallbackPreview.set(enabled);
+  }
+
+  private syncLowDataStateToServiceWorker() {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) {
+        navigator.serviceWorker.controller.postMessage({
+          type: 'SET_LOW_DATA_MODE',
+          enabled: this.isLowDataModeActive()
+        });
+      }
+    } catch {}
+  }
+
+  reportStorageFallback(isFallback: boolean) {
+    if (isFallback) {
+      this.isPrivateStorageFallback.set(true);
+    }
+  }
+
+  async checkStoragePersistence(): Promise<boolean> {
+    if (typeof navigator === 'undefined' || !navigator.storage?.persisted) {
+      return false;
+    }
+    try {
+      const persisted = await navigator.storage.persisted();
+      this.isStoragePersistent.set(persisted);
+      return persisted;
+    } catch {
+      return false;
+    }
+  }
+
+  async requestStoragePersistence(): Promise<boolean> {
+    if (typeof navigator === 'undefined' || !navigator.storage?.persist) {
+      return false;
+    }
+    try {
+      const granted = await navigator.storage.persist();
+      this.isStoragePersistent.set(granted);
+      return granted;
+    } catch {
+      return false;
+    }
   }
 
   private loadSimulatedOfflineState(): boolean {
@@ -133,6 +325,17 @@ export class OfflineService {
       window.matchMedia('(display-mode: standalone)').addEventListener('change', updateDisplayMode);
       window.matchMedia('(display-mode: window-controls-overlay)').addEventListener('change', updateDisplayMode);
     } catch {}
+
+    const conn = this.getNetworkConnection();
+    if (conn && typeof conn.addEventListener === 'function') {
+      try {
+        conn.addEventListener('change', () => {
+          this.isNetworkSaveData.set(this.readNetworkSaveData());
+          this.networkEffectiveType.set(this.readNetworkEffectiveType());
+          this.syncLowDataStateToServiceWorker();
+        });
+      } catch {}
+    }
   }
 
   private initServiceWorkerAndPwa() {
@@ -188,6 +391,7 @@ export class OfflineService {
 
       navigator.serviceWorker.ready.then(() => {
         this.isServiceWorkerActive.set(true);
+        this.syncLowDataStateToServiceWorker();
         void this.warmLoadedShellAssets();
         if (document.readyState !== 'complete') {
           window.addEventListener('load', () => {
@@ -200,6 +404,7 @@ export class OfflineService {
 
   private async warmLoadedShellAssets(): Promise<void> {
     if (typeof window === 'undefined' || !('caches' in window)) return;
+    if (this.isLowDataModeActive()) return;
     try {
       const origin = window.location.origin;
       const urls = new Set<string>();
@@ -232,7 +437,7 @@ export class OfflineService {
       }
 
       if (urls.size > 0) {
-        const cache = await caches.open('eloqui-pwa-assets-v3');
+        const cache = await caches.open('eloqui-pwa-assets-v4');
         await Promise.all(
           Array.from(urls).map(async (url) => {
             try {
@@ -260,7 +465,7 @@ export class OfflineService {
   }
 
   async installOrGuide(): Promise<boolean> {
-    if (this.canInstallPwa() && this.deferredInstallPrompt()) {
+    if (!this.isFirefox() && !this.isOperaMini() && this.canInstallPwa() && this.deferredInstallPrompt()) {
       return this.triggerPwaInstall();
     }
     this.showInstallGuide.set(true);

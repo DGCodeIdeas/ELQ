@@ -635,13 +635,18 @@ export class BackupService {
       throw new Error(urlData.error || `Unable to initialize ${provider} OAuth flow.`);
     }
 
-    const popup = window.open(
-      urlData.url,
-      `eloqui_${provider}_oauth`,
-      'width=560,height=700,resizable=yes,scrollbars=yes'
-    );
+    let popup: Window | null = null;
+    try {
+      popup = window.open(
+        urlData.url,
+        `eloqui_${provider}_oauth`,
+        'width=560,height=700,resizable=yes,scrollbars=yes'
+      );
+    } catch {
+      popup = null;
+    }
     if (!popup) {
-      throw new Error('OAuth popup was blocked by your browser. Please allow popups for this site and try again.');
+      throw new Error('OAuth popup was blocked by your browser or Firefox tracking protection. Please allow popups in the address bar and try again.');
     }
 
     const handoffCode = await new Promise<string>((resolve, reject) => {

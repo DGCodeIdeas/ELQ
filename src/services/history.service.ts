@@ -1,4 +1,5 @@
 import { Injectable, signal, inject } from '@angular/core';
+import { OfflineService } from './offline.service';
 
 export interface DocumentSnapshot {
   id: string;
@@ -24,10 +25,15 @@ export interface DiffSegment {
   providedIn: 'root'
 })
 export class HistoryService {
+  private offlineService = inject(OfflineService);
+
   private dbName = 'EloquiSnapshotsDB';
   private storeName = 'snapshots';
   private version = 1;
   private db: IDBDatabase | null = null;
+  private initPromise: Promise<IDBDatabase | null> | null = null;
+  private useMemoryFallback = false;
+  private memorySnapshots = new Map<string, DocumentSnapshot>();
 
   // Reactive state of snapshots for the active document
   readonly currentSnapshots = signal<DocumentSnapshot[]>([]);
@@ -40,31 +46,51 @@ export class HistoryService {
   private autoMilestoneTimer: any = null;
 
   constructor() {
-    this.initDB();
+    void this.initDB();
   }
 
-  private initDB(): Promise<IDBDatabase> {
-    if (this.db) return Promise.resolve(this.db);
-    return new Promise((resolve, reject) => {
-      if (typeof indexedDB === 'undefined') {
-        return reject(new Error('IndexedDB not supported'));
-      }
-      const request = indexedDB.open(this.dbName, this.version);
+  private activateMemoryFallback() {
+    this.useMemoryFallback = true;
+    this.offlineService.reportStorageFallback(true);
+  }
 
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        this.db = request.result;
-        resolve(this.db);
-      };
-      request.onupgradeneeded = (event: any) => {
-        const db = event.target.result;
-        if (!db.objectStoreNames.contains(this.storeName)) {
-          const store = db.createObjectStore(this.storeName, { keyPath: 'id' });
-          store.createIndex('by_documentId', 'documentId', { unique: false });
-          store.createIndex('by_timestamp', 'timestamp', { unique: false });
-        }
-      };
+  private initDB(): Promise<IDBDatabase | null> {
+    if (this.db) return Promise.resolve(this.db);
+    if (this.useMemoryFallback) return Promise.resolve(null);
+    if (this.initPromise) return this.initPromise;
+
+    this.initPromise = new Promise((resolve) => {
+      if (typeof indexedDB === 'undefined') {
+        this.activateMemoryFallback();
+        resolve(null);
+        return;
+      }
+      try {
+        const request = indexedDB.open(this.dbName, this.version);
+
+        request.onerror = () => {
+          this.activateMemoryFallback();
+          resolve(null);
+        };
+        request.onsuccess = () => {
+          this.db = request.result;
+          resolve(this.db);
+        };
+        request.onupgradeneeded = (event: any) => {
+          const db = event.target.result;
+          if (!db.objectStoreNames.contains(this.storeName)) {
+            const store = db.createObjectStore(this.storeName, { keyPath: 'id' });
+            store.createIndex('by_documentId', 'documentId', { unique: false });
+            store.createIndex('by_timestamp', 'timestamp', { unique: false });
+          }
+        };
+      } catch {
+        this.activateMemoryFallback();
+        resolve(null);
+      }
     });
+
+    return this.initPromise;
   }
 
   async loadSnapshots(documentId: string): Promise<DocumentSnapshot[]> {
@@ -73,24 +99,40 @@ export class HistoryService {
       return [];
     }
     const db = await this.initDB();
-    return new Promise((resolve) => {
-      const tx = db.transaction(this.storeName, 'readonly');
-      const store = tx.objectStore(this.storeName);
-      const index = store.index('by_documentId');
-      const req = index.getAll(documentId);
+    if (!db || this.useMemoryFallback) {
+      const list = Array.from(this.memorySnapshots.values())
+        .filter(s => s.documentId === documentId)
+        .sort((a, b) => b.timestamp - a.timestamp);
+      this.currentSnapshots.set(list);
+      if (list.length > 0 && !this.activeSnapshot()) {
+        this.activeSnapshot.set(list[0]);
+      }
+      return list;
+    }
 
-      req.onsuccess = () => {
-        const list: DocumentSnapshot[] = (req.result || []).sort((a, b) => b.timestamp - a.timestamp);
-        this.currentSnapshots.set(list);
-        if (list.length > 0 && !this.activeSnapshot()) {
-          this.activeSnapshot.set(list[0]);
-        }
-        resolve(list);
-      };
-      req.onerror = () => {
-        console.warn('Failed to load snapshots:', req.error);
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(this.storeName, 'readonly');
+        const store = tx.objectStore(this.storeName);
+        const index = store.index('by_documentId');
+        const req = index.getAll(documentId);
+
+        req.onsuccess = () => {
+          const list: DocumentSnapshot[] = (req.result || []).sort((a, b) => b.timestamp - a.timestamp);
+          this.currentSnapshots.set(list);
+          if (list.length > 0 && !this.activeSnapshot()) {
+            this.activeSnapshot.set(list[0]);
+          }
+          resolve(list);
+        };
+        req.onerror = () => {
+          console.warn('Failed to load snapshots:', req.error);
+          resolve([]);
+        };
+      } catch {
+        this.activateMemoryFallback();
         resolve([]);
-      };
+      }
     });
   }
 
@@ -126,51 +168,103 @@ export class HistoryService {
       name: snapshotName
     };
 
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(this.storeName, 'readwrite');
-      const store = tx.objectStore(this.storeName);
-      const req = store.put(snapshot);
+    const recordSuccess = () => {
+      this.currentSnapshots.update(prev => [snapshot, ...prev]);
+      this.activeSnapshot.set(snapshot);
+      this.lastAutoWordCount = wordCount;
+      this.lastAutoTimestamp = Date.now();
+    };
 
-      req.onsuccess = () => {
-        this.currentSnapshots.update(prev => [snapshot, ...prev]);
-        this.activeSnapshot.set(snapshot);
-        this.lastAutoWordCount = wordCount;
-        this.lastAutoTimestamp = Date.now();
-        // Prune excessive snapshots (keep up to 50 auto milestones, keep all manual)
-        this.pruneOldSnapshots(params.documentId);
+    if (!db || this.useMemoryFallback) {
+      this.memorySnapshots.set(snapshot.id, snapshot);
+      recordSuccess();
+      return snapshot;
+    }
+
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(this.storeName, 'readwrite');
+        const store = tx.objectStore(this.storeName);
+        const req = store.put(snapshot);
+
+        req.onsuccess = () => {
+          recordSuccess();
+          void this.pruneOldSnapshots(params.documentId);
+          resolve(snapshot);
+        };
+        req.onerror = () => {
+          this.activateMemoryFallback();
+          this.memorySnapshots.set(snapshot.id, snapshot);
+          recordSuccess();
+          resolve(snapshot);
+        };
+      } catch {
+        this.activateMemoryFallback();
+        this.memorySnapshots.set(snapshot.id, snapshot);
+        recordSuccess();
         resolve(snapshot);
-      };
-      req.onerror = () => reject(req.error);
+      }
     });
   }
 
   async deleteSnapshot(id: string): Promise<void> {
     const db = await this.initDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(this.storeName, 'readwrite');
-      const store = tx.objectStore(this.storeName);
-      const req = store.delete(id);
+    const updateSignals = () => {
+      this.currentSnapshots.update(list => list.filter(s => s.id !== id));
+      if (this.activeSnapshot()?.id === id) {
+        const rem = this.currentSnapshots();
+        this.activeSnapshot.set(rem.length > 0 ? rem[0] : null);
+      }
+    };
 
-      req.onsuccess = () => {
-        this.currentSnapshots.update(list => list.filter(s => s.id !== id));
-        if (this.activeSnapshot()?.id === id) {
-          const rem = this.currentSnapshots();
-          this.activeSnapshot.set(rem.length > 0 ? rem[0] : null);
-        }
+    if (!db || this.useMemoryFallback) {
+      this.memorySnapshots.delete(id);
+      updateSignals();
+      return;
+    }
+
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(this.storeName, 'readwrite');
+        const store = tx.objectStore(this.storeName);
+        const req = store.delete(id);
+
+        req.onsuccess = () => {
+          updateSignals();
+          resolve();
+        };
+        req.onerror = () => {
+          this.memorySnapshots.delete(id);
+          updateSignals();
+          resolve();
+        };
+      } catch {
+        this.memorySnapshots.delete(id);
+        updateSignals();
         resolve();
-      };
-      req.onerror = () => reject(req.error);
+      }
     });
   }
 
   async clearSnapshots(documentId: string): Promise<void> {
     const list = await this.loadSnapshots(documentId);
     const db = await this.initDB();
-    const tx = db.transaction(this.storeName, 'readwrite');
-    const store = tx.objectStore(this.storeName);
-    for (const s of list) {
-      store.delete(s.id);
+    if (!db || this.useMemoryFallback) {
+      for (const s of list) {
+        this.memorySnapshots.delete(s.id);
+      }
+      this.currentSnapshots.set([]);
+      this.activeSnapshot.set(null);
+      return;
     }
+
+    try {
+      const tx = db.transaction(this.storeName, 'readwrite');
+      const store = tx.objectStore(this.storeName);
+      for (const s of list) {
+        store.delete(s.id);
+      }
+    } catch {}
     this.currentSnapshots.set([]);
     this.activeSnapshot.set(null);
   }

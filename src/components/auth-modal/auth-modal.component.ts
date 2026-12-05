@@ -152,14 +152,26 @@ import {
                     >
                       <div callout-actions>
                         @if (remote.type === 'google_drive') {
-                          <app-ui-button
-                            variant="primary"
-                            size="xs"
-                            [loading]="authService.isSigningIn()"
-                            (click)="connectGoogleDriveFromAuth()"
-                          >
-                            Sign in with Google
-                          </app-ui-button>
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <app-ui-button
+                              variant="primary"
+                              size="xs"
+                              [loading]="authService.isSigningIn()"
+                              (click)="connectGoogleDriveFromAuth()"
+                            >
+                              Sign in with Google
+                            </app-ui-button>
+                            @if (authService.popupBlockedFallbackPrompt() === 'drive') {
+                              <app-ui-button
+                                variant="outline"
+                                size="xs"
+                                [disabled]="authService.isSigningIn()"
+                                (click)="connectGoogleDriveRedirectFromAuth()"
+                              >
+                                Use Redirect
+                              </app-ui-button>
+                            }
+                          </div>
                         } @else if (remote.type === 'onedrive' || remote.type === 'dropbox') {
                           <app-ui-button
                             variant="primary"
@@ -271,6 +283,27 @@ import {
                       <span>Signing in with Google...</span>
                     }
                   </app-ui-button>
+
+                  @if (authService.popupBlockedFallbackPrompt() === 'google') {
+                    <app-ui-button
+                      variant="outline"
+                      size="sm"
+                      [fullWidth]="true"
+                      [disabled]="authService.isSigningIn()"
+                      (click)="handleGoogleRedirectSignIn()"
+                    >
+                      Continue via Full-Page Redirect (Browser / Mobile Fallback)
+                    </app-ui-button>
+                  } @else {
+                    <button
+                      type="button"
+                      [disabled]="authService.isSigningIn()"
+                      (click)="handleGoogleRedirectSignIn()"
+                      class="text-[11px] text-ink-muted hover:text-accent-text underline cursor-pointer transition-colors"
+                    >
+                      Popup blocked by Firefox, Opera Ad Blocker, or strict privacy? Use redirect sign-in
+                    </button>
+                  }
                 </app-ui-container>
               } @else {
                 <!-- Cloud Sync Control Card -->
@@ -888,6 +921,11 @@ export class AuthModalComponent {
     await this.authService.signInWithGoogle();
   }
 
+  async handleGoogleRedirectSignIn() {
+    this.syncSuccessNotice.set(null);
+    await this.authService.signInWithGoogleRedirect();
+  }
+
   async syncNow() {
     this.syncSuccessNotice.set(null);
     await this.blockService.syncWithCloud(undefined, { isManual: true });
@@ -905,6 +943,12 @@ export class AuthModalComponent {
     } else if (this.authService.authError()) {
       this.remoteSyncError.set(this.authService.authError()!);
     }
+  }
+
+  async connectGoogleDriveRedirectFromAuth() {
+    this.syncSuccessNotice.set(null);
+    this.remoteSyncError.set(null);
+    await this.authService.connectGoogleDriveRedirect();
   }
 
   async connectOAuthFromAuth(remoteId: string, provider: 'dropbox' | 'onedrive') {

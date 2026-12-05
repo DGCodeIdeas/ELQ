@@ -6,6 +6,7 @@ import { HistoryService, DocumentSnapshot } from './history.service';
 import { AuthService } from './auth.service';
 import { RemoteStorageService } from './remote-storage.service';
 import { StorageProviderService } from './storage-provider.service';
+import { OfflineService } from './offline.service';
 import JSZip from 'jszip';
 
 export const DEFAULT_SENSITIVE_TERMS = [
@@ -87,6 +88,7 @@ export function blocksToHtml(blocks: Block[]): string {
 export class BlockService {
   private storage = inject(StorageService);
   private authService = inject(AuthService);
+  private offlineService = inject(OfflineService);
   storageProvider = inject(StorageProviderService);
   remoteStorage = inject(RemoteStorageService);
   ragService = inject(RagService);
@@ -299,6 +301,10 @@ export class BlockService {
       }
 
       if (uid && uid !== this.lastSyncedUid) {
+        if (this.offlineService.isLowDataModeActive()) {
+          this.remoteStorage.syncStatus.set('paused');
+          return;
+        }
         this.lastSyncedUid = uid;
         void this.syncWithCloud(uid, { isManual: false });
       } else if (!uid) {
@@ -310,6 +316,7 @@ export class BlockService {
     effect(() => {
       const doc = this.currentDoc();
       const providerCfg = this.storageProvider.config();
+      const isLowData = this.offlineService.isLowDataModeActive();
       if (doc) {
         this.saveStatus.set('saving');
         if (this.saveTimer) clearTimeout(this.saveTimer);
@@ -327,11 +334,11 @@ export class BlockService {
           });
         }, 1200);
 
-        // Separate, longer quota-safe remote Firebase debounce
+        // Separate, longer quota-safe remote Firebase debounce (paused automatically in Low-Data Mode)
         if (this.remoteSaveTimer) clearTimeout(this.remoteSaveTimer);
         const uid = this.authService.cloudUid();
         const autoPolicy = this.storageProvider.canPerformAutoFirebaseWrite();
-        if (uid && autoPolicy.allowed) {
+        if (uid && autoPolicy.allowed && !isLowData) {
           const remoteDebounceMs = Math.max(5000, providerCfg.idleDebounceSeconds * 1000);
           this.remoteSaveTimer = setTimeout(() => {
             this.remoteStorage.saveRemoteDocument(uid, doc, { isManual: false }).catch(err => {
@@ -342,16 +349,17 @@ export class BlockService {
           if (this.storageProvider.isDailyLimitReached()) {
             this.remoteStorage.syncStatus.set('capped');
             this.remoteStorage.writeLimitNotice.set(autoPolicy.reason || 'Daily write limit reached');
-          } else if (providerCfg.firebaseSyncMode === 'manual_only') {
+          } else if (providerCfg.firebaseSyncMode === 'manual_only' || isLowData) {
             this.remoteStorage.syncStatus.set('paused');
           }
         }
       }
     });
 
-    // Throttled Idle RAG Indexing Trigger (waits 5s after user stops editing, only if content changed)
+    // Throttled Idle RAG Indexing Trigger (waits 5s after user stops editing; skipped in Extreme fallback mode)
     effect(() => {
         const doc = this.currentDoc();
+        if (this.offlineService.isExtremeModeActive()) return;
         if (doc && doc.chapters && doc.chapters.length > 0) {
             // Compute a light signature of chapter lengths and titles
             const signature = doc.chapters.map(c => `${c.id}:${c.title}:${c.content.length}`).join('|');

@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ExportFormat, ExportScope, ExportService } from '../../services/export.service';
 import { BlockService } from '../../services/block.service';
+import { copyTextSafely } from '../../utils/clipboard.util';
 import {
   AlertCalloutComponent,
   ButtonComponent,
@@ -496,21 +497,14 @@ export class ExportModalComponent implements OnInit {
 
   async copyToClipboard() {
     const text = this.previewData().content;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
+    const copied = await copyTextSafely(text);
+    if (copied) {
+      this.isCopied.set(true);
+      if (this.copyTimer) clearTimeout(this.copyTimer);
+      this.copyTimer = setTimeout(() => {
+        this.isCopied.set(false);
+      }, 2500);
     }
-    this.isCopied.set(true);
-    if (this.copyTimer) clearTimeout(this.copyTimer);
-    this.copyTimer = setTimeout(() => {
-      this.isCopied.set(false);
-    }, 2500);
   }
 
   printDocument() {

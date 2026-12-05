@@ -8,6 +8,7 @@ import {
   RadiusScaleId
 } from '../../services/design-system.service';
 import { ThemeMode, ThemeService } from '../../services/theme.service';
+import { copyTextSafely } from '../../utils/clipboard.util';
 import {
   AlertCalloutComponent,
   ButtonComponent,
@@ -661,17 +662,10 @@ export class DesignSystemModalComponent {
 
   async copySnippet() {
     const text = this.activeSnippet();
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
+    const copied = await copyTextSafely(text);
+    if (copied) {
+      this.snippetCopied.set(true);
+      setTimeout(() => this.snippetCopied.set(false), 2000);
     }
-    this.snippetCopied.set(true);
-    setTimeout(() => this.snippetCopied.set(false), 2000);
   }
 }

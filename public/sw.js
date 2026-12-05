@@ -1,6 +1,8 @@
-const CACHE_NAME = 'eloqui-pwa-shell-v3';
-const ASSET_CACHE = 'eloqui-pwa-assets-v3';
+const CACHE_NAME = 'eloqui-pwa-shell-v4';
+const ASSET_CACHE = 'eloqui-pwa-assets-v4';
 const FONT_CACHE = 'eloqui-fonts-cache';
+
+let swLowDataMode = false;
 
 const STATIC_PRECACHE = [
   '/',
@@ -54,7 +56,13 @@ self.addEventListener('message', (event) => {
     return;
   }
 
+  if (event.data.type === 'SET_LOW_DATA_MODE') {
+    swLowDataMode = Boolean(event.data.enabled);
+    return;
+  }
+
   if (event.data.type === 'CACHE_URLS' && Array.isArray(event.data.urls)) {
+    if (swLowDataMode) return;
     const urls = event.data.urls.filter((u) => typeof u === 'string' && u.length > 0);
     event.waitUntil(
       caches.open(ASSET_CACHE).then(async (cache) => {
@@ -98,7 +106,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Font assets (Google Fonts, Bunny, Fontshare, WOFF2) -> Cache First
+  const isSaveDataRequest = swLowDataMode || event.request.headers.get('Save-Data') === 'on';
+
+  // 2. Font assets (Google Fonts, Bunny, Fontshare, WOFF2) -> Cache First (skip remote network download under Save-Data)
   if (
     url.hostname.includes('fonts.googleapis.com') ||
     url.hostname.includes('fonts.gstatic.com') ||
@@ -111,6 +121,11 @@ self.addEventListener('fetch', (event) => {
         const cachedResponse = await cache.match(event.request);
         if (cachedResponse) {
           return cachedResponse;
+        }
+        if (isSaveDataRequest) {
+          return new Response('/* Skipped remote font fetch in Save-Data / Low-Data Mode */', {
+            headers: { 'Content-Type': 'text/css' }
+          });
         }
         try {
           const networkResponse = await fetch(event.request);
@@ -173,13 +188,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (isSameOrigin && isStaticExt) {
+  if ((isSameOrigin && isStaticExt) || url.hostname === 'cdn.tailwindcss.com') {
     event.respondWith(
       caches.open(ASSET_CACHE).then(async (cache) => {
         const cached = await cache.match(event.request);
+        if (cached && isSaveDataRequest) {
+          return cached;
+        }
         const networkPromise = fetch(event.request)
           .then((res) => {
-            if (res.ok) {
+            if (res.ok || res.type === 'opaque') {
               cache.put(event.request, res.clone());
             }
             return res;

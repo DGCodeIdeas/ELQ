@@ -66,6 +66,78 @@ import { BlockService } from '../../services/block.service';
             </button>
           </div>
 
+          <!-- Private Browsing Fallback Warning -->
+          @if (offlineService.isPrivateStorageFallback()) {
+            <div class="p-3 rounded-ds-lg bg-status-warning-soft border border-status-warning-border text-status-warning-text flex items-start gap-2.5">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 mt-0.5">
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+              <div class="text-[11px] leading-relaxed">
+                <span class="font-bold block">Session Memory Mode (Restricted Storage)</span>
+                Your browser restricted persistent IndexedDB storage (such as Private Browsing or Opera Mini Extreme proxy). Manuscripts stay editable in session memory—export or download before closing this window.
+              </div>
+            </div>
+          }
+
+          <!-- Opera & Low-Data Mode Controls -->
+          <div class="p-3.5 rounded-ds-lg bg-elevated border border-hairline space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-ink">Opera Data Saving &amp; Low-Data Mode</div>
+                <div class="text-[11px] text-ink-secondary mt-0.5">
+                  @if (offlineService.isOperaMini()) {
+                    Opera Mini detected · Tier: {{ offlineService.operaDataSavingTier() | titlecase }}
+                  } @else if (offlineService.isOperaMobile()) {
+                    Opera Mobile detected · {{ offlineService.isLowDataModeActive() ? 'Low-Data active' : 'Standard mode' }}
+                  } @else if (offlineService.isOperaDesktop()) {
+                    {{ offlineService.isOperaGX() ? 'Opera GX' : 'Opera Desktop' }} detected · {{ offlineService.isLowDataModeActive() ? 'Low-Data active' : 'Full fidelity' }}
+                  } @else {
+                    {{ offlineService.isNetworkSaveData() ? 'Browser Save-Data signal active' : 'Network normal' }} · {{ offlineService.isLowDataModeActive() ? 'Low-Data active' : 'Full fonts & auto-sync' }}
+                  }
+                </div>
+              </div>
+
+              <!-- Tri-State Low-Data Mode Selector -->
+              <div class="flex items-center gap-1 p-1 rounded-ds-md bg-subtle border border-hairline shrink-0" role="group" aria-label="Low-Data Mode preference">
+                <button
+                  type="button"
+                  (click)="offlineService.setLowDataPreference('auto')"
+                  [class]="'min-h-[34px] px-2.5 rounded-ds-sm text-[11px] font-semibold cursor-pointer whitespace-nowrap ' +
+                    (offlineService.lowDataPreference() === 'auto' ? 'bg-surface text-ink shadow-ds-xs' : 'text-ink-secondary hover:text-ink')"
+                >
+                  Auto
+                </button>
+                <button
+                  type="button"
+                  (click)="offlineService.setLowDataPreference('on')"
+                  [class]="'min-h-[34px] px-2.5 rounded-ds-sm text-[11px] font-semibold cursor-pointer whitespace-nowrap ' +
+                    (offlineService.lowDataPreference() === 'on' ? 'bg-surface text-ink shadow-ds-xs' : 'text-ink-secondary hover:text-ink')"
+                >
+                  Low Data
+                </button>
+                <button
+                  type="button"
+                  (click)="offlineService.setLowDataPreference('off')"
+                  [class]="'min-h-[34px] px-2.5 rounded-ds-sm text-[11px] font-semibold cursor-pointer whitespace-nowrap ' +
+                    (offlineService.lowDataPreference() === 'off' ? 'bg-surface text-ink shadow-ds-xs' : 'text-ink-secondary hover:text-ink')"
+                >
+                  Full
+                </button>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-hairline flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-secondary">
+              <span>Low-Data skips remote webfont downloads, blurs, and background cloud sync.</span>
+              <button
+                type="button"
+                (click)="offlineService.setExtremeFallbackPreview(!offlineService.extremeFallbackPreview())"
+                class="min-h-[34px] px-2.5 py-1 rounded-ds-md bg-surface border border-hairline-strong hover:bg-subtle text-ink font-semibold cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {{ offlineService.extremeFallbackPreview() ? 'Exit Extreme Composer' : 'Use Extreme Composer' }}
+              </button>
+            </div>
+          </div>
+
           <!-- PWA App Install & Runtime Mode Card -->
           <div class="p-3.5 bg-accent-soft rounded-ds-lg border border-accent-border flex items-center justify-between gap-3">
             <div class="min-w-0">
@@ -75,10 +147,20 @@ import { BlockService } from '../../services/block.service';
               <div class="text-[11px] text-ink-secondary mt-0.5">
                 @if (offlineService.isAppInstalled()) {
                   Installed on device with app shortcuts, file handling, and standalone frame.
-                } @else if (offlineService.canInstallPwa()) {
+                } @else if (offlineService.canInstallPwa() && !offlineService.isFirefox() && !offlineService.isOperaMini()) {
                   Install for offline desktop/mobile window, shortcuts, and direct file opening.
+                } @else if (offlineService.isOperaMini()) {
+                  Open Opera O menu &gt; Add to Home screen / Speed Dial for lightweight data-saving access.
+                } @else if (offlineService.isOperaMobile()) {
+                  Open Opera menu &gt; Home screen / Install app (switch Data Savings Off during install if needed).
+                } @else if (offlineService.isOperaDesktop()) {
+                  Click the address bar Install icon, or Opera Menu &gt; Page &gt; Install Eloqui (or pin in Sidebar).
+                } @else if (offlineService.isFirefoxAndroid()) {
+                  Open Firefox menu &gt; Install / Add to Home screen for offline Android launch.
+                } @else if (offlineService.isFirefoxDesktop()) {
+                  Use Firefox 138+ Add tab to taskbar, or Pin Tab for dedicated offline access.
                 } @else if (offlineService.isIOS()) {
-                  Use Safari Share &gt; Add to Home Screen for full-screen standalone mode.
+                  Use Share &gt; Add to Home Screen for full-screen standalone mode.
                 } @else {
                   Install via browser address bar or view step-by-step installation guide.
                 }
@@ -91,7 +173,7 @@ import { BlockService } from '../../services/block.service';
                 (click)="offlineService.installOrGuide()"
                 class="ds-focus-ring min-h-[38px] px-3 py-1.5 bg-accent hover:bg-accent-hover text-accent-fg rounded-ds-md font-bold text-[11px] shadow-ds-xs cursor-pointer whitespace-nowrap shrink-0"
               >
-                {{ offlineService.canInstallPwa() ? 'Install App' : 'Install Guide' }}
+                {{ offlineService.canInstallPwa() && !offlineService.isFirefox() && !offlineService.isOperaMini() ? 'Install App' : 'Install Guide' }}
               </button>
             } @else {
               <span class="px-2.5 py-1 rounded-ds-sm bg-surface border border-hairline text-[10px] font-bold text-status-success-text whitespace-nowrap shrink-0">
@@ -99,6 +181,37 @@ import { BlockService } from '../../services/block.service';
               </span>
             }
           </div>
+
+          <!-- Persistent Storage Protection Row -->
+          @if (offlineService.storagePersistenceSupported() && !offlineService.isPrivateStorageFallback()) {
+            <div class="p-3 rounded-ds-lg bg-elevated border border-hairline flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="font-bold text-ink flex items-center gap-1.5">
+                  <span>IndexedDB Storage Protection</span>
+                  @if (offlineService.isStoragePersistent() === true) {
+                    <span class="px-1.5 py-0.5 rounded bg-status-success-soft text-status-success-text text-[10px] font-bold">Protected</span>
+                  } @else {
+                    <span class="px-1.5 py-0.5 rounded bg-subtle text-ink-muted text-[10px] font-semibold">Standard</span>
+                  }
+                </div>
+                <div class="text-[11px] text-ink-secondary mt-0.5">
+                  {{ offlineService.isStoragePersistent() === true
+                    ? 'Browser granted persistent storage so local manuscripts are shielded from automatic cleanup.'
+                    : 'Request persistent browser storage so drafts stay protected during low device space.' }}
+                </div>
+              </div>
+
+              @if (offlineService.isStoragePersistent() !== true) {
+                <button
+                  type="button"
+                  (click)="offlineService.requestStoragePersistence()"
+                  class="ds-focus-ring min-h-[36px] px-2.5 py-1 rounded-ds-md bg-surface border border-hairline-strong hover:bg-subtle text-ink font-semibold text-[11px] cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Protect Storage
+                </button>
+              }
+            </div>
+          }
 
           <!-- Service Worker Update Row -->
           @if (offlineService.updateAvailable()) {
@@ -151,7 +264,7 @@ import { BlockService } from '../../services/block.service';
               </div>
               <div class="flex items-center gap-2">
                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-status-success-text shrink-0"><polyline points="20 6 9 17 4 12" /></svg>
-                <span>Direct OS file opening for .md, .markdown, .txt, and .epub files</span>
+                <span>Drag-and-drop &amp; file opening for .md, .markdown, .txt, and .epub files</span>
               </div>
               <div class="flex items-center gap-2">
                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-status-success-text shrink-0"><polyline points="20 6 9 17 4 12" /></svg>

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AiService } from '../../services/ai.service';
 import { BlockService } from '../../services/block.service';
 import { ModelService } from '../../services/model.service';
+import { copyTextSafely } from '../../utils/clipboard.util';
 import { 
   DOCUMENT_TYPES, 
   PARAPHRASE_STYLES, 
@@ -837,14 +838,16 @@ export class ParaphraseModalComponent implements OnInit, OnChanges {
     this.undo.emit();
   }
 
-  copyAlternative(text: string) {
-    navigator.clipboard.writeText(text);
-    this.copiedText.set(text);
-    setTimeout(() => {
-      if (this.copiedText() === text) {
-        this.copiedText.set(null);
-      }
-    }, 2000);
+  async copyAlternative(text: string) {
+    const copied = await copyTextSafely(text);
+    if (copied) {
+      this.copiedText.set(text);
+      setTimeout(() => {
+        if (this.copiedText() === text) {
+          this.copiedText.set(null);
+        }
+      }, 2000);
+    }
   }
 
   // Word-level diff calculation

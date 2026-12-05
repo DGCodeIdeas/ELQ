@@ -299,8 +299,95 @@
         [style.fontFamily]="fontService.activeHeadingFontFamily()"
       />
 
-      <!-- Active Chapter Content (Redacted View or Editable Editor) -->
-      @if (showRedactedPreview() && !blockService.isUncensored()) {
+      <!-- Active Chapter Content (Opera Mini Extreme Fallback, Redacted View, or Live Rich Editor) -->
+      @if (offlineService.isExtremeModeActive()) {
+        <div class="space-y-5 font-sans" data-testid="opera-mini-extreme-workspace">
+          <!-- 1. Guidance Banner explaining Extreme proxy limits & High/Off upgrade -->
+          <div class="p-4 rounded-ds-lg bg-status-warning-soft border border-status-warning-border text-status-warning-text space-y-2">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="space-y-1">
+                <div class="text-xs font-bold">Opera Mini Extreme / Lightweight Mode Active</div>
+                <p class="text-[11px] leading-relaxed">
+                  Opera Mini's Extreme Data Saving proxy restricts live rich-text DOM editing and persistent browser databases. Switch <span class="font-semibold">Opera O Menu &gt; Data Savings</span> to <span class="font-semibold">High</span> or <span class="font-semibold">Off</span> for live formatting, AI tools, and AES-256 IndexedDB sync.
+                </p>
+              </div>
+              <button
+                type="button"
+                (click)="exitExtremeFallbackMode()"
+                class="ds-focus-ring min-h-[44px] px-3 py-2 rounded-ds-md bg-surface border border-hairline-strong hover:bg-subtle text-ink text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Use Full Rich Editor
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. Lightweight Native Textarea Composer + Direct Download Controls -->
+          <div class="p-4 rounded-ds-lg bg-elevated border border-hairline space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-ink">Lightweight Draft Composer</div>
+                <div class="text-[11px] text-ink-secondary">Works without rich-text scripts · Save locally before closing</div>
+              </div>
+              @if (extremeActionNotice()) {
+                <span class="text-[11px] font-semibold text-status-success-text">{{ extremeActionNotice() }}</span>
+              }
+            </div>
+
+            <textarea
+              [ngModel]="extremeDraftText()"
+              (ngModelChange)="onExtremeDraftChange($event)"
+              rows="10"
+              placeholder="Write or edit chapter prose cleanly in lightweight mode..."
+              aria-label="Lightweight plain-text draft composer"
+              class="w-full min-h-[220px] p-3.5 rounded-ds-md bg-surface border border-hairline-strong text-sm leading-relaxed text-ink focus:outline-none focus:border-accent resize-y"
+              [style.fontFamily]="fontService.activeFontFamily()"
+            ></textarea>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                (click)="saveExtremeDraftToChapter()"
+                class="ds-focus-ring min-h-[44px] px-4 py-2 rounded-ds-md bg-accent hover:bg-accent-hover text-accent-fg text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                Apply to Chapter
+              </button>
+              <button
+                type="button"
+                (click)="downloadExtremeDraft('md')"
+                class="ds-focus-ring min-h-[44px] px-3.5 py-2 rounded-ds-md bg-surface border border-hairline-strong hover:bg-subtle text-ink text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                Download .md
+              </button>
+              <button
+                type="button"
+                (click)="downloadExtremeDraft('txt')"
+                class="ds-focus-ring min-h-[44px] px-3.5 py-2 rounded-ds-md bg-surface border border-hairline-strong hover:bg-subtle text-ink text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                Download .txt
+              </button>
+              <button
+                type="button"
+                (click)="copyExtremeDraft()"
+                class="ds-focus-ring min-h-[44px] px-3.5 py-2 rounded-ds-md bg-surface border border-hairline-strong hover:bg-subtle text-ink text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                Copy Text
+              </button>
+            </div>
+          </div>
+
+          <!-- 3. Clean Read-Only Chapter Preview -->
+          <div class="pt-4 border-t border-hairline space-y-2">
+            <div class="text-[11px] font-semibold text-ink-muted">Read-Only Chapter View</div>
+            <div
+              class="prose prose-slate dark:prose-invert max-w-none text-gray-800 dark:text-[#f3efe6] leading-relaxed text-base select-text"
+              [style.fontFamily]="fontService.activeFontFamily()"
+              [style.fontSize]="fontService.activeFontSize()"
+              [style.lineHeight]="fontService.activeLineHeight()"
+              [innerHTML]="safeContent()"
+            ></div>
+          </div>
+        </div>
+      } @else if (showRedactedPreview() && !blockService.isUncensored()) {
         <div 
           class="prose prose-slate dark:prose-invert max-w-none focus:outline-none min-h-[50vh] text-gray-800 dark:text-[#f3efe6] leading-relaxed flex-1 text-base sm:text-lg select-text"
           [style.fontFamily]="fontService.activeFontFamily()"
@@ -319,6 +406,8 @@
           [style.lineHeight]="fontService.activeLineHeight()"
           [style.letterSpacing]="fontService.activeLetterSpacing()"
           [innerHTML]="safeContent()"
+          (focus)="onEditorFocus()"
+          (keydown)="onEditorKeyDown($event)"
           (input)="onInput($event)"
           (paste)="onPaste($event)"
           (blur)="onBlur()"

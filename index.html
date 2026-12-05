@@ -266,6 +266,12 @@
     html, body {
       overscroll-behavior-y: contain;
       -webkit-tap-highlight-color: transparent;
+      scrollbar-width: thin;
+      scrollbar-color: var(--ds-border-strong) transparent;
+    }
+
+    button, a, select, input, textarea {
+      touch-action: manipulation;
     }
 
     .pwa-safe-top {
@@ -281,6 +287,24 @@
       padding-right: env(safe-area-inset-right, 0px);
     }
 
+    /* Compatibility helpers for Tailwind v4 utility names under Play CDN v3 in Firefox & Chrome */
+    .backdrop-blur-xs {
+      -webkit-backdrop-filter: blur(4px);
+      backdrop-filter: blur(4px);
+    }
+    .backdrop-blur-2xs {
+      -webkit-backdrop-filter: blur(2px);
+      backdrop-filter: blur(2px);
+    }
+    .shadow-2xs {
+      box-shadow: 0 1px 1px 0 rgba(0, 0, 0, 0.04);
+    }
+    @media (min-width: 640px) {
+      .sm\:w-88 {
+        width: 22rem;
+      }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
@@ -289,7 +313,28 @@
       }
     }
 
-    /* Custom scrollbar for minimalism */
+    /* Opera Data Saving & Low-Data Mode visual & GPU thrift */
+    html.low-data-mode *,
+    html.low-data-mode *::before,
+    html.low-data-mode *::after {
+      animation: none !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+    html.low-data-mode [class*="backdrop-blur"] {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    html.low-data-mode {
+      --ds-shadow-card: 0 1px 2px rgba(44, 40, 36, 0.08);
+      --ds-shadow-modal: 0 2px 6px rgba(26, 25, 23, 0.18);
+    }
+
+    /* Custom scrollbar for minimalism (WebKit + Standard CSS for Firefox Desktop & Android) */
+    .custom-scrollbar {
+      scrollbar-width: thin;
+      scrollbar-color: var(--ds-border-strong) transparent;
+    }
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px;
@@ -682,5 +727,15 @@
 </head>
 <body class="bg-[#faf8f5] dark:bg-[#1a1917] text-[#2c2824] dark:text-[#f3efe6] h-[100dvh] w-screen overflow-hidden transition-colors duration-200">
   <app-root></app-root>
+  <noscript>
+    <main style="max-width: 680px; max-height: 92vh; overflow-y: auto; margin: 16px auto; padding: 20px; font-family: Georgia, serif; background: #ffffff; color: #2c2824; border: 1px solid #d6d0c4; border-radius: 12px;">
+      <h1 style="font-size: 20px; margin: 0 0 8px;">Eloqui — Lightweight Fallback Mode</h1>
+      <p style="font-family: system-ui, sans-serif; font-size: 14px; line-height: 1.5; color: #5c574e; margin: 0 0 16px;">
+        JavaScript is disabled or compressed by Opera Mini Extreme Data Saving proxy. Switch <strong>Opera O Menu &gt; Data Savings</strong> to <strong>High</strong> or <strong>Off</strong> to unlock rich-text formatting, AI assistance, and local AES-256 vault sync.
+      </p>
+      <label for="eloqui-noscript-note" style="display: block; font-family: system-ui, sans-serif; font-size: 13px; font-weight: 600; margin-bottom: 6px;">Quick Plain-Text Scratchpad</label>
+      <textarea id="eloqui-noscript-note" rows="12" placeholder="Write notes here (copy manually before leaving this page)..." style="width: 100%; box-sizing: border-box; padding: 12px; font-family: Georgia, serif; font-size: 15px; line-height: 1.6; border: 1px solid #d6d0c4; border-radius: 8px;"></textarea>
+    </main>
+  </noscript>
 </body>
 </html>
