@@ -17,6 +17,7 @@ import {
 import { handleFirestoreError, OperationType, resolveFirebaseContext } from '../firebase';
 import { CensorshipConfig, Chapter, Document, WritingGoals } from './storage.service';
 import { StorageProviderService } from './storage-provider.service';
+import { VaultContextService } from './vault-context.service';
 
 export type RemoteSyncStatus = 'idle' | 'syncing' | 'synced' | 'paused' | 'capped' | 'error' | 'offline';
 
@@ -40,6 +41,7 @@ const VALID_REDACTION_STYLES: ReadonlySet<CensorshipConfig['redactionStyle']> = 
 })
 export class RemoteStorageService {
   private storageProvider = inject(StorageProviderService);
+  private vaultContext = inject(VaultContextService);
 
   readonly syncStatus = signal<RemoteSyncStatus>('idle');
   readonly lastSyncAt = signal<Date | null>(null);
@@ -214,9 +216,12 @@ export class RemoteStorageService {
 
   async fetchUserDocuments(uid: string): Promise<Document[]> {
     if (!this.storageProvider.isFirebaseProvider()) return [];
+    const startEpoch = this.vaultContext.sessionEpoch();
     const { db, auth } = await this.getFirebase();
     const cleanUid = this.sanitizeId(uid);
     const docsPath = `users/${cleanUid}/documents`;
+    if (startEpoch !== this.vaultContext.sessionEpoch()) return [];
+
     this.syncStatus.set('syncing');
     this.lastSyncError.set(null);
 
@@ -233,15 +238,18 @@ export class RemoteStorageService {
       } catch (error) {
         handleFirestoreError(error, OperationType.LIST, docsPath, auth);
       }
+      if (startEpoch !== this.vaultContext.sessionEpoch()) return [];
 
       const loadedDocs: Document[] = [];
       const fetchedIds = new Set<string>();
+      const stagedDocSigs = new Map<string, string>();
+      const stagedChapterSigs = new Map<string, Map<string, string>>();
 
       for (const dSnap of docSnapshots.docs) {
+        if (startEpoch !== this.vaultContext.sessionEpoch()) return [];
         const raw = dSnap.data();
         const docId = this.sanitizeId(dSnap.id);
         fetchedIds.add(docId);
-        this.knownRemoteDocs.add(docId);
 
         const chaptersPath = `users/${cleanUid}/documents/${docId}/chapters`;
         const chaptersQuery = query(
@@ -257,6 +265,7 @@ export class RemoteStorageService {
         } catch (error) {
           handleFirestoreError(error, OperationType.LIST, chaptersPath, auth);
         }
+        if (startEpoch !== this.vaultContext.sessionEpoch()) return [];
 
         const chapterMap = new Map<string, Chapter>();
         const chSigMap = new Map<string, string>();
@@ -326,19 +335,31 @@ export class RemoteStorageService {
           goals: this.sanitizeGoals(raw['goals'])
         };
 
-        this.syncedDocSignatures.set(
+        stagedDocSigs.set(
           docId,
           this.computeDocMetaSignature(
             docObj,
             orderedChapters.map(c => c.id)
           )
         );
-        this.syncedChapterSignatures.set(docId, chSigMap);
+        stagedChapterSigs.set(docId, chSigMap);
 
         loadedDocs.push(docObj);
       }
 
+      if (startEpoch !== this.vaultContext.sessionEpoch()) return [];
+
       loadedDocs.sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0));
+
+      for (const docId of fetchedIds) {
+        this.knownRemoteDocs.add(docId);
+      }
+      for (const [k, v] of stagedDocSigs.entries()) {
+        this.syncedDocSignatures.set(k, v);
+      }
+      for (const [k, v] of stagedChapterSigs.entries()) {
+        this.syncedChapterSignatures.set(k, v);
+      }
 
       this.remoteDocIds.set(fetchedIds);
       this.syncStatus.set(
@@ -347,8 +368,10 @@ export class RemoteStorageService {
       this.lastSyncAt.set(new Date());
       return loadedDocs;
     } catch (error) {
-      this.syncStatus.set('error');
-      this.lastSyncError.set(error instanceof Error ? error.message : 'Cloud fetch failed');
+      if (startEpoch === this.vaultContext.sessionEpoch()) {
+        this.syncStatus.set('error');
+        this.lastSyncError.set(error instanceof Error ? error.message : 'Cloud fetch failed');
+      }
       throw error;
     }
   }
@@ -358,6 +381,7 @@ export class RemoteStorageService {
     docData: Document,
     options?: { isManual?: boolean }
   ): Promise<{ written: boolean; opsCount: number; skippedReason?: string }> {
+    const startEpoch = this.vaultContext.sessionEpoch();
     const isManual = !!options?.isManual;
     const permission = isManual
       ? this.storageProvider.canPerformManualFirebaseWrite()
@@ -387,6 +411,9 @@ export class RemoteStorageService {
     }
 
     const { db, auth } = await this.getFirebase();
+    if (startEpoch !== this.vaultContext.sessionEpoch()) {
+      return { written: false, opsCount: 0, skippedReason: 'Session switched' };
+    }
     const docPath = `users/${cleanUid}/documents/${docId}`;
     const docRef = doc(db, 'users', cleanUid, 'documents', docId);
 
@@ -449,6 +476,9 @@ export class RemoteStorageService {
       if (!existsRemotely) {
         try {
           const snap = await getDoc(docRef);
+          if (startEpoch !== this.vaultContext.sessionEpoch()) {
+            return { written: false, opsCount: 0, skippedReason: 'Session switched' };
+          }
           existsRemotely = snap.exists();
           if (existsRemotely) {
             this.knownRemoteDocs.add(docId);
@@ -469,6 +499,9 @@ export class RemoteStorageService {
               limit(500)
             )
           );
+          if (startEpoch !== this.vaultContext.sessionEpoch()) {
+            return { written: false, opsCount: 0, skippedReason: 'Session switched' };
+          }
           const existingIds = new Set(existingChaptersSnap.docs.map(d => d.id));
           for (const item of chaptersToWrite) {
             item.isCreate = !existingIds.has(item.chapter.id);
@@ -481,6 +514,10 @@ export class RemoteStorageService {
         } catch (error) {
           handleFirestoreError(error, OperationType.LIST, chaptersPath, auth);
         }
+      }
+
+      if (startEpoch !== this.vaultContext.sessionEpoch()) {
+        return { written: false, opsCount: 0, skippedReason: 'Session switched' };
       }
 
       const clientLastModified = Math.max(0, Number(docData.lastModified) || Date.now());
@@ -580,6 +617,9 @@ export class RemoteStorageService {
 
       const CHUNK_SIZE = 400;
       for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+        if (startEpoch !== this.vaultContext.sessionEpoch()) {
+          return { written: false, opsCount: 0, skippedReason: 'Session switched' };
+        }
         const batch = writeBatch(db);
         const chunk = ops.slice(i, i + CHUNK_SIZE);
         for (const applyOp of chunk) {
@@ -595,6 +635,10 @@ export class RemoteStorageService {
             auth
           );
         }
+      }
+
+      if (startEpoch !== this.vaultContext.sessionEpoch()) {
+        return { written: false, opsCount: 0, skippedReason: 'Session switched' };
       }
 
       this.storageProvider.recordFirebaseWriteOps(ops.length);
@@ -620,8 +664,10 @@ export class RemoteStorageService {
 
       return { written: true, opsCount: ops.length };
     } catch (error) {
-      this.syncStatus.set('error');
-      this.lastSyncError.set(error instanceof Error ? error.message : 'Cloud sync failed');
+      if (startEpoch === this.vaultContext.sessionEpoch()) {
+        this.syncStatus.set('error');
+        this.lastSyncError.set(error instanceof Error ? error.message : 'Cloud sync failed');
+      }
       throw error;
     }
   }

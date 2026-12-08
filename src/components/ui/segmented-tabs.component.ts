@@ -14,6 +14,73 @@ export interface UiSegmentedTab {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule],
+  styles: [`
+    .m3-seg-track {
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: var(--ds-radius-lg);
+      background-color: var(--ds-bg-subtle);
+      border: none;
+    }
+    .m3-seg-track--full {
+      display: flex;
+      width: 100%;
+    }
+    .m3-seg-track--inline {
+      display: inline-flex;
+      max-width: 100%;
+      overflow-x: auto;
+    }
+    .m3-seg-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: var(--ds-radius-md);
+      border: none;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+      background-color: transparent;
+      color: var(--ds-text-secondary);
+      font-weight: 500;
+    }
+    .m3-seg-btn:hover:not(:disabled):not(.m3-seg-btn--active) {
+      color: var(--ds-text-primary);
+      background-color: rgba(255, 255, 255, 0.45);
+    }
+    :host-context(.dark) .m3-seg-btn:hover:not(:disabled):not(.m3-seg-btn--active) {
+      background-color: rgba(255, 255, 255, 0.06);
+    }
+    .m3-seg-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .m3-seg-btn--full { flex: 1 1 0%; min-width: 0; }
+    .m3-seg-btn--shrink { flex-shrink: 0; }
+    .m3-seg-btn--sm { height: 30px; padding: 0 8px; font-size: 0.71875rem; }
+    .m3-seg-btn--md { height: 34px; padding: 0 12px; font-size: 0.78125rem; }
+    .m3-seg-btn--active {
+      background-color: var(--ds-bg-surface);
+      color: var(--ds-text-primary);
+      font-weight: 600;
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .m3-seg-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .m3-seg-count {
+      font-family: var(--eloqui-font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.65625rem;
+      color: var(--ds-text-muted);
+    }
+    .m3-seg-btn--active .m3-seg-count {
+      color: var(--ds-accent-text);
+    }
+  `],
   template: `
     <div
       [class]="trackClasses()"
@@ -30,16 +97,9 @@ export interface UiSegmentedTab {
           (click)="selectTab(tab)"
           [class]="tabClasses(tab)"
         >
-          <span class="truncate">{{ tab.label }}</span>
+          <span class="m3-seg-label">{{ tab.label }}</span>
           @if (tab.badge !== undefined && tab.badge !== null && tab.badge !== '') {
-            <span
-              [class]="'text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded-ds-sm border ' +
-                (activeId() === tab.id
-                  ? 'bg-accent-soft text-accent-text border-accent-border'
-                  : 'bg-surface/70 text-ink-muted border-hairline')"
-            >
-              {{ tab.badge }}
-            </span>
+            <span class="m3-seg-count">({{ tab.badge }})</span>
           }
         </button>
       }
@@ -55,25 +115,23 @@ export class SegmentedTabsComponent {
 
   @Output() activeIdChange = new EventEmitter<string>();
 
-  readonly trackClasses = computed(() => {
-    const width = this.fullWidth() ? 'w-full flex' : 'inline-flex max-w-full overflow-x-auto no-scrollbar';
-    return `${width} items-center gap-1 p-1 rounded-ds-lg bg-subtle border border-hairline`;
-  });
+  readonly trackClasses = computed(() =>
+    this.fullWidth()
+      ? 'm3-seg-track m3-seg-track--full'
+      : 'm3-seg-track m3-seg-track--inline no-scrollbar'
+  );
 
   tabClasses(tab: UiSegmentedTab): string {
     const isActive = this.activeId() === tab.id;
-    const flex = this.fullWidth() ? 'flex-1' : 'shrink-0';
-    const pad = this.size() === 'sm' ? 'h-7 px-2.5 text-[11px]' : 'h-8 px-3 text-xs';
-    const state = isActive
-      ? 'bg-surface text-ink font-semibold border-hairline shadow-ds-xs'
-      : 'bg-transparent text-ink-secondary hover:text-ink hover:bg-surface/50 font-medium border-transparent';
-
     return [
-      'ds-focus-ring inline-flex items-center justify-center gap-1.5 rounded-ds-md border whitespace-nowrap transition-all duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
-      flex,
-      pad,
-      state
-    ].join(' ');
+      'ds-focus-ring',
+      'm3-seg-btn',
+      this.fullWidth() ? 'm3-seg-btn--full' : 'm3-seg-btn--shrink',
+      `m3-seg-btn--${this.size()}`,
+      isActive ? 'm3-seg-btn--active' : ''
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   selectTab(tab: UiSegmentedTab) {

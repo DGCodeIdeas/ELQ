@@ -1,4 +1,5 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { VaultContextService } from './vault-context.service';
 
 export type StorageProviderType =
   | 'firebase_cloud'
@@ -50,8 +51,10 @@ const DEFAULT_CONFIG: StorageProviderConfig = {
   providedIn: 'root'
 })
 export class StorageProviderService {
+  private vaultContext = inject(VaultContextService);
+
   readonly config = signal<StorageProviderConfig>(this.loadConfig());
-  readonly dailyWriteCount = signal<number>(this.loadTodayWriteCount());
+  readonly dailyWriteCount = signal<number>(this.loadTodayWriteCount(this.vaultContext.activeNamespace()));
   readonly sessionWriteCount = signal<number>(0);
 
   readonly activeProvider = computed(() => this.config().provider);
@@ -119,9 +122,31 @@ export class StorageProviderService {
     } catch {}
   }
 
-  private loadTodayWriteCount(): number {
+  private dailyWritesKey(namespace?: string): string {
+    const ns = namespace ? this.vaultContext.normalizeNamespace(namespace) : this.vaultContext.activeNamespace();
+    return this.vaultContext.scopedKey(ns, DAILY_WRITES_KEY);
+  }
+
+  reloadForNamespace(namespace: string) {
+    const ns = this.vaultContext.normalizeNamespace(namespace);
+    this.dailyWriteCount.set(this.loadTodayWriteCount(ns));
+    this.sessionWriteCount.set(0);
+  }
+
+  clearNamespaceQuota(namespace: string) {
+    const ns = this.vaultContext.normalizeNamespace(namespace);
     try {
-      const raw = localStorage.getItem(DAILY_WRITES_KEY);
+      localStorage.removeItem(this.dailyWritesKey(ns));
+    } catch {}
+    if (ns === this.vaultContext.activeNamespace()) {
+      this.dailyWriteCount.set(0);
+      this.sessionWriteCount.set(0);
+    }
+  }
+
+  private loadTodayWriteCount(namespace?: string): number {
+    try {
+      const raw = localStorage.getItem(this.dailyWritesKey(namespace));
       if (raw) {
         const parsed = JSON.parse(raw) as DailyWriteLedger;
         if (parsed?.date === this.todayDateString() && typeof parsed.count === 'number') {
@@ -138,7 +163,7 @@ export class StorageProviderService {
         date: this.todayDateString(),
         count
       };
-      localStorage.setItem(DAILY_WRITES_KEY, JSON.stringify(ledger));
+      localStorage.setItem(this.dailyWritesKey(), JSON.stringify(ledger));
     } catch {}
   }
 

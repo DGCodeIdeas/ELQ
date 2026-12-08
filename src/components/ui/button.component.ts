@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
 export type UiButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'subtle' | 'danger' | 'success';
 export type UiButtonSize = 'xs' | 'sm' | 'md' | 'lg';
@@ -8,10 +9,137 @@ export type UiButtonSize = 'xs' | 'sm' | 'md' | 'lg';
   selector: 'app-ui-button',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule],
+  imports: [CommonModule, MatProgressSpinnerModule],
   host: {
-    '[class]': 'hostWrapperClass()'
+    '[class.ui-btn-host-block]': 'fullWidth()',
+    '[class.ui-btn-host-inline]': '!fullWidth()',
+    '[class.ui-btn-host-disabled]': 'disabled() || loading()'
   },
+  styles: [`
+    :host.ui-btn-host-block {
+      display: block;
+      width: 100%;
+    }
+    :host.ui-btn-host-inline {
+      display: inline-flex;
+    }
+    :host.ui-btn-host-disabled {
+      pointer-events: none;
+    }
+
+    .m3-ui-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-family: var(--eloqui-font-ui);
+      font-weight: 600;
+      white-space: nowrap;
+      user-select: none;
+      border-radius: var(--ds-radius-md);
+      border: none;
+      outline: none;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+      text-decoration: none;
+    }
+
+    .m3-ui-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .m3-ui-btn--full {
+      width: 100%;
+    }
+
+    /* Sizes */
+    .m3-ui-btn--xs { height: 28px; padding: 0 10px; font-size: 0.6875rem; font-weight: 500; }
+    .m3-ui-btn--sm { height: 34px; padding: 0 12px; font-size: 0.75rem; font-weight: 500; }
+    .m3-ui-btn--md { height: 40px; padding: 0 16px; font-size: 0.8125rem; }
+    .m3-ui-btn--lg { height: 44px; padding: 0 20px; font-size: 0.875rem; }
+
+    .m3-ui-btn--icon-xs { height: 28px; width: 28px; padding: 0; font-size: 0.75rem; }
+    .m3-ui-btn--icon-sm { height: 34px; width: 34px; padding: 0; font-size: 0.75rem; }
+    .m3-ui-btn--icon-md { height: 40px; width: 40px; padding: 0; font-size: 0.875rem; }
+    .m3-ui-btn--icon-lg { height: 44px; width: 44px; padding: 0; font-size: 0.875rem; }
+
+    /* M3 Variants (Borderless Tonal Surfaces) */
+    .m3-ui-btn--primary {
+      background-color: var(--ds-accent);
+      color: var(--ds-accent-fg);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .m3-ui-btn--primary:hover:not(:disabled) {
+      background-color: var(--ds-accent-hover);
+    }
+
+    .m3-ui-btn--secondary {
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-primary);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .m3-ui-btn--secondary:hover:not(:disabled) {
+      background-color: var(--ds-bg-hover);
+    }
+    .m3-ui-btn--secondary.m3-ui-btn--active {
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+    }
+
+    .m3-ui-btn--outline {
+      background-color: var(--ds-bg-elevated);
+      color: var(--ds-text-primary);
+    }
+    .m3-ui-btn--outline:hover:not(:disabled) {
+      background-color: var(--ds-bg-subtle);
+    }
+    .m3-ui-btn--outline.m3-ui-btn--active {
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+    }
+
+    .m3-ui-btn--ghost {
+      background-color: transparent;
+      color: var(--ds-text-secondary);
+    }
+    .m3-ui-btn--ghost:hover:not(:disabled) {
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-primary);
+    }
+    .m3-ui-btn--ghost.m3-ui-btn--active {
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+    }
+
+    .m3-ui-btn--subtle {
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-primary);
+    }
+    .m3-ui-btn--subtle:hover:not(:disabled) {
+      background-color: var(--ds-bg-hover);
+    }
+    .m3-ui-btn--subtle.m3-ui-btn--active {
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+    }
+
+    .m3-ui-btn--danger {
+      background-color: var(--ds-danger-soft);
+      color: var(--ds-danger-text);
+    }
+    .m3-ui-btn--danger:hover:not(:disabled) {
+      filter: brightness(0.96);
+    }
+
+    .m3-ui-btn--success {
+      background-color: var(--ds-success-soft);
+      color: var(--ds-success-text);
+    }
+    .m3-ui-btn--success:hover:not(:disabled) {
+      filter: brightness(0.96);
+    }
+  `],
   template: `
     <button
       [type]="type()"
@@ -23,21 +151,7 @@ export type UiButtonSize = 'xs' | 'sm' | 'md' | 'lg';
       [class]="buttonClasses()"
     >
       @if (loading()) {
-        <svg
-          class="animate-spin shrink-0"
-          [attr.width]="spinnerSize()"
-          [attr.height]="spinnerSize()"
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
-          <path
-            class="opacity-85"
-            fill="currentColor"
-            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-          ></path>
-        </svg>
+        <mat-spinner [diameter]="spinnerSize()" strokeWidth="2.5"></mat-spinner>
       }
       <ng-content></ng-content>
     </button>
@@ -57,69 +171,32 @@ export class ButtonComponent {
   ariaLabel = input<string>('');
   btnClass = input<string>('');
 
-  readonly hostWrapperClass = computed(() => {
-    const base = this.fullWidth() ? 'block w-full' : 'inline-flex';
-    const disabledClass = this.disabled() || this.loading() ? 'pointer-events-none' : '';
-    return `${base} ${disabledClass}`.trim();
-  });
-
   readonly spinnerSize = computed(() => {
     switch (this.size()) {
       case 'xs':
         return 12;
       case 'sm':
-        return 13;
-      case 'lg':
-        return 16;
-      default:
         return 14;
+      case 'lg':
+        return 18;
+      default:
+        return 15;
     }
   });
 
   readonly buttonClasses = computed(() => {
-    const base =
-      'ds-focus-ring inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap select-none rounded-ds-md border transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
-
-    const width = this.fullWidth() ? 'w-full' : '';
-
-    const sizeMap: Record<UiButtonSize, string> = this.iconOnly()
-      ? {
-          xs: 'h-7 w-7 text-xs',
-          sm: 'h-8 w-8 text-xs',
-          md: 'h-10 w-10 text-sm',
-          lg: 'h-11 w-11 text-sm'
-        }
-      : {
-          xs: 'h-7 px-2.5 text-[11px]',
-          sm: 'h-8 px-3 text-xs',
-          md: 'h-10 px-4 text-xs font-semibold',
-          lg: 'h-11 px-5 text-sm font-semibold'
-        };
-
-    const isActive = this.active();
-
-    const variantMap: Record<UiButtonVariant, string> = {
-      primary:
-        'bg-accent hover:bg-accent-hover text-accent-fg border-transparent shadow-ds-xs',
-      secondary: isActive
-        ? 'bg-accent-soft text-accent-text border-accent-border shadow-ds-xs'
-        : 'bg-surface hover:bg-subtle text-ink border-hairline-strong shadow-ds-xs',
-      outline: isActive
-        ? 'bg-accent-soft text-accent-text border-accent'
-        : 'bg-transparent hover:bg-subtle text-ink border-hairline-strong',
-      ghost: isActive
-        ? 'bg-accent-soft text-accent-text border-transparent'
-        : 'bg-transparent hover:bg-subtle text-ink-secondary hover:text-ink border-transparent',
-      subtle: isActive
-        ? 'bg-accent-soft text-accent-text border-accent-border'
-        : 'bg-subtle hover:bg-hover text-ink border-hairline',
-      danger:
-        'bg-status-danger-soft hover:opacity-90 text-status-danger-text border-status-danger-border',
-      success:
-        'bg-status-success-soft hover:opacity-90 text-status-success-text border-status-success-border'
-    };
-
-    return [base, width, sizeMap[this.size()], variantMap[this.variant()], this.btnClass()]
+    const sizeCls = this.iconOnly()
+      ? `m3-ui-btn--icon-${this.size()}`
+      : `m3-ui-btn--${this.size()}`;
+    return [
+      'ds-focus-ring',
+      'm3-ui-btn',
+      sizeCls,
+      `m3-ui-btn--${this.variant()}`,
+      this.fullWidth() ? 'm3-ui-btn--full' : '',
+      this.active() ? 'm3-ui-btn--active' : '',
+      this.btnClass()
+    ]
       .filter(Boolean)
       .join(' ');
   });

@@ -18,6 +18,10 @@
             },
             "browser": "index.tsx",
             "tsConfig": "tsconfig.json",
+            "inlineStyleLanguage": "scss",
+            "styles": [
+              "src/styles.scss"
+            ],
             "assets": [
               {
                 "glob": "**/*",

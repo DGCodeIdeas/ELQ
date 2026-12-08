@@ -5,6 +5,7 @@ import { CryptoService } from './crypto.service';
 import { PrivacyService } from './privacy.service';
 import { StorageProviderService } from './storage-provider.service';
 import { AuthService } from './auth.service';
+import { VaultContextService } from './vault-context.service';
 import JSZip from 'jszip';
 
 export type BackupMethod =
@@ -197,17 +198,18 @@ export class BackupService {
   private privacy = inject(PrivacyService);
   private storageProvider = inject(StorageProviderService);
   private authService = inject(AuthService);
+  private vaultContext = inject(VaultContextService);
 
-  private readonly REMOTES_STORAGE_KEY = 'eloqui_backup_remotes';
-  private readonly LOGS_STORAGE_KEY = 'eloqui_backup_logs';
-  private readonly SETTINGS_STORAGE_KEY = 'eloqui_backup_auto_settings';
-  private readonly LAST_BACKUP_TIME_KEY = 'eloqui_last_backup_timestamp';
+  private readonly REMOTES_STORAGE_BASE = 'eloqui_backup_remotes';
+  private readonly LOGS_STORAGE_BASE = 'eloqui_backup_logs';
+  private readonly SETTINGS_STORAGE_BASE = 'eloqui_backup_auto_settings';
+  private readonly LAST_BACKUP_TIME_BASE = 'eloqui_last_backup_timestamp';
 
   // Signals
-  readonly remotes = signal<RemoteConfig[]>(this.loadRemotes());
-  readonly backupLogs = signal<BackupLogItem[]>(this.loadLogs());
-  readonly autoSettings = signal<AutoBackupSettings>(this.loadAutoSettings());
-  readonly lastBackupTimestamp = signal<number>(this.loadLastBackupTime());
+  readonly remotes = signal<RemoteConfig[]>([]);
+  readonly backupLogs = signal<BackupLogItem[]>([]);
+  readonly autoSettings = signal<AutoBackupSettings>(this.defaultAutoSettings());
+  readonly lastBackupTimestamp = signal<number>(0);
 
   // Ephemeral in-memory only credentials for OAuth & MEGA sessions (never written to localStorage/sessionStorage)
   readonly sessionCredentials = signal<Record<string, RemoteSessionCredential>>({});
@@ -220,15 +222,32 @@ export class BackupService {
   private autoBackupTimer: any = null;
   private customRemoteSyncTimer: any = null;
   private lastCustomRemoteSignature = '';
+  private loadedNamespace = '';
+  private loadedEpoch = 0;
 
   constructor() {
-    this.initDefaultRemotesIfEmpty();
-    this.initAutoBackupScheduler();
+    const initialNs = this.vaultContext.activeNamespace();
+    const initialEpoch = this.vaultContext.sessionEpoch();
+    this.loadedNamespace = initialNs;
+    this.loadedEpoch = initialEpoch;
+    this.reloadForNamespace(initialNs);
+
+    effect(() => {
+      const ns = this.vaultContext.activeNamespace();
+      const epoch = this.vaultContext.sessionEpoch();
+      if (ns !== this.loadedNamespace || epoch !== this.loadedEpoch) {
+        this.loadedNamespace = ns;
+        this.loadedEpoch = epoch;
+        this.reloadForNamespace(ns);
+      }
+    });
 
     // Auto-sync to user-selected custom remote when chosen as primary provider
     effect(() => {
       const cfg = this.storageProvider.config();
       const doc = this.blockService.currentDoc();
+      const epoch = this.vaultContext.sessionEpoch();
+      const ns = this.vaultContext.activeNamespace();
 
       if (this.customRemoteSyncTimer) {
         clearTimeout(this.customRemoteSyncTimer);
@@ -242,12 +261,18 @@ export class BackupService {
         this.remotes().find(r => r.isDefault);
       if (!remote || remote.type === 'download' || !this.hasActiveAuth(remote)) return;
 
-      const signature = `${remote.id}:${doc.id}:${doc.title}:${doc.lastModified}:${doc.chapters.map(c => `${c.id}:${c.content.length}`).join(',')}`;
+      const signature = `${ns}:${remote.id}:${doc.id}:${doc.title}:${doc.lastModified}:${doc.chapters.map(c => `${c.id}:${c.content.length}`).join(',')}`;
       if (signature === this.lastCustomRemoteSignature) return;
 
       const debounceMs = Math.max(5000, cfg.idleDebounceSeconds * 1000);
       this.customRemoteSyncTimer = setTimeout(async () => {
-        if (this.isBackingUp()) return;
+        if (
+          this.isBackingUp() ||
+          epoch !== this.vaultContext.sessionEpoch() ||
+          ns !== this.vaultContext.activeNamespace()
+        ) {
+          return;
+        }
         try {
           await this.executeBackup('json_vault', remote.id);
           this.lastCustomRemoteSignature = signature;
@@ -256,6 +281,62 @@ export class BackupService {
         }
       }, debounceMs);
     });
+  }
+
+  private keyName(base: string, namespace?: string): string {
+    const ns = namespace ? this.vaultContext.normalizeNamespace(namespace) : this.vaultContext.activeNamespace();
+    return this.vaultContext.scopedKey(ns, base);
+  }
+
+  private defaultAutoSettings(): AutoBackupSettings {
+    return {
+      enabled: false,
+      intervalMinutes: 30,
+      preferredMethod: 'encrypted_vault',
+      targetRemoteId: 'remote-browser-download',
+      retentionMaxLogs: 50,
+      includeChatHistory: true,
+      includeAnalytics: true
+    };
+  }
+
+  resetSessionCredentials() {
+    if (this.customRemoteSyncTimer) {
+      clearTimeout(this.customRemoteSyncTimer);
+      this.customRemoteSyncTimer = null;
+    }
+    if (this.autoBackupTimer) {
+      clearInterval(this.autoBackupTimer);
+      this.autoBackupTimer = null;
+    }
+    this.sessionCredentials.set({});
+    this.activeLocalDirectoryHandle.set(null);
+    this.lastCustomRemoteSignature = '';
+    this.backupProgressMessage.set('');
+  }
+
+  reloadForNamespace(namespace: string) {
+    const ns = this.vaultContext.normalizeNamespace(namespace);
+    this.resetSessionCredentials();
+    this.remotes.set(this.loadRemotes(ns));
+    this.initDefaultRemotesIfEmpty(ns);
+    this.backupLogs.set(this.loadLogs(ns));
+    this.autoSettings.set(this.loadAutoSettings(ns));
+    this.lastBackupTimestamp.set(this.loadLastBackupTime(ns));
+    this.initAutoBackupScheduler();
+  }
+
+  clearNamespaceBackups(namespace: string) {
+    const ns = this.vaultContext.normalizeNamespace(namespace);
+    try {
+      localStorage.removeItem(this.keyName(this.REMOTES_STORAGE_BASE, ns));
+      localStorage.removeItem(this.keyName(this.LOGS_STORAGE_BASE, ns));
+      localStorage.removeItem(this.keyName(this.SETTINGS_STORAGE_BASE, ns));
+      localStorage.removeItem(this.keyName(this.LAST_BACKUP_TIME_BASE, ns));
+    } catch {}
+    if (ns === this.vaultContext.activeNamespace()) {
+      this.reloadForNamespace(ns);
+    }
   }
 
   // --- In-Memory Session Credential Management (Never persisted to browser storage) ---
@@ -355,9 +436,9 @@ export class BackupService {
     return copy;
   }
 
-  private loadRemotes(): RemoteConfig[] {
+  private loadRemotes(namespace?: string): RemoteConfig[] {
     try {
-      const stored = localStorage.getItem(this.REMOTES_STORAGE_KEY);
+      const stored = localStorage.getItem(this.keyName(this.REMOTES_STORAGE_BASE, namespace));
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -375,7 +456,7 @@ export class BackupService {
     return [];
   }
 
-  private initDefaultRemotesIfEmpty() {
+  private initDefaultRemotesIfEmpty(namespace?: string) {
     if (this.remotes().length === 0) {
       const defaultRemotes: RemoteConfig[] = [
         {
@@ -440,15 +521,17 @@ export class BackupService {
           }
         }
       ];
-      this.saveRemotes(defaultRemotes);
+      this.saveRemotes(defaultRemotes, namespace);
     }
   }
 
-  saveRemotes(remotes: RemoteConfig[]) {
+  saveRemotes(remotes: RemoteConfig[], namespace?: string) {
     const cleaned = remotes.map(r => this.sanitizeRemoteForStorage(r));
-    this.remotes.set(cleaned);
+    if (!namespace || this.vaultContext.normalizeNamespace(namespace) === this.vaultContext.activeNamespace()) {
+      this.remotes.set(cleaned);
+    }
     try {
-      localStorage.setItem(this.REMOTES_STORAGE_KEY, JSON.stringify(cleaned));
+      localStorage.setItem(this.keyName(this.REMOTES_STORAGE_BASE, namespace), JSON.stringify(cleaned));
     } catch (e) {
       console.error('Failed to save remotes to localStorage', e);
     }
@@ -490,9 +573,9 @@ export class BackupService {
 
   // --- Logs & Audit ---
 
-  private loadLogs(): BackupLogItem[] {
+  private loadLogs(namespace?: string): BackupLogItem[] {
     try {
-      const stored = localStorage.getItem(this.LOGS_STORAGE_KEY);
+      const stored = localStorage.getItem(this.keyName(this.LOGS_STORAGE_BASE, namespace));
       if (stored) return JSON.parse(stored);
     } catch {}
     return [];
@@ -501,7 +584,7 @@ export class BackupService {
   private saveLogs(logs: BackupLogItem[]) {
     this.backupLogs.set(logs);
     try {
-      localStorage.setItem(this.LOGS_STORAGE_KEY, JSON.stringify(logs));
+      localStorage.setItem(this.keyName(this.LOGS_STORAGE_BASE), JSON.stringify(logs));
     } catch {}
   }
 
@@ -517,33 +600,25 @@ export class BackupService {
 
   // --- Auto Backup Settings ---
 
-  private loadAutoSettings(): AutoBackupSettings {
+  private loadAutoSettings(namespace?: string): AutoBackupSettings {
     try {
-      const stored = localStorage.getItem(this.SETTINGS_STORAGE_KEY);
+      const stored = localStorage.getItem(this.keyName(this.SETTINGS_STORAGE_BASE, namespace));
       if (stored) return JSON.parse(stored);
     } catch {}
-    return {
-      enabled: false,
-      intervalMinutes: 30,
-      preferredMethod: 'encrypted_vault',
-      targetRemoteId: 'remote-browser-download',
-      retentionMaxLogs: 50,
-      includeChatHistory: true,
-      includeAnalytics: true
-    };
+    return this.defaultAutoSettings();
   }
 
   saveAutoSettings(settings: AutoBackupSettings) {
     this.autoSettings.set(settings);
     try {
-      localStorage.setItem(this.SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      localStorage.setItem(this.keyName(this.SETTINGS_STORAGE_BASE), JSON.stringify(settings));
     } catch {}
     this.initAutoBackupScheduler();
   }
 
-  private loadLastBackupTime(): number {
+  private loadLastBackupTime(namespace?: string): number {
     try {
-      const val = localStorage.getItem(this.LAST_BACKUP_TIME_KEY);
+      const val = localStorage.getItem(this.keyName(this.LAST_BACKUP_TIME_BASE, namespace));
       return val ? parseInt(val, 10) : 0;
     } catch {
       return 0;
@@ -553,7 +628,7 @@ export class BackupService {
   private updateLastBackupTime(ts: number) {
     this.lastBackupTimestamp.set(ts);
     try {
-      localStorage.setItem(this.LAST_BACKUP_TIME_KEY, ts.toString());
+      localStorage.setItem(this.keyName(this.LAST_BACKUP_TIME_BASE), ts.toString());
     } catch {}
   }
 

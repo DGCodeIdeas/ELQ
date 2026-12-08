@@ -1,5 +1,8 @@
 import { Component, ChangeDetectionStrategy, inject, Output, EventEmitter, signal, computed, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { MatIconModule } from '@angular/material/icon';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import {
   BackupService,
   BackupMethod,
@@ -10,6 +13,17 @@ import {
 } from '../../services/backup.service';
 import { BlockService } from '../../services/block.service';
 import { AuthService } from '../../services/auth.service';
+import {
+  AlertCalloutComponent,
+  ButtonComponent,
+  ContainerComponent,
+  FormFieldComponent,
+  ModalFooterComponent,
+  ModalHeaderComponent,
+  ModalShellComponent,
+  SegmentedTabsComponent,
+  UiSegmentedTab
+} from '../ui';
 
 interface QuickTemplate {
   type: RemoteType;
@@ -32,335 +46,459 @@ interface DriveConfirmPrompt {
   selector: 'app-backup-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule],
+  imports: [
+    CommonModule,
+    MatIconModule,
+    MatSlideToggleModule,
+    MatProgressSpinnerModule,
+    ModalShellComponent,
+    ModalHeaderComponent,
+    ModalFooterComponent,
+    SegmentedTabsComponent,
+    ContainerComponent,
+    ButtonComponent,
+    FormFieldComponent,
+    AlertCalloutComponent
+  ],
+  styles: [`
+    .bk-nav {
+      padding: 12px 22px;
+      border: none;
+      background-color: var(--ds-bg-elevated);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .bk-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .bk-method-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 820px) {
+      .bk-method-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 540px) {
+      .bk-method-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    .bk-select-card {
+      padding: 14px;
+      border-radius: var(--ds-radius-lg);
+      border: none;
+      background-color: var(--ds-bg-elevated);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      transition: background-color 140ms ease, box-shadow 140ms ease;
+    }
+    .bk-select-card:hover {
+      background-color: var(--ds-bg-subtle);
+    }
+    .bk-select-card--active {
+      background-color: var(--ds-accent-soft);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .bk-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .bk-badge-box {
+      height: 30px;
+      min-width: 34px;
+      padding: 0 8px;
+      border-radius: var(--ds-radius-sm);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.6875rem;
+      font-weight: 700;
+    }
+    .bk-badge-box--success { background-color: var(--ds-success-soft); color: var(--ds-success-text); }
+    .bk-badge-box--info { background-color: var(--ds-info-soft); color: var(--ds-info-text); }
+    .bk-badge-box--warning { background-color: var(--ds-warning-soft); color: var(--ds-warning-text); }
+    .bk-badge-box--accent { background-color: var(--ds-accent-soft); color: var(--ds-accent-text); }
+    .bk-badge-box--danger { background-color: var(--ds-danger-soft); color: var(--ds-danger-text); }
+    .bk-badge-box--neutral { background-color: var(--ds-bg-subtle); color: var(--ds-text-secondary); }
+
+    .bk-tag {
+      padding: 2px 7px;
+      border-radius: var(--ds-radius-sm);
+      font-size: 0.625rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .bk-card-title {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--ds-text-primary);
+    }
+    .bk-card-desc {
+      font-size: 0.71875rem;
+      color: var(--ds-text-secondary);
+      line-height: 1.45;
+      margin-top: 2px;
+    }
+    .bk-remote-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 680px) {
+      .bk-remote-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    .bk-remote-row-card {
+      padding: 12px 14px;
+      border-radius: var(--ds-radius-md);
+      border: none;
+      background-color: var(--ds-bg-elevated);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      transition: background-color 140ms ease, box-shadow 140ms ease;
+    }
+    .bk-remote-row-card:hover {
+      background-color: var(--ds-bg-subtle);
+    }
+    .bk-remote-row-card--active {
+      background-color: var(--ds-accent-soft);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .bk-row-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .bk-row-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--ds-radius-sm);
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .bk-row-icon mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+    .bk-execute-banner {
+      padding: 16px;
+      border-radius: var(--ds-radius-lg);
+      background-color: var(--ds-accent-soft);
+      border: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .bk-google-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-bg-elevated);
+      color: var(--ds-text-primary);
+      border: none;
+      font-size: 0.78125rem;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .bk-google-btn:hover:not(:disabled) {
+      background-color: var(--ds-bg-subtle);
+    }
+    .bk-google-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .bk-tpl-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 880px) {
+      .bk-tpl-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .bk-dest-card {
+      padding: 14px 16px;
+      border-radius: var(--ds-radius-lg);
+      background-color: var(--ds-bg-elevated);
+      border: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .bk-dest-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .bk-actions-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .bk-drop-box {
+      padding: 24px;
+      border-radius: var(--ds-radius-lg);
+      background-color: var(--ds-bg-subtle);
+      border: none;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .bk-stats-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      text-align: center;
+    }
+    .bk-preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .bk-btn-icon {
+      font-size: 15px !important;
+      width: 15px !important;
+      height: 15px !important;
+      line-height: 15px !important;
+    }
+  `],
   template: `
-    <div class="fixed inset-0 z-[100] flex items-center justify-center p-2.5 sm:p-4">
-      <!-- Backdrop -->
-      <div class="fixed inset-0 bg-black/55 backdrop-blur-xs transition-opacity" (click)="close.emit()"></div>
+    <app-ui-modal-shell maxWidth="4xl" bodyPadding="none" ariaLabel="Sovereign Backup and Cloud Hub" (close)="close.emit()">
+      <app-ui-modal-header
+        eyebrow="Google Drive · Dropbox · MEGA · S3 · WebDAV"
+        title="Sovereign Backup & Cloud Hub"
+        subtitle="Encrypted vault snapshots, cloud drives, S3/R2/B2 buckets, WebDAV NAS, GitHub, and custom HTTP storage"
+        tone="elevated"
+        (close)="close.emit()"
+      >
+        <div modal-icon class="m3-dialog-icon m3-dialog-icon--primary">
+          <mat-icon fontSet="material-symbols-rounded">backup</mat-icon>
+        </div>
+      </app-ui-modal-header>
 
-      <!-- Modal Card -->
-      <div class="relative w-full max-w-4xl bg-white dark:bg-[#1f1e1b] text-gray-800 dark:text-[#f3efe6] rounded-2xl shadow-2xl border border-gray-200 dark:border-[#363430] overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
+      <div class="bk-nav">
+        <app-ui-segmented-tabs
+          [tabs]="tabItems()"
+          [activeId]="activeTab()"
+          size="sm"
+          ariaLabel="Backup Hub Sections"
+          (activeIdChange)="onTabChange($event)"
+        ></app-ui-segmented-tabs>
+      </div>
 
-        <!-- Header -->
-        <div class="px-5 py-4 border-b border-gray-100 dark:border-[#363430] flex items-center justify-between bg-gradient-to-r from-slate-900 via-purple-950 to-slate-900 dark:from-[#22211e] dark:via-[#2b2338] dark:to-[#22211e] text-white shrink-0">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center border border-purple-400/30 shadow-inner">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                <polyline points="7 10 12 15 17 10"/>
-                <line x1="12" y1="15" x2="12" y2="3"/>
-              </svg>
-            </div>
+      <div class="m3-dialog-body custom-scrollbar">
+        <!-- ================= TAB 1: RUN BACKUP ================= -->
+        @if (activeTab() === 'backup') {
+          <div class="bk-stack">
             <div>
-              <div class="flex items-center gap-2 flex-wrap">
-                <h2 class="text-base font-bold text-[#faf8f5] tracking-tight">Sovereign Backup &amp; Cloud Hub</h2>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-500/30 text-purple-200 border border-purple-400/30">
-                  Google Drive &bull; OneDrive &bull; Dropbox &bull; MEGA &bull; S3 &bull; WebDAV
-                </span>
+              <p class="m3-section-label">1. Select Backup Method</p>
+              <div class="bk-method-grid">
+                <button
+                  type="button"
+                  (click)="selectedMethod.set('encrypted_vault')"
+                  class="ds-focus-ring bk-select-card"
+                  [class.bk-select-card--active]="selectedMethod() === 'encrypted_vault'"
+                >
+                  <div class="bk-card-top">
+                    <span class="bk-badge-box bk-badge-box--success">
+                      <mat-icon fontSet="material-symbols-rounded" class="bk-btn-icon">lock</mat-icon>
+                    </span>
+                    <span class="bk-tag bk-badge-box--success">AES-256</span>
+                  </div>
+                  <div>
+                    <div class="bk-card-title">Full Encrypted Vault</div>
+                    <div class="bk-card-desc">Zero-knowledge PBKDF2 container encrypting manuscripts, goals, chats, and settings.</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  (click)="selectedMethod.set('json_vault')"
+                  class="ds-focus-ring bk-select-card"
+                  [class.bk-select-card--active]="selectedMethod() === 'json_vault'"
+                >
+                  <div class="bk-card-top">
+                    <span class="bk-badge-box bk-badge-box--info">JSON</span>
+                    <span class="bk-tag bk-badge-box--info">Standard</span>
+                  </div>
+                  <div>
+                    <div class="bk-card-title">Structured JSON Vault</div>
+                    <div class="bk-card-desc">Portable JSON archive with full database schema, manifests, and timestamps.</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  (click)="selectedMethod.set('zip_bundle')"
+                  class="ds-focus-ring bk-select-card"
+                  [class.bk-select-card--active]="selectedMethod() === 'zip_bundle'"
+                >
+                  <div class="bk-card-top">
+                    <span class="bk-badge-box bk-badge-box--warning">ZIP</span>
+                    <span class="bk-tag bk-badge-box--warning">Markdown</span>
+                  </div>
+                  <div>
+                    <div class="bk-card-title">Manuscript Tree ZIP</div>
+                    <div class="bk-card-desc">Hierarchical zip with chapter Markdown files, analytics CSV, and chat logs.</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  (click)="selectedMethod.set('incremental')"
+                  class="ds-focus-ring bk-select-card"
+                  [class.bk-select-card--active]="selectedMethod() === 'incremental'"
+                >
+                  <div class="bk-card-top">
+                    <span class="bk-badge-box bk-badge-box--accent">&Delta;</span>
+                    <span class="bk-tag bk-badge-box--accent">Fast Delta</span>
+                  </div>
+                  <div>
+                    <div class="bk-card-title">Incremental Delta</div>
+                    <div class="bk-card-desc">Backs up only documents and chapters modified since the last successful backup.</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  (click)="selectedMethod.set('active_doc')"
+                  class="ds-focus-ring bk-select-card"
+                  [class.bk-select-card--active]="selectedMethod() === 'active_doc'"
+                >
+                  <div class="bk-card-top">
+                    <span class="bk-badge-box bk-badge-box--neutral">DOC</span>
+                    <span class="bk-tag bk-badge-box--neutral">Isolated</span>
+                  </div>
+                  <div>
+                    <div class="bk-card-title">Current Document Only</div>
+                    <div class="bk-card-desc">Quick standalone snapshot of "{{ blockService.docTitle() || 'Active Document' }}".</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  (click)="selectedMethod.set('disaster_html')"
+                  class="ds-focus-ring bk-select-card"
+                  [class.bk-select-card--active]="selectedMethod() === 'disaster_html'"
+                >
+                  <div class="bk-card-top">
+                    <span class="bk-badge-box bk-badge-box--danger">HTML</span>
+                    <span class="bk-tag bk-badge-box--danger">Offline</span>
+                  </div>
+                  <div>
+                    <div class="bk-card-title">Disaster Recovery Reader</div>
+                    <div class="bk-card-desc">Self-contained offline HTML reader viewable in any browser without extra software.</div>
+                  </div>
+                </button>
               </div>
-              <p class="text-xs text-purple-200/90 dark:text-[#d6d0c4]">Encrypted vault snapshots, cloud drives, S3/R2/B2 buckets, WebDAV NAS, GitHub, and custom HTTP/REST storage</p>
             </div>
-          </div>
 
-          <button
-            (click)="close.emit()"
-            class="p-2 text-white/75 hover:text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
-            title="Close modal (Esc)"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"/>
-              <line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
-        </div>
-
-        <!-- Navigation Tabs -->
-        <div class="px-4 sm:px-6 pt-3 pb-2 border-b border-gray-200 dark:border-[#363430] bg-gray-50/70 dark:bg-[#22211e] flex items-center gap-2 overflow-x-auto custom-scrollbar shrink-0">
-          <button
-            (click)="activeTab.set('backup')"
-            [class]="'px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer border ' +
-              (activeTab() === 'backup'
-                ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                : 'bg-white dark:bg-[#272522] text-gray-700 dark:text-[#d6d0c4] border-gray-200 dark:border-[#363430] hover:bg-gray-100 dark:hover:bg-[#2e2c28]')"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m19 11-7-7-7 7"/><path d="M12 4v16"/></svg>
-            <span>Run Backup</span>
-          </button>
-
-          <button
-            (click)="activeTab.set('remotes')"
-            [class]="'px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer border ' +
-              (activeTab() === 'remotes'
-                ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                : 'bg-white dark:bg-[#272522] text-gray-700 dark:text-[#d6d0c4] border-gray-200 dark:border-[#363430] hover:bg-gray-100 dark:hover:bg-[#2e2c28]')"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
-            <span>Remotes ({{ backupService.remotes().length }})</span>
-          </button>
-
-          <button
-            (click)="activeTab.set('schedule')"
-            [class]="'px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer border ' +
-              (activeTab() === 'schedule'
-                ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                : 'bg-white dark:bg-[#272522] text-gray-700 dark:text-[#d6d0c4] border-gray-200 dark:border-[#363430] hover:bg-gray-100 dark:hover:bg-[#2e2c28]')"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-            <span>Auto Schedule</span>
-            @if (backupService.autoSettings().enabled) {
-              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            }
-          </button>
-
-          <button
-            (click)="activeTab.set('restore')"
-            [class]="'px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer border ' +
-              (activeTab() === 'restore'
-                ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                : 'bg-white dark:bg-[#272522] text-gray-700 dark:text-[#d6d0c4] border-gray-200 dark:border-[#363430] hover:bg-gray-100 dark:hover:bg-[#2e2c28]')"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-            <span>Restore &amp; Cloud Browse</span>
-          </button>
-
-          <button
-            (click)="activeTab.set('logs')"
-            [class]="'px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer border ' +
-              (activeTab() === 'logs'
-                ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                : 'bg-white dark:bg-[#272522] text-gray-700 dark:text-[#d6d0c4] border-gray-200 dark:border-[#363430] hover:bg-gray-100 dark:hover:bg-[#2e2c28]')"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-            <span>Audit Logs ({{ backupService.backupLogs().length }})</span>
-          </button>
-        </div>
-
-        <!-- Body Area -->
-        <div class="overflow-y-auto p-4 sm:p-6 space-y-6 flex-1 bg-[#fcfcfb] dark:bg-[#1a1917] custom-scrollbar">
-
-          <!-- ================= TAB 1: RUN BACKUP ================= -->
-          @if (activeTab() === 'backup') {
-            <div class="space-y-6 animate-in fade-in duration-150">
-
-              <!-- 1. Choose Backup Method -->
-              <div>
-                <label class="block text-xs font-bold text-gray-700 dark:text-[#d6d0c4] uppercase tracking-wider mb-2.5">
-                  1. Select Backup Method
-                </label>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-
-                  <!-- Encrypted Vault -->
-                  <div
-                    (click)="selectedMethod.set('encrypted_vault')"
-                    [class]="'p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ' +
-                      (selectedMethod() === 'encrypted_vault'
-                        ? 'border-purple-600 dark:border-purple-400 bg-purple-50/70 dark:bg-purple-950/45 shadow-xs ring-2 ring-purple-600/20 dark:ring-purple-500/25'
-                        : 'border-gray-200 dark:border-[#363430] bg-white dark:bg-[#22211e] hover:border-gray-300 dark:hover:border-[#423f38]')"
-                  >
-                    <div class="flex items-center justify-between mb-2">
-                      <div class="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold text-xs">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                      </div>
-                      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-transparent dark:border-emerald-800/60">AES-256</span>
-                    </div>
-                    <div>
-                      <div class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">Full Encrypted Vault</div>
-                      <div class="text-[11px] text-gray-500 dark:text-[#b5aea2] mt-0.5">Zero-knowledge PBKDF2 container. Encrypts all manuscripts, goals, chats, and configurations.</div>
-                    </div>
-                  </div>
-
-                  <!-- Plain JSON Vault -->
-                  <div
-                    (click)="selectedMethod.set('json_vault')"
-                    [class]="'p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ' +
-                      (selectedMethod() === 'json_vault'
-                        ? 'border-purple-600 dark:border-purple-400 bg-purple-50/70 dark:bg-purple-950/45 shadow-xs ring-2 ring-purple-600/20 dark:ring-purple-500/25'
-                        : 'border-gray-200 dark:border-[#363430] bg-white dark:bg-[#22211e] hover:border-gray-300 dark:hover:border-[#423f38]')"
-                  >
-                    <div class="flex items-center justify-between mb-2">
-                      <div class="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 flex items-center justify-center font-bold text-xs">
-                        JSON
-                      </div>
-                      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-transparent dark:border-blue-800/60">Standard</span>
-                    </div>
-                    <div>
-                      <div class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">Structured JSON Vault</div>
-                      <div class="text-[11px] text-gray-500 dark:text-[#b5aea2] mt-0.5">Portable JSON archive with full database schema, manifests, and timestamps.</div>
-                    </div>
-                  </div>
-
-                  <!-- Multi-Folder Markdown ZIP -->
-                  <div
-                    (click)="selectedMethod.set('zip_bundle')"
-                    [class]="'p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ' +
-                      (selectedMethod() === 'zip_bundle'
-                        ? 'border-purple-600 dark:border-purple-400 bg-purple-50/70 dark:bg-purple-950/45 shadow-xs ring-2 ring-purple-600/20 dark:ring-purple-500/25'
-                        : 'border-gray-200 dark:border-[#363430] bg-white dark:bg-[#22211e] hover:border-gray-300 dark:hover:border-[#423f38]')"
-                  >
-                    <div class="flex items-center justify-between mb-2">
-                      <div class="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 flex items-center justify-center font-bold text-xs">
-                        ZIP
-                      </div>
-                      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-transparent dark:border-amber-800/60">Markdown</span>
-                    </div>
-                    <div>
-                      <div class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">Manuscript Tree ZIP</div>
-                      <div class="text-[11px] text-gray-500 dark:text-[#b5aea2] mt-0.5">Hierarchical directory zip with chapter Markdown files, analytics CSV, and chat logs.</div>
-                    </div>
-                  </div>
-
-                  <!-- Incremental Delta -->
-                  <div
-                    (click)="selectedMethod.set('incremental')"
-                    [class]="'p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ' +
-                      (selectedMethod() === 'incremental'
-                        ? 'border-purple-600 dark:border-purple-400 bg-purple-50/70 dark:bg-purple-950/45 shadow-xs ring-2 ring-purple-600/20 dark:ring-purple-500/25'
-                        : 'border-gray-200 dark:border-[#363430] bg-white dark:bg-[#22211e] hover:border-gray-300 dark:hover:border-[#423f38]')"
-                  >
-                    <div class="flex items-center justify-between mb-2">
-                      <div class="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center font-bold text-xs">
-                        &Delta;
-                      </div>
-                      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-transparent dark:border-indigo-800/60">Fast Delta</span>
-                    </div>
-                    <div>
-                      <div class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">Incremental Delta</div>
-                      <div class="text-[11px] text-gray-500 dark:text-[#b5aea2] mt-0.5">Backs up only documents and chapters modified since the last successful backup.</div>
-                    </div>
-                  </div>
-
-                  <!-- Active Document Only -->
-                  <div
-                    (click)="selectedMethod.set('active_doc')"
-                    [class]="'p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ' +
-                      (selectedMethod() === 'active_doc'
-                        ? 'border-purple-600 dark:border-purple-400 bg-purple-50/70 dark:bg-purple-950/45 shadow-xs ring-2 ring-purple-600/20 dark:ring-purple-500/25'
-                        : 'border-gray-200 dark:border-[#363430] bg-white dark:bg-[#22211e] hover:border-gray-300 dark:hover:border-[#423f38]')"
-                  >
-                    <div class="flex items-center justify-between mb-2">
-                      <div class="w-8 h-8 rounded-lg bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 flex items-center justify-center font-bold text-xs">
-                        DOC
-                      </div>
-                      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-transparent dark:border-teal-800/60">Isolated</span>
-                    </div>
-                    <div>
-                      <div class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">Current Document Only</div>
-                      <div class="text-[11px] text-gray-500 dark:text-[#b5aea2] mt-0.5">Quick standalone snapshot of "{{ blockService.docTitle() || 'Active Document' }}".</div>
-                    </div>
-                  </div>
-
-                  <!-- Disaster HTML Dump -->
-                  <div
-                    (click)="selectedMethod.set('disaster_html')"
-                    [class]="'p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ' +
-                      (selectedMethod() === 'disaster_html'
-                        ? 'border-purple-600 dark:border-purple-400 bg-purple-50/70 dark:bg-purple-950/45 shadow-xs ring-2 ring-purple-600/20 dark:ring-purple-500/25'
-                        : 'border-gray-200 dark:border-[#363430] bg-white dark:bg-[#22211e] hover:border-gray-300 dark:hover:border-[#423f38]')"
-                  >
-                    <div class="flex items-center justify-between mb-2">
-                      <div class="w-8 h-8 rounded-lg bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 flex items-center justify-center font-bold text-xs">
-                        HTML
-                      </div>
-                      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-transparent dark:border-rose-800/60">Offline</span>
-                    </div>
-                    <div>
-                      <div class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">Disaster Recovery Reader</div>
-                      <div class="text-[11px] text-gray-500 dark:text-[#b5aea2] mt-0.5">Self-contained offline HTML reader viewable in any browser without extra software.</div>
-                    </div>
-                  </div>
-
-                </div>
+            <!-- 2. Choose Remote Target -->
+            <div>
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
+                <p class="m3-section-label" style="margin: 0;">2. Select Remote Target</p>
+                <app-ui-button variant="ghost" size="xs" (click)="activeTab.set('remotes')">
+                  <mat-icon fontSet="material-symbols-rounded" class="bk-btn-icon">add</mat-icon>
+                  <span>Add Cloud / Custom Provider</span>
+                </app-ui-button>
               </div>
 
-              <!-- 2. Choose Remote Destination -->
-              <div>
-                <div class="flex items-center justify-between mb-2.5 gap-2">
-                  <label class="text-xs font-bold text-gray-700 dark:text-[#d6d0c4] uppercase tracking-wider">
-                    2. Select Remote Target
-                  </label>
+              <div class="bk-remote-grid">
+                @for (remote of backupService.remotes(); track remote.id) {
                   <button
-                    (click)="activeTab.set('remotes')"
-                    class="text-xs text-purple-700 dark:text-purple-300 font-semibold hover:underline cursor-pointer"
+                    type="button"
+                    (click)="selectedRemoteId.set(remote.id)"
+                    class="ds-focus-ring bk-remote-row-card"
+                    [class.bk-remote-row-card--active]="selectedRemoteId() === remote.id"
                   >
-                    + Add Cloud / Custom Provider
-                  </button>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  @for (remote of backupService.remotes(); track remote.id) {
-                    <div
-                      (click)="selectedRemoteId.set(remote.id)"
-                      [class]="'p-3 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ' +
-                        (selectedRemoteId() === remote.id
-                          ? 'border-purple-600 dark:border-purple-400 bg-purple-50/70 dark:bg-purple-950/45 shadow-xs ring-2 ring-purple-600/20 dark:ring-purple-500/25'
-                          : 'border-gray-200 dark:border-[#363430] bg-white dark:bg-[#22211e] hover:border-gray-300 dark:hover:border-[#423f38]')"
-                    >
-                      <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-8 h-8 rounded-lg bg-gray-100 dark:bg-[#272522] text-gray-700 dark:text-[#f3efe6] flex items-center justify-center shrink-0">
-                          @if (remote.type === 'download') {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                          } @else if (remote.type === 'google_drive' || remote.type === 'onedrive' || remote.type === 'dropbox' || remote.type === 'pcloud' || remote.type === 'box') {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
-                          } @else if (remote.type === 'mega') {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                          } @else if (remote.type === 'github') {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
-                          } @else if (remote.type === 's3') {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
-                          } @else if (remote.type === 'webdav') {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>
-                          } @else if (remote.type === 'webhook' || remote.type === 'custom_http') {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-                          } @else {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 8 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                    <div class="bk-row-left">
+                      <div class="bk-row-icon">
+                        <mat-icon fontSet="material-symbols-rounded">{{ getRemoteIcon(remote.type) }}</mat-icon>
+                      </div>
+                      <div style="min-width: 0;">
+                        <div style="display: flex; align-items: center; gap: 6px; font-size: 0.78125rem; font-weight: 600; color: var(--ds-text-primary);">
+                          <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ remote.name }}</span>
+                          @if (remote.isDefault) {
+                            <span class="bk-tag bk-badge-box--accent">Default</span>
                           }
                         </div>
-                        <div class="min-w-0">
-                          <div class="text-xs font-bold text-gray-900 dark:text-[#faf8f5] truncate flex items-center gap-1.5">
-                            <span>{{ remote.name }}</span>
-                            @if (remote.isDefault) {
-                              <span class="text-[9px] font-bold px-1 rounded bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">Default</span>
-                            }
-                          </div>
-                          <div class="text-[10px] text-gray-500 dark:text-[#b5aea2] truncate">
-                            {{ backupService.getRemoteLabel(remote.type) }}
-                          </div>
+                        <div style="font-size: 0.6875rem; color: var(--ds-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                          {{ backupService.getRemoteLabel(remote.type) }}
                         </div>
                       </div>
-
-                      <div class="flex items-center gap-1.5 shrink-0">
-                        @if (!backupService.hasActiveAuth(remote)) {
-                          <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">Auth needed</span>
-                        } @else if (remote.lastStatus === 'success') {
-                          <span class="w-2 h-2 rounded-full bg-emerald-500" title="Last sync succeeded"></span>
-                        } @else if (remote.lastStatus === 'failed') {
-                          <span class="w-2 h-2 rounded-full bg-red-500" title="Last sync failed"></span>
-                        } @else {
-                          <span class="w-2 h-2 rounded-full bg-emerald-500/70" title="Session ready"></span>
-                        }
-                      </div>
                     </div>
-                  }
-                </div>
+
+                    <div>
+                      @if (!backupService.hasActiveAuth(remote)) {
+                        <span class="bk-tag bk-badge-box--warning">Auth needed</span>
+                      } @else if (remote.lastStatus === 'failed') {
+                        <mat-icon fontSet="material-symbols-rounded" style="font-size: 16px; width: 16px; height: 16px; color: var(--ds-danger-text);" title="Last sync failed">error</mat-icon>
+                      } @else {
+                        <mat-icon fontSet="material-symbols-rounded" style="font-size: 16px; width: 16px; height: 16px; color: var(--ds-success-text);" title="Session ready">check_circle</mat-icon>
+                      }
+                    </div>
+                  </button>
+                }
               </div>
+            </div>
 
-              <!-- Quick Session Auth Prompt when Selected Remote Needs Session Connect -->
-              @if (getSelectedRemote(); as selRemote) {
-                @if (!backupService.hasActiveAuth(selRemote)) {
-                  <div class="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                    <div class="text-xs text-amber-900 dark:text-amber-200">
-                      <span class="font-bold block">Session connection required for {{ selRemote.name }}</span>
-                      <span class="text-[11px] opacity-90">Credentials for Google Drive, OneDrive, Dropbox, MEGA, pCloud, and Box stay strictly in active browser memory.</span>
-                    </div>
-
+            <!-- Session Connect Callout if Remote Unauthenticated -->
+            @if (getSelectedRemote(); as selRemote) {
+              @if (!backupService.hasActiveAuth(selRemote)) {
+                <app-ui-alert-callout
+                  tone="warning"
+                  [title]="'Session connection required for ' + selRemote.name"
+                  description="Credentials for Google Drive, OneDrive, Dropbox, MEGA, pCloud, and Box stay strictly in active browser memory."
+                >
+                  <div callout-actions class="bk-actions-row">
                     @if (selRemote.type === 'google_drive') {
                       <button
                         type="button"
                         (click)="connectGoogleDriveSession()"
                         [disabled]="authService.isSigningIn()"
-                        class="px-4 py-2 rounded-full bg-white hover:bg-[#f8faff] text-[#1f1f1f] border border-[#747775] dark:bg-[#131314] dark:hover:bg-[#1f1f21] dark:text-[#e3e3e3] dark:border-[#8e918f] text-xs font-medium flex items-center gap-2.5 shadow-2xs shrink-0 cursor-pointer disabled:opacity-60"
+                        class="ds-focus-ring bk-google-btn"
                       >
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="16" height="16" aria-hidden="true">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="15" height="15" aria-hidden="true">
                           <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
                           <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
                           <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
@@ -369,446 +507,385 @@ interface DriveConfirmPrompt {
                         <span>{{ authService.isSigningIn() ? 'Connecting...' : 'Sign in with Google' }}</span>
                       </button>
                     } @else if (selRemote.type === 'onedrive' || selRemote.type === 'dropbox') {
-                      <div class="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          (click)="connectOAuthForRemote(selRemote)"
-                          [disabled]="oauthConnectingId() === selRemote.id"
-                          class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                        >
-                          {{ oauthConnectingId() === selRemote.id ? 'Connecting...' : 'Connect via OAuth' }}
-                        </button>
-                        <button
-                          type="button"
-                          (click)="openEditRemoteModal(selRemote)"
-                          class="px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 text-xs font-semibold hover:bg-amber-100/60 dark:hover:bg-amber-900/40 cursor-pointer"
-                        >
-                          Configure Token
-                        </button>
-                      </div>
-                    } @else {
-                      <button
-                        type="button"
-                        (click)="openEditRemoteModal(selRemote)"
-                        class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+                      <app-ui-button
+                        variant="primary"
+                        size="xs"
+                        [disabled]="oauthConnectingId() === selRemote.id"
+                        (click)="connectOAuthForRemote(selRemote)"
                       >
+                        {{ oauthConnectingId() === selRemote.id ? 'Connecting...' : 'Connect via OAuth' }}
+                      </app-ui-button>
+                      <app-ui-button variant="secondary" size="xs" (click)="openEditRemoteModal(selRemote)">
+                        Configure Token
+                      </app-ui-button>
+                    } @else {
+                      <app-ui-button variant="primary" size="xs" (click)="openEditRemoteModal(selRemote)">
                         Configure Credentials
-                      </button>
+                      </app-ui-button>
                     }
                   </div>
-                }
+                </app-ui-alert-callout>
               }
+            }
 
-              <!-- Google Drive Custom Snapshot Filename Option -->
-              @if (getSelectedRemote()?.type === 'google_drive') {
-                <div class="p-3.5 bg-gray-50 dark:bg-[#22211e] rounded-xl border border-gray-200 dark:border-[#363430] space-y-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <label class="text-xs font-bold text-gray-800 dark:text-[#faf8f5]">
-                      Google Drive Target Filename (Optional)
-                    </label>
-                    <span class="text-[10px] text-gray-500 dark:text-[#b5aea2]">Leave blank for a unique timestamped snapshot</span>
-                  </div>
+            <!-- Google Drive Custom Snapshot Filename Option -->
+            @if (getSelectedRemote()?.type === 'google_drive') {
+              <app-ui-container surface="elevated" padding="sm" radius="lg" border="subtle">
+                <app-ui-form-field
+                  label="Google Drive Target Filename (Optional)"
+                  hint="Leave blank for a unique timestamped snapshot; existing filenames prompt before overwriting."
+                >
                   <input
                     type="text"
                     [value]="customRemoteFilename()"
                     (input)="customRemoteFilename.set($any($event.target).value)"
-                    placeholder="e.g. eloqui-latest.eloqui-vault.json (prompts before overwriting)"
-                    class="w-full px-3 py-2 text-xs bg-white dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] font-mono"
+                    placeholder="e.g. eloqui-latest.eloqui-vault.json"
+                    class="m3-text-input m3-mono-input"
                   />
-                </div>
-              }
+                </app-ui-form-field>
+              </app-ui-container>
+            }
 
-              <!-- 3. Optional Encryption Passphrase -->
-              @if (selectedMethod() === 'encrypted_vault') {
-                <div class="p-3.5 bg-gray-50 dark:bg-[#22211e] rounded-xl border border-gray-200 dark:border-[#363430] space-y-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <label class="text-xs font-bold text-gray-800 dark:text-[#faf8f5] flex items-center gap-1.5">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                      Vault Encryption Passphrase (Optional)
-                    </label>
-                    <span class="text-[10px] text-gray-500 dark:text-[#b5aea2] font-medium">Leave blank to use default master vault key</span>
-                  </div>
+            <!-- Optional Encryption Passphrase -->
+            @if (selectedMethod() === 'encrypted_vault') {
+              <app-ui-container surface="elevated" padding="sm" radius="lg" border="subtle">
+                <app-ui-form-field
+                  label="Vault Encryption Passphrase (Optional)"
+                  hint="Uses PBKDF2 with 100,000 iterations + SHA-256 + AES-GCM 256. Leave blank to use default master vault key."
+                >
                   <input
                     type="password"
                     [value]="customPassword()"
                     (input)="customPassword.set($any($event.target).value)"
                     placeholder="Enter custom passphrase for this snapshot..."
-                    class="w-full px-3 py-2 text-xs bg-white dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] font-mono"
+                    class="m3-text-input m3-mono-input"
                   />
-                  <p class="text-[10px] text-gray-500 dark:text-[#b5aea2] leading-relaxed">
-                    Uses PBKDF2 with 100,000 iterations + SHA-256 + AES-GCM 256. Without this passphrase, data cannot be decrypted.
-                  </p>
+                </app-ui-form-field>
+              </app-ui-container>
+            }
+
+            <!-- Execute Banner -->
+            <div class="bk-execute-banner">
+              <div class="bk-row-left">
+                <div class="m3-dialog-icon m3-dialog-icon--primary" style="background-color: var(--ds-accent); color: var(--ds-accent-fg);">
+                  <mat-icon fontSet="material-symbols-rounded">download</mat-icon>
                 </div>
-              }
-
-              <!-- Execute Action Banner -->
-              <div class="p-4 bg-purple-50/70 dark:bg-purple-950/35 rounded-2xl border border-purple-200 dark:border-purple-800/60 flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div class="flex items-center gap-3">
-                  <div class="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                  </div>
-                  <div>
-                    <div class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">
-                      Ready to execute backup
-                    </div>
-                    <div class="text-[11px] text-gray-600 dark:text-[#d6d0c4]">
-                      {{ backupService.getMethodLabel(selectedMethod()) }} &rarr; {{ getSelectedRemote()?.name || 'Selected Remote' }}
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  (click)="runBackupNow()"
-                  [disabled]="backupService.isBackingUp()"
-                  class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  @if (backupService.isBackingUp()) {
-                    <span class="animate-spin text-white">⚙</span>
-                    <span>{{ backupService.backupProgressMessage() || 'Backing up...' }}</span>
-                  } @else {
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m19 11-7-7-7 7"/><path d="M12 4v16"/></svg>
-                    <span>Execute Backup Now</span>
-                  }
-                </button>
-              </div>
-
-              @if (statusMessage()) {
-                <div [class]="'p-3 rounded-xl text-xs font-medium flex items-center gap-2 animate-in fade-in duration-150 ' +
-                  (statusIsError() ? 'bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-300 border border-red-200 dark:border-red-800/70' : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70')">
-                  <span>{{ statusMessage() }}</span>
-                </div>
-              }
-
-            </div>
-          }
-
-          <!-- ================= TAB 2: REMOTES MANAGER ================= -->
-          @if (activeTab() === 'remotes') {
-            <div class="space-y-6 animate-in fade-in duration-150">
-
-              <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div>
-                  <h3 class="text-xs font-bold text-gray-900 dark:text-[#faf8f5] uppercase tracking-wider">Quick-Add Cloud &amp; Custom Storage Providers</h3>
-                  <p class="text-[11px] text-gray-500 dark:text-[#b5aea2]">Connect personal cloud drives, encrypted vaults, S3 object buckets, WebDAV servers, or any custom REST endpoint</p>
+                  <div class="bk-card-title">Ready to execute backup</div>
+                  <div class="bk-card-desc">
+                    {{ backupService.getMethodLabel(selectedMethod()) }} &rarr; {{ getSelectedRemote()?.name || 'Selected Remote' }}
+                  </div>
                 </div>
-                <button
-                  (click)="openAddRemoteModal()"
-                  class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                  <span>Custom Remote</span>
-                </button>
               </div>
 
-              <!-- Quick-Add Provider Catalog -->
-              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
-                @for (tpl of quickTemplates; track tpl.label) {
-                  <button
-                    type="button"
-                    (click)="openAddRemoteWithTemplate(tpl)"
-                    class="p-3 rounded-xl border border-gray-200 dark:border-[#363430] bg-white dark:bg-[#22211e] hover:border-purple-500 dark:hover:border-purple-400 hover:bg-purple-50/40 dark:hover:bg-purple-950/25 text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5"
-                  >
-                    <div class="flex items-center justify-between gap-1">
-                      <span class="text-xs font-bold text-gray-900 dark:text-[#faf8f5] truncate">{{ tpl.label }}</span>
-                      <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 shrink-0">{{ tpl.badge }}</span>
-                    </div>
-                    <span class="text-[10px] text-gray-500 dark:text-[#b5aea2] line-clamp-2">{{ tpl.subtitle }}</span>
-                  </button>
+              <app-ui-button
+                variant="primary"
+                size="md"
+                [loading]="backupService.isBackingUp()"
+                [disabled]="backupService.isBackingUp()"
+                (click)="runBackupNow()"
+              >
+                @if (backupService.isBackingUp()) {
+                  <span>{{ backupService.backupProgressMessage() || 'Backing up...' }}</span>
+                } @else {
+                  <mat-icon fontSet="material-symbols-rounded" class="bk-btn-icon">upload</mat-icon>
+                  <span>Execute Backup Now</span>
                 }
-              </div>
+              </app-ui-button>
+            </div>
 
-              @if (remotesNotice()) {
-                <div [class]="'p-3 rounded-xl text-xs font-medium border ' +
-                  (remotesNoticeIsError() ? 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800/70' : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70')">
-                  {{ remotesNotice() }}
+            @if (statusMessage()) {
+              <app-ui-alert-callout
+                [tone]="statusIsError() ? 'danger' : 'success'"
+                [compact]="true"
+                [description]="statusMessage() || ''"
+              ></app-ui-alert-callout>
+            }
+          </div>
+        }
+
+        <!-- ================= TAB 2: REMOTES MANAGER ================= -->
+        @if (activeTab() === 'remotes') {
+          <div class="bk-stack">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
+              <div>
+                <h3 class="m3-dialog-title">Quick-Add Cloud &amp; Custom Storage Providers</h3>
+                <p class="m3-dialog-subtitle">Connect personal cloud drives, encrypted vaults, S3 object buckets, WebDAV servers, or any REST endpoint</p>
+              </div>
+              <app-ui-button variant="primary" size="sm" (click)="openAddRemoteModal()">
+                <mat-icon fontSet="material-symbols-rounded" class="bk-btn-icon">add</mat-icon>
+                <span>Custom Remote</span>
+              </app-ui-button>
+            </div>
+
+            <div class="bk-tpl-grid">
+              @for (tpl of quickTemplates; track tpl.label) {
+                <button
+                  type="button"
+                  (click)="openAddRemoteWithTemplate(tpl)"
+                  class="ds-focus-ring bk-select-card"
+                  style="padding: 12px;"
+                >
+                  <div class="bk-card-top">
+                    <span class="bk-card-title" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ tpl.label }}</span>
+                    <span class="bk-tag bk-badge-box--accent">{{ tpl.badge }}</span>
+                  </div>
+                  <span class="bk-card-desc">{{ tpl.subtitle }}</span>
+                </button>
+              }
+            </div>
+
+            @if (remotesNotice()) {
+              <app-ui-alert-callout
+                [tone]="remotesNoticeIsError() ? 'danger' : 'success'"
+                [compact]="true"
+                [description]="remotesNotice() || ''"
+              ></app-ui-alert-callout>
+            }
+
+            <div class="bk-stack" style="gap: 10px;">
+              <p class="m3-section-label" style="margin: 0;">Configured Destinations</p>
+
+              @for (remote of backupService.remotes(); track remote.id) {
+                <div class="bk-dest-card">
+                  <div class="bk-dest-top">
+                    <div class="bk-row-left">
+                      <div class="bk-row-icon" style="background-color: var(--ds-accent-soft); color: var(--ds-accent-text);">
+                        <mat-icon fontSet="material-symbols-rounded">{{ getRemoteIcon(remote.type) }}</mat-icon>
+                      </div>
+                      <div style="min-width: 0;">
+                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                          <span class="bk-card-title">{{ remote.name }}</span>
+                          <span class="bk-tag bk-badge-box--neutral">{{ remote.type }}</span>
+                          @if (remote.isDefault) {
+                            <span class="bk-tag bk-badge-box--accent">Default Target</span>
+                          }
+                          @if (remote.type === 'google_drive' || remote.type === 'onedrive' || remote.type === 'dropbox' || remote.type === 'mega' || remote.type === 'pcloud' || remote.type === 'box') {
+                            @if (backupService.hasActiveAuth(remote)) {
+                              <span class="bk-tag bk-badge-box--success">Session Connected</span>
+                            } @else {
+                              <span class="bk-tag bk-badge-box--warning">Needs Session Auth</span>
+                            }
+                          }
+                        </div>
+                        <div class="bk-card-desc">
+                          @if (remote.type === 'google_drive') {
+                            Folder: /{{ remote.googleDrive?.folderName || 'Eloqui Backups' }}
+                          } @else if (remote.type === 'onedrive') {
+                            Folder: /{{ remote.onedrive?.folderPath || 'Eloqui Backups' }}
+                          } @else if (remote.type === 'dropbox') {
+                            Path: {{ remote.dropbox?.folderPath || '/Eloqui Backups' }}
+                          } @else if (remote.type === 'mega') {
+                            Account: {{ remote.mega?.email || 'Not configured' }} · Folder: /{{ remote.mega?.folderName || 'Eloqui Backups' }}
+                          } @else if (remote.type === 'pcloud') {
+                            Region: {{ (remote.pcloud?.region || 'us').toUpperCase() }} · Path: {{ remote.pcloud?.folderPath || '/Eloqui Backups' }}
+                          } @else if (remote.type === 'box') {
+                            Box Folder ID: {{ remote.box?.folderId || '0' }}
+                          } @else if (remote.type === 'github') {
+                            Repository: {{ remote.github?.owner }}/{{ remote.github?.repo }} (Branch: {{ remote.github?.branch || 'main' }})
+                          } @else if (remote.type === 's3') {
+                            Bucket: {{ remote.s3?.bucket }} (Region: {{ remote.s3?.region || 'us-east-1' }})
+                          } @else if (remote.type === 'webdav') {
+                            URL: {{ remote.webdav?.serverUrl || 'Not configured' }}
+                          } @else if (remote.type === 'custom_http') {
+                            {{ remote.customHttp?.method || 'PUT' }} {{ remote.customHttp?.endpointUrl || 'Not configured' }}
+                          } @else if (remote.type === 'webhook') {
+                            URL: {{ remote.webhook?.endpointUrl || 'Not configured' }}
+                          } @else {
+                            Standard local storage target
+                          }
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="bk-actions-row">
+                      @if (remote.type === 'google_drive') {
+                        <button
+                          type="button"
+                          (click)="connectGoogleDriveSession()"
+                          [disabled]="authService.isSigningIn()"
+                          class="ds-focus-ring bk-google-btn"
+                          style="padding: 6px 10px; font-size: 0.71875rem;"
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="13" height="13" aria-hidden="true">
+                            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                          </svg>
+                          <span>{{ backupService.hasActiveAuth(remote) ? 'Reconnect' : 'Sign in with Google' }}</span>
+                        </button>
+                      } @else if (remote.type === 'onedrive' || remote.type === 'dropbox') {
+                        <app-ui-button
+                          variant="primary"
+                          size="xs"
+                          [disabled]="oauthConnectingId() === remote.id"
+                          (click)="connectOAuthForRemote(remote)"
+                        >
+                          {{ oauthConnectingId() === remote.id ? 'Connecting...' : (backupService.hasActiveAuth(remote) ? 'Reconnect OAuth' : 'Connect OAuth') }}
+                        </app-ui-button>
+                      }
+
+                      <app-ui-button
+                        variant="secondary"
+                        size="xs"
+                        [loading]="isTestingRemote() === remote.id"
+                        [disabled]="isTestingRemote() === remote.id"
+                        title="Test remote connectivity"
+                        (click)="testRemoteConnection(remote)"
+                      >
+                        @if (isTestingRemote() === remote.id) {
+                          <span>Testing...</span>
+                        } @else {
+                          <mat-icon fontSet="material-symbols-rounded" class="bk-btn-icon">check_circle</mat-icon>
+                          <span>Test</span>
+                        }
+                      </app-ui-button>
+
+                      <app-ui-button
+                        variant="ghost"
+                        size="xs"
+                        [iconOnly]="true"
+                        ariaLabel="Edit remote settings"
+                        title="Edit settings"
+                        (click)="openEditRemoteModal(remote)"
+                      >
+                        <mat-icon fontSet="material-symbols-rounded" class="bk-btn-icon">edit</mat-icon>
+                      </app-ui-button>
+
+                      @if (!remote.isDefault) {
+                        <app-ui-button variant="ghost" size="xs" title="Make default target" (click)="backupService.setDefaultRemote(remote.id)">
+                          Set Default
+                        </app-ui-button>
+                      }
+
+                      @if (remote.type !== 'download') {
+                        <app-ui-button
+                          variant="danger"
+                          size="xs"
+                          [iconOnly]="true"
+                          ariaLabel="Delete remote"
+                          title="Delete remote"
+                          (click)="backupService.deleteRemote(remote.id)"
+                        >
+                          <mat-icon fontSet="material-symbols-rounded" class="bk-btn-icon">close</mat-icon>
+                        </app-ui-button>
+                      }
+                    </div>
+                  </div>
+
+                  @if (remoteTestResults()[remote.id]) {
+                    <app-ui-alert-callout
+                      [tone]="remoteTestResults()[remote.id].ok ? 'success' : 'danger'"
+                      [compact]="true"
+                      [description]="remoteTestResults()[remote.id].message"
+                    ></app-ui-alert-callout>
+                  }
                 </div>
               }
+            </div>
+          </div>
+        }
 
-              <!-- Configured Remotes List -->
-              <div class="space-y-3">
-                <h4 class="text-xs font-bold text-gray-700 dark:text-[#d6d0c4] uppercase tracking-wider">Configured Destinations</h4>
-
-                @for (remote of backupService.remotes(); track remote.id) {
-                  <div class="p-4 bg-white dark:bg-[#22211e] rounded-2xl border border-gray-200 dark:border-[#363430] shadow-2xs space-y-3">
-                    <div class="flex items-center justify-between gap-2 flex-wrap">
-                      <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 flex items-center justify-center font-bold shrink-0">
-                          @if (remote.type === 'download') {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                          } @else if (remote.type === 'google_drive' || remote.type === 'onedrive' || remote.type === 'dropbox' || remote.type === 'pcloud' || remote.type === 'box') {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
-                          } @else if (remote.type === 'mega') {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                          } @else if (remote.type === 'github') {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
-                          } @else if (remote.type === 's3') {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
-                          } @else {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-                          }
-                        </div>
-                        <div class="min-w-0">
-                          <div class="flex items-center gap-2 flex-wrap">
-                            <span class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">{{ remote.name }}</span>
-                            <span class="text-[9px] uppercase px-1.5 py-0.2 rounded font-bold bg-gray-100 dark:bg-[#272522] text-gray-700 dark:text-[#d6d0c4]">
-                              {{ remote.type }}
-                            </span>
-                            @if (remote.isDefault) {
-                              <span class="text-[9px] uppercase px-1.5 py-0.2 rounded font-bold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
-                                Default Target
-                              </span>
-                            }
-                            @if (remote.type === 'google_drive' || remote.type === 'onedrive' || remote.type === 'dropbox' || remote.type === 'mega' || remote.type === 'pcloud' || remote.type === 'box') {
-                              @if (backupService.hasActiveAuth(remote)) {
-                                <span class="text-[9px] uppercase px-1.5 py-0.2 rounded font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-                                  Session Connected
-                                </span>
-                              } @else {
-                                <span class="text-[9px] uppercase px-1.5 py-0.2 rounded font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
-                                  Needs Session Auth
-                                </span>
-                              }
-                            }
-                          </div>
-                          <div class="text-[11px] text-gray-500 dark:text-[#b5aea2] mt-0.5 truncate">
-                            @if (remote.type === 'google_drive') {
-                              Folder: /{{ remote.googleDrive?.folderName || 'Eloqui Backups' }}
-                            } @else if (remote.type === 'onedrive') {
-                              Folder: /{{ remote.onedrive?.folderPath || 'Eloqui Backups' }}
-                            } @else if (remote.type === 'dropbox') {
-                              Path: {{ remote.dropbox?.folderPath || '/Eloqui Backups' }}
-                            } @else if (remote.type === 'mega') {
-                              Account: {{ remote.mega?.email || 'Not configured' }} &bull; Folder: /{{ remote.mega?.folderName || 'Eloqui Backups' }}
-                            } @else if (remote.type === 'pcloud') {
-                              Region: {{ (remote.pcloud?.region || 'us').toUpperCase() }} &bull; Path: {{ remote.pcloud?.folderPath || '/Eloqui Backups' }}
-                            } @else if (remote.type === 'box') {
-                              Box Folder ID: {{ remote.box?.folderId || '0' }}
-                            } @else if (remote.type === 'github') {
-                              Repository: {{ remote.github?.owner }}/{{ remote.github?.repo }} (Branch: {{ remote.github?.branch || 'main' }})
-                            } @else if (remote.type === 's3') {
-                              Bucket: {{ remote.s3?.bucket }} (Region: {{ remote.s3?.region || 'us-east-1' }})
-                            } @else if (remote.type === 'webdav') {
-                              URL: {{ remote.webdav?.serverUrl || 'Not configured' }}
-                            } @else if (remote.type === 'custom_http') {
-                              {{ remote.customHttp?.method || 'PUT' }} {{ remote.customHttp?.endpointUrl || 'Not configured' }}
-                            } @else if (remote.type === 'webhook') {
-                              URL: {{ remote.webhook?.endpointUrl || 'Not configured' }}
-                            } @else {
-                              Standard local storage target
-                            }
-                          </div>
-                        </div>
-                      </div>
-
-                      <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                        @if (remote.type === 'google_drive') {
-                          <button
-                            type="button"
-                            (click)="connectGoogleDriveSession()"
-                            [disabled]="authService.isSigningIn()"
-                            class="px-3 py-1.5 rounded-full bg-white hover:bg-[#f8faff] text-[#1f1f1f] border border-[#747775] dark:bg-[#131314] dark:hover:bg-[#1f1f21] dark:text-[#e3e3e3] dark:border-[#8e918f] text-[11px] font-medium flex items-center gap-2 cursor-pointer"
-                          >
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="13" height="13" aria-hidden="true">
-                              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-                            </svg>
-                            <span>{{ backupService.hasActiveAuth(remote) ? 'Reconnect' : 'Sign in with Google' }}</span>
-                          </button>
-                        } @else if (remote.type === 'onedrive' || remote.type === 'dropbox') {
-                          <button
-                            type="button"
-                            (click)="connectOAuthForRemote(remote)"
-                            [disabled]="oauthConnectingId() === remote.id"
-                            class="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-                          >
-                            {{ oauthConnectingId() === remote.id ? 'Connecting...' : (backupService.hasActiveAuth(remote) ? 'Reconnect OAuth' : 'Connect OAuth') }}
-                          </button>
-                        }
-
-                        <!-- Test Connection Button -->
-                        <button
-                          (click)="testRemoteConnection(remote)"
-                          [disabled]="isTestingRemote() === remote.id"
-                          class="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-[#363430] hover:bg-gray-100 dark:hover:bg-[#2e2c28] text-xs font-semibold text-gray-700 dark:text-[#f3efe6] flex items-center gap-1.5 transition-colors cursor-pointer"
-                          title="Test remote connectivity"
-                        >
-                          @if (isTestingRemote() === remote.id) {
-                            <span class="animate-spin text-purple-600 dark:text-purple-300">⚙</span>
-                            <span>Testing...</span>
-                          } @else {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                            <span>Test</span>
-                          }
-                        </button>
-
-                        <!-- Edit Button -->
-                        <button
-                          (click)="openEditRemoteModal(remote)"
-                          class="p-1.5 text-gray-500 hover:text-gray-900 dark:text-[#b5aea2] dark:hover:text-[#faf8f5] rounded-lg hover:bg-gray-100 dark:hover:bg-[#2e2c28] transition-colors cursor-pointer"
-                          title="Edit settings"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
-                        </button>
-
-                        @if (!remote.isDefault) {
-                          <button
-                            (click)="backupService.setDefaultRemote(remote.id)"
-                            class="px-2 py-1 text-[11px] text-gray-500 hover:text-purple-600 dark:text-[#b5aea2] dark:hover:text-purple-300 font-semibold cursor-pointer"
-                            title="Make default target"
-                          >
-                            Set Default
-                          </button>
-                        }
-
-                        @if (remote.type !== 'download') {
-                          <button
-                            (click)="backupService.deleteRemote(remote.id)"
-                            class="p-1.5 text-gray-400 dark:text-[#b5aea2] hover:text-red-600 dark:hover:text-red-300 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
-                            title="Delete remote"
-                          >
-                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                          </button>
-                        }
-                      </div>
-                    </div>
-
-                    @if (remoteTestResults()[remote.id]) {
-                      <div [class]="'p-2.5 rounded-xl text-xs font-medium ' +
-                        (remoteTestResults()[remote.id].ok
-                          ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70'
-                          : 'bg-red-50 dark:bg-red-950/60 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-800/70')">
-                        {{ remoteTestResults()[remote.id].message }}
-                      </div>
-                    }
-                  </div>
-                }
+        <!-- ================= TAB 3: AUTO SCHEDULE ================= -->
+        @if (activeTab() === 'schedule') {
+          <app-ui-container surface="elevated" padding="md" radius="lg" border="subtle">
+            <div class="bk-stack">
+              <div class="bk-dest-top">
+                <div>
+                  <h3 class="m3-dialog-title">Automated Background Backups</h3>
+                  <p class="m3-dialog-subtitle">Silently back up manuscripts at specified intervals or on document saves</p>
+                </div>
+                <mat-slide-toggle
+                  [checked]="autoScheduleEnabled()"
+                  (change)="autoScheduleEnabled.set($event.checked)"
+                  aria-label="Enable automated background backups"
+                ></mat-slide-toggle>
               </div>
 
-            </div>
-          }
-
-          <!-- ================= TAB 3: AUTO SCHEDULE ================= -->
-          @if (activeTab() === 'schedule') {
-            <div class="space-y-6 animate-in fade-in duration-150">
-
-              <div class="p-4 bg-white dark:bg-[#22211e] rounded-2xl border border-gray-200 dark:border-[#363430] shadow-2xs space-y-4">
-                <div class="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 class="text-xs font-bold text-gray-900 dark:text-[#faf8f5] uppercase tracking-wider">Automated Background Backups</h3>
-                    <p class="text-[11px] text-gray-500 dark:text-[#b5aea2]">Silently backup manuscripts at specified intervals or on document saves</p>
-                  </div>
-                  <label class="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      [checked]="autoScheduleEnabled()"
-                      (change)="autoScheduleEnabled.set($any($event.target).checked)"
-                      class="sr-only peer"
-                    />
-                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-[#363430] peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-[#423f38] peer-checked:bg-purple-600"></div>
-                  </label>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-gray-100 dark:border-[#363430]">
-
-                  <!-- Interval -->
-                  <div class="space-y-1.5">
-                    <label class="text-xs font-bold text-gray-700 dark:text-[#d6d0c4]">Backup Frequency</label>
-                    <select
-                      [value]="autoInterval()"
-                      (change)="autoInterval.set(+$any($event.target).value)"
-                      class="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 font-medium text-gray-800 dark:text-[#f3efe6]"
-                    >
-                      <option [value]="10" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Every 10 Minutes</option>
-                      <option [value]="30" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Every 30 Minutes (Recommended)</option>
-                      <option [value]="60" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Every 1 Hour</option>
-                      <option [value]="120" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Every 2 Hours</option>
-                      <option [value]="-1" class="dark:bg-[#22211e] dark:text-[#f3efe6]">On Every Document Save</option>
-                    </select>
-                  </div>
-
-                  <!-- Method -->
-                  <div class="space-y-1.5">
-                    <label class="text-xs font-bold text-gray-700 dark:text-[#d6d0c4]">Preferred Backup Method</label>
-                    <select
-                      [value]="autoMethod()"
-                      (change)="autoMethod.set($any($event.target).value)"
-                      class="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 font-medium text-gray-800 dark:text-[#f3efe6]"
-                    >
-                      <option value="encrypted_vault" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Full Encrypted Vault (AES-256)</option>
-                      <option value="json_vault" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Structured JSON Vault</option>
-                      <option value="zip_bundle" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Markdown Tree ZIP</option>
-                      <option value="incremental" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Incremental Delta</option>
-                    </select>
-                  </div>
-
-                  <!-- Remote Target -->
-                  <div class="space-y-1.5">
-                    <label class="text-xs font-bold text-gray-700 dark:text-[#d6d0c4]">Target Remote</label>
-                    <select
-                      [value]="autoRemoteId()"
-                      (change)="autoRemoteId.set($any($event.target).value)"
-                      class="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 font-medium text-gray-800 dark:text-[#f3efe6]"
-                    >
-                      @for (remote of backupService.remotes(); track remote.id) {
-                        <option [value]="remote.id" class="dark:bg-[#22211e] dark:text-[#f3efe6]">{{ remote.name }} ({{ remote.type }})</option>
-                      }
-                    </select>
-                  </div>
-
-                  <!-- Retention Max -->
-                  <div class="space-y-1.5">
-                    <label class="text-xs font-bold text-gray-700 dark:text-[#d6d0c4]">Retention Limit</label>
-                    <select
-                      [value]="autoRetention()"
-                      (change)="autoRetention.set(+$any($event.target).value)"
-                      class="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 font-medium text-gray-800 dark:text-[#f3efe6]"
-                    >
-                      <option [value]="10" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Keep last 10 snapshots</option>
-                      <option [value]="25" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Keep last 25 snapshots</option>
-                      <option [value]="50" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Keep last 50 snapshots</option>
-                      <option [value]="100" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Keep last 100 snapshots</option>
-                    </select>
-                  </div>
-
-                </div>
-
-                @if (scheduleNotice()) {
-                  <div class="p-2.5 rounded-xl text-xs font-medium bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70">
-                    {{ scheduleNotice() }}
-                  </div>
-                }
-
-                <div class="pt-2 flex justify-end">
-                  <button
-                    (click)="saveAutoBackupSchedule()"
-                    class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+              <div class="m3-grid-2">
+                <app-ui-form-field label="Backup Frequency">
+                  <select
+                    [value]="autoInterval()"
+                    (change)="autoInterval.set(+$any($event.target).value)"
+                    class="m3-select-input"
                   >
-                    Save Auto Schedule Settings
-                  </button>
-                </div>
+                    <option [value]="10">Every 10 Minutes</option>
+                    <option [value]="30">Every 30 Minutes (Recommended)</option>
+                    <option [value]="60">Every 1 Hour</option>
+                    <option [value]="120">Every 2 Hours</option>
+                    <option [value]="-1">On Every Document Save</option>
+                  </select>
+                </app-ui-form-field>
+
+                <app-ui-form-field label="Preferred Backup Method">
+                  <select
+                    [value]="autoMethod()"
+                    (change)="autoMethod.set($any($event.target).value)"
+                    class="m3-select-input"
+                  >
+                    <option value="encrypted_vault">Full Encrypted Vault (AES-256)</option>
+                    <option value="json_vault">Structured JSON Vault</option>
+                    <option value="zip_bundle">Markdown Tree ZIP</option>
+                    <option value="incremental">Incremental Delta</option>
+                  </select>
+                </app-ui-form-field>
+
+                <app-ui-form-field label="Target Remote">
+                  <select
+                    [value]="autoRemoteId()"
+                    (change)="autoRemoteId.set($any($event.target).value)"
+                    class="m3-select-input"
+                  >
+                    @for (remote of backupService.remotes(); track remote.id) {
+                      <option [value]="remote.id">{{ remote.name }} ({{ remote.type }})</option>
+                    }
+                  </select>
+                </app-ui-form-field>
+
+                <app-ui-form-field label="Retention Limit">
+                  <select
+                    [value]="autoRetention()"
+                    (change)="autoRetention.set(+$any($event.target).value)"
+                    class="m3-select-input"
+                  >
+                    <option [value]="10">Keep last 10 snapshots</option>
+                    <option [value]="25">Keep last 25 snapshots</option>
+                    <option [value]="50">Keep last 50 snapshots</option>
+                    <option [value]="100">Keep last 100 snapshots</option>
+                  </select>
+                </app-ui-form-field>
               </div>
 
+              @if (scheduleNotice()) {
+                <app-ui-alert-callout tone="success" [compact]="true" [description]="scheduleNotice() || ''"></app-ui-alert-callout>
+              }
+
+              <div style="display: flex; justify-content: flex-end;">
+                <app-ui-button variant="primary" size="md" (click)="saveAutoBackupSchedule()">
+                  Save Auto Schedule Settings
+                </app-ui-button>
+              </div>
             </div>
-          }
+          </app-ui-container>
+        }
 
-          <!-- ================= TAB 4: RESTORE & CLOUD BROWSE ================= -->
-          @if (activeTab() === 'restore') {
-            <div class="space-y-6 animate-in fade-in duration-150">
-
-              <!-- Cloud Drive Snapshot Browser -->
-              <div class="p-4 bg-white dark:bg-[#22211e] rounded-2xl border border-gray-200 dark:border-[#363430] space-y-3">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <!-- ================= TAB 4: RESTORE & CLOUD BROWSE ================= -->
+        @if (activeTab() === 'restore') {
+          <div class="bk-stack">
+            <app-ui-container surface="elevated" padding="md" radius="lg" border="subtle">
+              <div class="bk-stack" style="gap: 12px;">
+                <div class="bk-dest-top">
                   <div>
-                    <h3 class="text-xs font-bold text-gray-900 dark:text-[#faf8f5] uppercase tracking-wider">Browse Cloud Backups</h3>
-                    <p class="text-[11px] text-gray-500 dark:text-[#b5aea2]">List and restore saved snapshots from Google Drive, OneDrive, Dropbox, or MEGA</p>
+                    <h3 class="m3-dialog-title">Browse Cloud Backups</h3>
+                    <p class="m3-dialog-subtitle">List and restore saved snapshots from Google Drive, Dropbox, or MEGA</p>
                   </div>
-                  <div class="flex items-center gap-2">
+                  <div class="bk-actions-row">
                     <select
                       [value]="browseRemoteId()"
                       (change)="browseRemoteId.set($any($event.target).value)"
-                      class="px-2.5 py-1.5 text-xs bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-800 dark:text-[#f3efe6]"
+                      class="m3-select-input"
+                      style="width: auto;"
                     >
                       @if (browsableRemotes().length === 0) {
                         <option value="">No browsable cloud remotes added</option>
@@ -817,53 +894,48 @@ interface DriveConfirmPrompt {
                         <option [value]="r.id">{{ r.name }} ({{ r.type }})</option>
                       }
                     </select>
-                    <button
-                      type="button"
-                      (click)="loadCloudFiles()"
+                    <app-ui-button
+                      variant="primary"
+                      size="sm"
+                      [loading]="isLoadingRemoteFiles()"
                       [disabled]="isLoadingRemoteFiles() || browsableRemotes().length === 0"
-                      class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+                      (click)="loadCloudFiles()"
                     >
                       {{ isLoadingRemoteFiles() ? 'Loading...' : 'Fetch Backups' }}
-                    </button>
+                    </app-ui-button>
                   </div>
                 </div>
 
                 @if (cloudFilesError()) {
-                  <div class="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/70 text-xs">
-                    {{ cloudFilesError() }}
-                  </div>
+                  <app-ui-alert-callout tone="danger" [compact]="true" [description]="cloudFilesError() || ''"></app-ui-alert-callout>
                 }
 
                 @if (remoteFiles().length > 0) {
-                  <div class="space-y-2 max-h-60 overflow-y-auto custom-scrollbar pr-1">
+                  <div class="m3-surface-list custom-scrollbar" style="max-height: 15rem;">
                     @for (file of remoteFiles(); track file.id) {
-                      <div class="p-2.5 rounded-xl bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] flex items-center justify-between gap-2 text-xs">
-                        <div class="min-w-0">
-                          <div class="font-bold text-gray-900 dark:text-[#faf8f5] truncate">{{ file.name }}</div>
-                          <div class="text-[10px] text-gray-500 dark:text-[#b5aea2]">
+                      <div class="m3-surface-list-row">
+                        <div style="min-width: 0; flex: 1 1 auto;">
+                          <div class="m3-surface-list-title">{{ file.name }}</div>
+                          <div class="m3-surface-list-meta">
                             {{ (file.size / 1024).toFixed(1) }} KB
                             @if (file.modifiedTime) {
-                              &bull; {{ file.modifiedTime | date:'short' }}
+                              · {{ file.modifiedTime | date:'short' }}
                             }
                           </div>
                         </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            (click)="downloadAndInspectRemoteFile(file)"
+                        <div class="bk-actions-row">
+                          <app-ui-button
+                            variant="success"
+                            size="xs"
                             [disabled]="downloadingFileId() === file.id"
-                            class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                            (click)="downloadAndInspectRemoteFile(file)"
                           >
                             {{ downloadingFileId() === file.id ? 'Loading...' : 'Inspect' }}
-                          </button>
+                          </app-ui-button>
                           @if (selectedBrowseRemote()?.type === 'google_drive') {
-                            <button
-                              type="button"
-                              (click)="promptGoogleDriveDelete(file)"
-                              class="px-2 py-1 rounded-lg border border-red-200 dark:border-red-800/70 text-red-600 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/50 font-semibold text-[11px] cursor-pointer"
-                            >
+                            <app-ui-button variant="danger" size="xs" (click)="promptGoogleDriveDelete(file)">
                               Delete
-                            </button>
+                            </app-ui-button>
                           }
                         </div>
                       </div>
@@ -871,241 +943,219 @@ interface DriveConfirmPrompt {
                   </div>
                 }
               </div>
+            </app-ui-container>
 
-              <!-- Local File Drop / Upload -->
-              <div class="p-5 bg-white dark:bg-[#22211e] rounded-2xl border-2 border-dashed border-gray-300 dark:border-[#423f38] text-center space-y-3">
-                <div class="w-12 h-12 rounded-2xl bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 flex items-center justify-center mx-auto">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                </div>
-                <div>
-                  <h3 class="text-sm font-bold text-gray-900 dark:text-[#faf8f5]">Or Select Local Backup Archive</h3>
-                  <p class="text-xs text-gray-500 dark:text-[#b5aea2] mt-1">Supports .eloqui-backup.enc, .eloqui-vault.json, and .zip manuscripts</p>
-                </div>
-                <div>
-                  <button
-                    (click)="fileInput.click()"
-                    class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-                  >
-                    Browse Backup File
-                  </button>
-                  <input #fileInput type="file" accept=".enc,.json,.zip" class="hidden" (change)="handleFileSelect($event)" />
-                </div>
+            <div class="bk-drop-box">
+              <div class="m3-dialog-icon m3-dialog-icon--primary">
+                <mat-icon fontSet="material-symbols-rounded">upload</mat-icon>
               </div>
+              <div>
+                <h3 class="m3-dialog-title">Or Select Local Backup Archive</h3>
+                <p class="m3-dialog-subtitle">Supports .eloqui-backup.enc, .eloqui-vault.json, and .zip manuscripts</p>
+              </div>
+              <app-ui-button variant="primary" size="md" (click)="fileInput.click()">
+                Browse Backup File
+              </app-ui-button>
+              <input #fileInput type="file" accept=".enc,.json,.zip" style="display: none;" (change)="handleFileSelect($event)" />
+            </div>
 
-              @if (restoreNotice()) {
-                <div [class]="'p-3 rounded-xl text-xs font-medium border ' +
-                  (restoreNoticeIsError() ? 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800/70' : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70')">
-                  {{ restoreNotice() }}
-                </div>
-              }
+            @if (restoreNotice()) {
+              <app-ui-alert-callout
+                [tone]="restoreNoticeIsError() ? 'danger' : 'success'"
+                [compact]="true"
+                [description]="restoreNotice() || ''"
+              ></app-ui-alert-callout>
+            }
 
-              <!-- Inspection Preview Card -->
-              @if (inspectionResult()) {
-                <div class="p-4 bg-white dark:bg-[#22211e] rounded-2xl border border-gray-200 dark:border-[#363430] space-y-4 animate-in fade-in">
-
-                  <div class="flex items-center justify-between border-b border-gray-100 dark:border-[#363430] pb-3">
-                    <div class="flex items-center gap-2.5">
-                      <span [class]="'w-3 h-3 rounded-full ' + (inspectionResult()?.valid ? 'bg-emerald-500' : 'bg-red-500')"></span>
-                      <h4 class="text-xs font-bold text-gray-900 dark:text-[#faf8f5] uppercase tracking-wider">
-                        Archive Inspection: {{ inspectionResult()?.format | uppercase }}
-                      </h4>
+            @if (inspectionResult()) {
+              <app-ui-container surface="elevated" padding="md" radius="lg" border="subtle">
+                <div class="bk-stack" style="gap: 14px;">
+                  <div class="bk-dest-top" style="padding-bottom: 8px;">
+                    <div class="bk-row-left">
+                      <mat-icon fontSet="material-symbols-rounded" [style.color]="inspectionResult()?.valid ? 'var(--ds-success-text)' : 'var(--ds-danger-text)'">
+                        {{ inspectionResult()?.valid ? 'check_circle' : 'error' }}
+                      </mat-icon>
+                      <strong class="m3-dialog-title">Archive Inspection: {{ inspectionResult()?.format | uppercase }}</strong>
                     </div>
-                    <span class="text-[11px] text-gray-500 dark:text-[#b5aea2] font-mono">
-                      {{ inspectionResult()?.dateStr }}
-                    </span>
+                    <span class="eloqui-mono" style="font-size: 0.75rem; color: var(--ds-text-muted);">{{ inspectionResult()?.dateStr }}</span>
                   </div>
 
                   @if (inspectionResult()?.requiresPassword) {
-                    <div class="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-800/60 space-y-2">
-                      <div class="text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                        Encrypted Archive — Password Required
-                      </div>
-                      <div class="flex gap-2">
+                    <app-ui-alert-callout tone="warning" title="Encrypted Archive — Password Required">
+                      <div style="display: flex; gap: 8px; margin-top: 6px;">
                         <input
                           type="password"
                           [value]="restorePassword()"
                           (input)="restorePassword.set($any($event.target).value)"
                           placeholder="Enter vault decryption password..."
-                          class="flex-1 px-3 py-1.5 text-xs bg-white dark:bg-[#272522] border border-amber-300 dark:border-amber-700/70 rounded-lg outline-none text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] font-mono"
+                          class="m3-text-input m3-mono-input"
                         />
-                        <button
-                          (click)="retryInspectionWithPassword()"
-                          class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold cursor-pointer"
-                        >
-                          Unlock
-                        </button>
+                        <app-ui-button variant="primary" size="sm" (click)="retryInspectionWithPassword()">Unlock</app-ui-button>
                       </div>
-                    </div>
+                    </app-ui-alert-callout>
                   }
 
                   @if (inspectionResult()?.valid && !inspectionResult()?.requiresPassword) {
-                    <div class="grid grid-cols-3 gap-3 text-center">
-                      <div class="p-2.5 bg-gray-50 dark:bg-[#272522] border border-transparent dark:border-[#363430] rounded-xl">
-                        <div class="text-base font-bold text-purple-700 dark:text-purple-300">{{ inspectionResult()?.docCount }}</div>
-                        <div class="text-[10px] text-gray-500 dark:text-[#b5aea2] uppercase font-bold">Documents</div>
-                      </div>
-                      <div class="p-2.5 bg-gray-50 dark:bg-[#272522] border border-transparent dark:border-[#363430] rounded-xl">
-                        <div class="text-base font-bold text-purple-700 dark:text-purple-300">{{ inspectionResult()?.chapterCount }}</div>
-                        <div class="text-[10px] text-gray-500 dark:text-[#b5aea2] uppercase font-bold">Chapters</div>
-                      </div>
-                      <div class="p-2.5 bg-gray-50 dark:bg-[#272522] border border-transparent dark:border-[#363430] rounded-xl">
-                        <div class="text-base font-bold text-purple-700 dark:text-purple-300">{{ inspectionResult()?.totalWords | number }}</div>
-                        <div class="text-[10px] text-gray-500 dark:text-[#b5aea2] uppercase font-bold">Words</div>
-                      </div>
+                    <div class="bk-stats-3">
+                      <app-ui-container surface="surface" padding="xs" radius="md" border="subtle">
+                        <div style="font-size: 1rem; font-weight: 700; color: var(--ds-accent-text);">{{ inspectionResult()?.docCount }}</div>
+                        <div style="font-size: 0.65625rem; font-weight: 600; color: var(--ds-text-muted); text-transform: uppercase;">Documents</div>
+                      </app-ui-container>
+                      <app-ui-container surface="surface" padding="xs" radius="md" border="subtle">
+                        <div style="font-size: 1rem; font-weight: 700; color: var(--ds-accent-text);">{{ inspectionResult()?.chapterCount }}</div>
+                        <div style="font-size: 0.65625rem; font-weight: 600; color: var(--ds-text-muted); text-transform: uppercase;">Chapters</div>
+                      </app-ui-container>
+                      <app-ui-container surface="surface" padding="xs" radius="md" border="subtle">
+                        <div style="font-size: 1rem; font-weight: 700; color: var(--ds-accent-text);">{{ inspectionResult()?.totalWords | number }}</div>
+                        <div style="font-size: 0.65625rem; font-weight: 600; color: var(--ds-text-muted); text-transform: uppercase;">Words</div>
+                      </app-ui-container>
                     </div>
 
-                    <div class="space-y-1">
-                      <span class="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-[#b5aea2]">Included Manuscripts:</span>
-                      <div class="flex flex-wrap gap-1.5">
+                    <div>
+                      <p class="m3-section-label">Included Manuscripts</p>
+                      <div class="bk-preset-bar">
                         @for (title of inspectionResult()?.docTitles; track title) {
-                          <span class="px-2 py-0.5 rounded-lg text-xs bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-transparent dark:border-purple-800/60 font-medium">
-                            {{ title }}
-                          </span>
+                          <span class="bk-tag bk-badge-box--accent" style="text-transform: none; font-size: 0.71875rem;">{{ title }}</span>
                         }
                       </div>
                     </div>
 
-                    <div class="pt-3 border-t border-gray-100 dark:border-[#363430] flex flex-col sm:flex-row items-center justify-between gap-3">
-                      <div class="flex items-center gap-2">
-                        <label class="text-xs font-bold text-gray-700 dark:text-[#d6d0c4]">Restore Mode:</label>
+                    <div class="bk-dest-top" style="padding-top: 8px;">
+                      <div class="bk-actions-row">
+                        <span class="m3-field-label">Restore Mode</span>
                         <select
                           [value]="restoreMode()"
                           (change)="restoreMode.set($any($event.target).value)"
-                          class="px-2.5 py-1 text-xs bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-lg outline-none focus:border-purple-500 font-medium text-gray-800 dark:text-[#f3efe6]"
+                          class="m3-select-input"
+                          style="width: auto;"
                         >
-                          <option value="merge" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Merge &amp; Update (Safe - Keeps local work)</option>
-                          <option value="replace" class="dark:bg-[#22211e] dark:text-[#f3efe6]">Clean Replace (Overwrites entire vault)</option>
+                          <option value="merge">Merge &amp; Update (Safe - Keeps local work)</option>
+                          <option value="replace">Clean Replace (Overwrites entire vault)</option>
                         </select>
                       </div>
 
-                      <button
-                        (click)="executeRestoreAction()"
+                      <app-ui-button
+                        variant="success"
+                        size="md"
+                        [loading]="isRestoring()"
                         [disabled]="isRestoring()"
-                        class="w-full sm:w-auto px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                        (click)="executeRestoreAction()"
                       >
                         @if (isRestoring()) {
-                          <span class="animate-spin text-white">⚙</span>
                           <span>Restoring Vault...</span>
                         } @else {
-                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                          <mat-icon fontSet="material-symbols-rounded" class="bk-btn-icon">check</mat-icon>
                           <span>Confirm &amp; Restore Manuscripts</span>
                         }
-                      </button>
+                      </app-ui-button>
                     </div>
                   }
 
                   @if (inspectionResult()?.error) {
-                    <div class="p-3 bg-red-50 dark:bg-red-950/60 rounded-xl text-xs text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/70">
-                      {{ inspectionResult()?.error }}
-                    </div>
+                    <app-ui-alert-callout tone="danger" [compact]="true" [description]="inspectionResult()?.error || ''"></app-ui-alert-callout>
                   }
-
                 </div>
-              }
+              </app-ui-container>
+            }
+          </div>
+        }
 
-            </div>
-          }
-
-          <!-- ================= TAB 5: AUDIT LOGS ================= -->
-          @if (activeTab() === 'logs') {
-            <div class="space-y-4 animate-in fade-in duration-150">
-
-              <div class="flex items-center justify-between gap-2">
-                <div>
-                  <h3 class="text-xs font-bold text-gray-900 dark:text-[#faf8f5] uppercase tracking-wider">Remote Backup History</h3>
-                  <p class="text-[11px] text-gray-500 dark:text-[#b5aea2]">Complete audit log of snapshots, dispatches, and verification checksums</p>
-                </div>
-                @if (backupService.backupLogs().length > 0) {
-                  <button
-                    (click)="backupService.clearLogs()"
-                    class="px-2.5 py-1 text-xs text-gray-500 hover:text-red-600 dark:text-[#b5aea2] dark:hover:text-red-300 font-medium cursor-pointer"
-                  >
-                    Clear History
-                  </button>
-                }
+        <!-- ================= TAB 5: AUDIT LOGS ================= -->
+        @if (activeTab() === 'logs') {
+          <div class="bk-stack">
+            <div class="bk-dest-top">
+              <div>
+                <h3 class="m3-dialog-title">Remote Backup History</h3>
+                <p class="m3-dialog-subtitle">Audit log of snapshots, dispatches, and verification checksums</p>
               </div>
+              @if (backupService.backupLogs().length > 0) {
+                <app-ui-button variant="danger" size="xs" (click)="backupService.clearLogs()">
+                  Clear History
+                </app-ui-button>
+              }
+            </div>
 
-              @if (backupService.backupLogs().length === 0) {
-                <div class="p-8 text-center text-xs text-gray-500 dark:text-[#b5aea2]">
-                  No backup operations recorded yet. Execute your first backup above!
-                </div>
-              } @else {
-                <div class="space-y-2">
-                  @for (log of backupService.backupLogs(); track log.id) {
-                    <div class="p-3 bg-white dark:bg-[#22211e] rounded-xl border border-gray-200 dark:border-[#363430] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
-                      <div class="flex items-center gap-2.5 min-w-0">
-                        <span [class]="'w-2 h-2 rounded-full shrink-0 ' + (log.status === 'success' ? 'bg-emerald-500' : 'bg-red-500')"></span>
-                        <div class="min-w-0">
-                          <div class="font-bold text-gray-900 dark:text-[#faf8f5] truncate flex items-center gap-1.5">
-                            <span>{{ log.filename }}</span>
-                            <span class="text-[9px] uppercase px-1 py-0.2 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-bold">
-                              {{ log.method }}
-                            </span>
+            @if (backupService.backupLogs().length === 0) {
+              <app-ui-container surface="elevated" padding="lg" radius="lg" border="subtle">
+                <p class="m3-body-text" style="text-align: center;">
+                  No backup operations recorded yet. Execute your first backup above.
+                </p>
+              </app-ui-container>
+            } @else {
+              <div class="bk-stack" style="gap: 8px;">
+                @for (log of backupService.backupLogs(); track log.id) {
+                  <div class="bk-dest-card" style="padding: 12px 14px;">
+                    <div class="bk-dest-top">
+                      <div class="bk-row-left">
+                        <mat-icon fontSet="material-symbols-rounded" [style.color]="log.status === 'success' ? 'var(--ds-success-text)' : 'var(--ds-danger-text)'">
+                          {{ log.status === 'success' ? 'check_circle' : 'error' }}
+                        </mat-icon>
+                        <div style="min-width: 0;">
+                          <div style="display: flex; align-items: center; gap: 6px; font-size: 0.78125rem; font-weight: 600; color: var(--ds-text-primary);">
+                            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ log.filename }}</span>
+                            <span class="bk-tag bk-badge-box--accent">{{ log.method }}</span>
                           </div>
-                          <div class="text-[10px] text-gray-500 dark:text-[#b5aea2]">
-                            Target: {{ log.remoteName }} ({{ log.remoteType }}) &bull; {{ log.docCount }} docs, {{ log.chapterCount }} ch &bull; {{ (log.sizeBytes / 1024).toFixed(1) }} KB
+                          <div style="font-size: 0.6875rem; color: var(--ds-text-muted);">
+                            Target: {{ log.remoteName }} ({{ log.remoteType }}) · {{ log.docCount }} docs, {{ log.chapterCount }} ch · {{ (log.sizeBytes / 1024).toFixed(1) }} KB
                           </div>
                         </div>
                       </div>
-
-                      <div class="text-[11px] text-gray-500 dark:text-[#b5aea2] font-mono shrink-0">
+                      <div class="eloqui-mono" style="font-size: 0.71875rem; color: var(--ds-text-muted);">
                         {{ log.timestamp | date:'short' }}
                         @if (log.remoteUrl) {
-                          <a [href]="log.remoteUrl" target="_blank" rel="noopener noreferrer" class="ml-2 text-purple-600 dark:text-purple-300 hover:underline">View &rarr;</a>
+                          <a [href]="log.remoteUrl" target="_blank" rel="noopener noreferrer" style="margin-left: 8px; color: var(--ds-accent-text);">View &rarr;</a>
                         }
                       </div>
                     </div>
-                  }
-                </div>
-              }
-
-            </div>
-          }
-
-        </div>
-
-      </div>
-    </div>
-
-    <!-- Sub-Modal: Explicit Confirmation for Google Drive Overwrite / Delete -->
-    @if (driveConfirmPrompt(); as prompt) {
-      <div class="fixed inset-0 z-[120] flex items-center justify-center p-4">
-        <div class="fixed inset-0 bg-black/60 backdrop-blur-xs" (click)="cancelDriveConfirm()"></div>
-        <div class="relative w-full max-w-md bg-white dark:bg-[#1f1e1b] rounded-2xl shadow-2xl border border-gray-200 dark:border-[#363430] p-5 space-y-4 text-gray-800 dark:text-[#f3efe6] animate-in fade-in zoom-in-95 duration-150">
-          <div class="flex items-start gap-3">
-            <div [class]="'w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ' + (prompt.action === 'delete' ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300')">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            </div>
-            <div class="space-y-1">
-              <h3 class="text-sm font-bold text-gray-900 dark:text-[#faf8f5]">
-                {{ prompt.action === 'delete' ? 'Delete file from Google Drive?' : 'Overwrite existing file in Google Drive?' }}
-              </h3>
-              <p class="text-xs text-gray-600 dark:text-[#d6d0c4] leading-relaxed">
-                @if (prompt.action === 'delete') {
-                  This will remove <strong class="font-mono text-gray-900 dark:text-white">{{ prompt.filename }}</strong> from your Google Drive folder (<span class="font-medium">{{ prompt.folderName || 'Eloqui Backups' }}</span>).
-                } @else {
-                  A file named <strong class="font-mono text-gray-900 dark:text-white">{{ prompt.filename }}</strong> already exists inside <span class="font-medium">{{ prompt.folderName || 'Eloqui Backups' }}</span> on Google Drive. Confirming will replace its contents.
+                  </div>
                 }
-              </p>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <app-ui-modal-footer align="between" tone="elevated">
+        <span footer-start>Backups are packaged client-side before upload</span>
+        <app-ui-button variant="primary" size="md" (click)="close.emit()">Done</app-ui-button>
+      </app-ui-modal-footer>
+    </app-ui-modal-shell>
+
+    <!-- Sub-Modal: Google Drive Overwrite / Delete Confirmation -->
+    @if (driveConfirmPrompt(); as prompt) {
+      <div class="m3-scrim" (click)="cancelDriveConfirm()">
+        <div
+          role="dialog"
+          aria-modal="true"
+          class="m3-dialog m3-dialog--sm"
+          (click)="$event.stopPropagation()"
+        >
+          <div class="m3-dialog-header">
+            <div class="m3-dialog-header-main">
+              <div [class]="'m3-dialog-icon ' + (prompt.action === 'delete' ? 'm3-dialog-icon--danger' : 'm3-dialog-icon--warn')">
+                <mat-icon fontSet="material-symbols-rounded">warning</mat-icon>
+              </div>
+              <div>
+                <h3 class="m3-dialog-title">
+                  {{ prompt.action === 'delete' ? 'Delete file from Google Drive?' : 'Overwrite existing file in Google Drive?' }}
+                </h3>
+              </div>
             </div>
           </div>
-
-          <div class="pt-3 border-t border-gray-100 dark:border-[#363430] flex items-center justify-end gap-2">
-            <button
-              type="button"
-              (click)="cancelDriveConfirm()"
-              class="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-[#363430] text-xs font-semibold hover:bg-gray-100 dark:hover:bg-[#2e2c28] cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              (click)="confirmDriveAction()"
-              [class]="'px-4 py-2 rounded-xl text-white text-xs font-bold cursor-pointer ' + (prompt.action === 'delete' ? 'bg-red-600 hover:bg-red-700' : 'bg-amber-600 hover:bg-amber-700')"
-            >
+          <div class="m3-dialog-body">
+            <p class="m3-body-text">
+              @if (prompt.action === 'delete') {
+                This will remove <strong class="eloqui-mono">{{ prompt.filename }}</strong> from your Google Drive folder (<strong>{{ prompt.folderName || 'Eloqui Backups' }}</strong>).
+              } @else {
+                A file named <strong class="eloqui-mono">{{ prompt.filename }}</strong> already exists inside <strong>{{ prompt.folderName || 'Eloqui Backups' }}</strong> on Google Drive. Confirming will replace its contents.
+              }
+            </p>
+          </div>
+          <div class="m3-dialog-actions">
+            <app-ui-button variant="ghost" size="md" (click)="cancelDriveConfirm()">Cancel</app-ui-button>
+            <app-ui-button [variant]="prompt.action === 'delete' ? 'danger' : 'primary'" size="md" (click)="confirmDriveAction()">
               {{ prompt.action === 'delete' ? 'Delete File' : 'Overwrite File' }}
-            </button>
+            </app-ui-button>
           </div>
         </div>
       </div>
@@ -1113,612 +1163,365 @@ interface DriveConfirmPrompt {
 
     <!-- Sub-Modal: Add / Edit Remote Target -->
     @if (editingRemote()) {
-      <div class="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4">
-        <div class="fixed inset-0 bg-black/55 backdrop-blur-2xs" (click)="closeEditRemoteModal()"></div>
-        <div class="relative w-full max-w-xl bg-white dark:bg-[#1f1e1b] rounded-2xl shadow-2xl border border-gray-200 dark:border-[#363430] p-5 space-y-4 text-gray-800 dark:text-[#f3efe6] max-h-[90vh] overflow-y-auto custom-scrollbar animate-in fade-in zoom-in-95 duration-150">
-
-          <div class="flex items-center justify-between border-b border-gray-100 dark:border-[#363430] pb-3">
-            <h3 class="text-sm font-bold text-gray-900 dark:text-[#faf8f5]">
-              {{ editingRemote()?.id ? 'Configure Remote Target' : 'Add Cloud or Custom Remote' }}
-            </h3>
-            <button (click)="closeEditRemoteModal()" class="p-1 rounded-lg text-gray-400 dark:text-[#b5aea2] hover:text-gray-600 dark:hover:text-[#faf8f5] hover:bg-gray-100 dark:hover:bg-[#2e2c28] transition-colors cursor-pointer">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      <div class="m3-scrim" style="z-index: 130;" (click)="closeEditRemoteModal()">
+        <div
+          role="dialog"
+          aria-modal="true"
+          class="m3-dialog m3-dialog--lg"
+          (click)="$event.stopPropagation()"
+        >
+          <div class="m3-dialog-header">
+            <div class="m3-dialog-header-main">
+              <div class="m3-dialog-icon m3-dialog-icon--primary">
+                <mat-icon fontSet="material-symbols-rounded">cloud</mat-icon>
+              </div>
+              <div>
+                <h3 class="m3-dialog-title">
+                  {{ editingRemote()?.id ? 'Configure Remote Target' : 'Add Cloud or Custom Remote' }}
+                </h3>
+              </div>
+            </div>
+            <button type="button" (click)="closeEditRemoteModal()" class="m3-icon-btn" aria-label="Close remote editor">
+              <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
             </button>
           </div>
 
-          <div class="space-y-3 text-xs">
-            <!-- Remote Name -->
-            <div class="space-y-1">
-              <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Remote Display Name</label>
+          <div class="m3-dialog-body custom-scrollbar">
+            <app-ui-form-field label="Remote Display Name">
               <input
                 type="text"
                 [value]="editingName()"
                 (input)="editingName.set($any($event.target).value)"
                 placeholder="e.g. My Google Drive Vault"
-                class="w-full px-3 py-2 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195]"
+                class="m3-text-input"
               />
-            </div>
+            </app-ui-form-field>
 
-            <!-- Remote Type -->
-            <div class="space-y-1">
-              <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Storage Provider Type</label>
+            <app-ui-form-field label="Storage Provider Type">
               <select
                 [value]="editingType()"
                 (change)="editingType.set($any($event.target).value)"
-                class="w-full px-3 py-2 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 font-medium text-gray-900 dark:text-[#f3efe6]"
+                class="m3-select-input"
               >
-                <option value="google_drive" class="dark:bg-[#22211e]">Google Drive</option>
-                <option value="onedrive" class="dark:bg-[#22211e]" disabled>Microsoft OneDrive (Ignored for now)</option>
-                <option value="dropbox" class="dark:bg-[#22211e]">Dropbox</option>
-                <option value="mega" class="dark:bg-[#22211e]">MEGA Cloud (Encrypted Storage)</option>
-                <option value="pcloud" class="dark:bg-[#22211e]">pCloud (US / EU)</option>
-                <option value="box" class="dark:bg-[#22211e]">Box Cloud Storage</option>
-                <option value="s3" class="dark:bg-[#22211e]">S3-Compatible (AWS S3 / Cloudflare R2 / Backblaze B2 / MinIO / Wasabi)</option>
-                <option value="webdav" class="dark:bg-[#22211e]">WebDAV (Nextcloud / ownCloud / Koofr / Yandex / NAS)</option>
-                <option value="github" class="dark:bg-[#22211e]">GitHub Repository / Gist</option>
-                <option value="custom_http" class="dark:bg-[#22211e]">Custom HTTP / REST Storage API</option>
-                <option value="webhook" class="dark:bg-[#22211e]">Custom Webhook / Automation</option>
-                <option value="local_dir" class="dark:bg-[#22211e]">Local Directory (Native Folder Sync)</option>
+                <option value="google_drive">Google Drive</option>
+                <option value="onedrive" disabled>Microsoft OneDrive (Ignored for now)</option>
+                <option value="dropbox">Dropbox</option>
+                <option value="mega">MEGA Cloud (Encrypted Storage)</option>
+                <option value="pcloud">pCloud (US / EU)</option>
+                <option value="box">Box Cloud Storage</option>
+                <option value="s3">S3-Compatible (AWS S3 / Cloudflare R2 / Backblaze B2 / MinIO / Wasabi)</option>
+                <option value="webdav">WebDAV (Nextcloud / ownCloud / Koofr / Yandex / NAS)</option>
+                <option value="github">GitHub Repository / Gist</option>
+                <option value="custom_http">Custom HTTP / REST Storage API</option>
+                <option value="webhook">Custom Webhook / Automation</option>
+                <option value="local_dir">Local Directory (Native Folder Sync)</option>
               </select>
-            </div>
+            </app-ui-form-field>
 
             <!-- Google Drive -->
             @if (editingType() === 'google_drive') {
-              <div class="space-y-3 pt-2 border-t border-gray-100 dark:border-[#363430]">
-                <div>
-                  <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Google Drive Folder Name</label>
+              <div class="bk-stack" style="gap: 12px; padding-top: 8px;">
+                <app-ui-form-field label="Google Drive Folder Name">
                   <input
                     type="text"
                     [value]="editingGdFolder()"
                     (input)="editingGdFolder.set($any($event.target).value)"
                     placeholder="Eloqui Backups"
-                    class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
+                    class="m3-text-input"
                   />
-                </div>
+                </app-ui-form-field>
 
-                <div class="p-3 rounded-xl bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <span class="font-bold block text-gray-900 dark:text-[#faf8f5]">
-                      {{ authService.hasDriveToken() ? 'Google Drive Session Connected' : 'Connect Google Account' }}
-                    </span>
-                    <span class="text-[11px] text-gray-500 dark:text-[#b5aea2]">
-                      Uses Drive app-created file scope in active memory only.
-                    </span>
+                <app-ui-container surface="elevated" padding="sm" radius="md" border="subtle">
+                  <div class="bk-dest-top">
+                    <div>
+                      <div class="bk-card-title">{{ authService.hasDriveToken() ? 'Google Drive Session Connected' : 'Connect Google Account' }}</div>
+                      <div class="bk-card-desc">Uses Drive app-created file scope in active memory only.</div>
+                    </div>
+                    <button
+                      type="button"
+                      (click)="connectGoogleDriveSession()"
+                      [disabled]="authService.isSigningIn()"
+                      class="ds-focus-ring bk-google-btn"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="15" height="15" aria-hidden="true">
+                        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                      </svg>
+                      <span>{{ authService.hasDriveToken() ? 'Reconnect Google Drive' : 'Sign in with Google' }}</span>
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    (click)="connectGoogleDriveSession()"
-                    [disabled]="authService.isSigningIn()"
-                    class="px-4 py-2 rounded-full bg-white hover:bg-[#f8faff] text-[#1f1f1f] border border-[#747775] dark:bg-[#131314] dark:hover:bg-[#1f1f21] dark:text-[#e3e3e3] dark:border-[#8e918f] text-xs font-medium flex items-center gap-2.5 shadow-2xs shrink-0 cursor-pointer"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="16" height="16" aria-hidden="true">
-                      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-                    </svg>
-                    <span>{{ authService.hasDriveToken() ? 'Reconnect Google Drive' : 'Sign in with Google' }}</span>
-                  </button>
-                </div>
+                </app-ui-container>
               </div>
             }
 
             <!-- OneDrive & Dropbox -->
             @if (editingType() === 'onedrive' || editingType() === 'dropbox') {
-              <div class="space-y-3 pt-2 border-t border-gray-100 dark:border-[#363430]">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Remote Folder Path</label>
+              <div class="bk-stack" style="gap: 12px; padding-top: 8px;">
+                <div class="m3-grid-2">
+                  <app-ui-form-field label="Remote Folder Path">
                     <input
                       type="text"
                       [value]="editingCloudFolder()"
                       (input)="editingCloudFolder.set($any($event.target).value)"
                       [placeholder]="editingType() === 'dropbox' ? '/Eloqui Backups' : 'Eloqui Backups'"
-                      class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
+                      class="m3-text-input"
                     />
-                  </div>
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">
-                      {{ editingType() === 'dropbox' ? 'Dropbox App Key (Optional)' : 'Azure App Client ID (Optional)' }}
-                    </label>
+                  </app-ui-form-field>
+                  <app-ui-form-field [label]="editingType() === 'dropbox' ? 'Dropbox App Key (Optional)' : 'Azure App Client ID (Optional)'">
                     <input
                       type="text"
                       [value]="editingOAuthClientId()"
                       (input)="editingOAuthClientId.set($any($event.target).value)"
                       placeholder="Uses server env if blank"
-                      class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
+                      class="m3-text-input m3-mono-input"
                     />
-                  </div>
+                  </app-ui-form-field>
                 </div>
 
-                <div>
-                  <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Session Access Token (Optional Direct Token)</label>
+                <app-ui-form-field label="Session Access Token (Optional Direct Token)">
                   <input
                     type="password"
                     [value]="editingSessionToken()"
                     (input)="editingSessionToken.set($any($event.target).value)"
                     placeholder="Paste token directly or use OAuth popup below (memory-only)"
-                    class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
+                    class="m3-text-input m3-mono-input"
                   />
-                </div>
+                </app-ui-form-field>
 
-                <div class="p-3 rounded-xl bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] space-y-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="font-bold text-gray-800 dark:text-[#faf8f5]">OAuth Redirect Callback URLs</span>
+                <app-ui-container surface="elevated" padding="sm" radius="md" border="subtle">
+                  <div class="bk-dest-top">
+                    <strong class="bk-card-title">OAuth Redirect Callback URLs</strong>
                     @if (editingRemote()?.id) {
-                      <button
-                        type="button"
-                        (click)="connectOAuthFromModal()"
-                        class="px-3 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold cursor-pointer"
-                      >
+                      <app-ui-button variant="primary" size="xs" (click)="connectOAuthFromModal()">
                         Connect via Popup
-                      </button>
+                      </app-ui-button>
                     }
                   </div>
-                  <div class="space-y-1 text-[10px] font-mono text-gray-600 dark:text-[#b5aea2] break-all">
+                  <div class="eloqui-mono" style="font-size: 0.6875rem; color: var(--ds-text-muted); margin-top: 6px; word-break: break-all;">
                     <div>Dev: {{ devCallbackUrl }}</div>
                     <div>Prod: {{ prodCallbackUrl }}</div>
                   </div>
-                </div>
+                </app-ui-container>
               </div>
             }
 
             <!-- MEGA -->
             @if (editingType() === 'mega') {
-              <div class="space-y-2 pt-2 border-t border-gray-100 dark:border-[#363430]">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">MEGA Account Email</label>
-                    <input
-                      type="email"
-                      [value]="editingMegaEmail()"
-                      (input)="editingMegaEmail.set($any($event.target).value)"
-                      placeholder="you@example.com"
-                      class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    />
-                  </div>
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Target Folder</label>
-                    <input
-                      type="text"
-                      [value]="editingCloudFolder()"
-                      (input)="editingCloudFolder.set($any($event.target).value)"
-                      placeholder="Eloqui Backups"
-                      class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    />
-                  </div>
+              <div class="bk-stack" style="gap: 12px; padding-top: 8px;">
+                <div class="m3-grid-2">
+                  <app-ui-form-field label="MEGA Account Email">
+                    <input type="email" [value]="editingMegaEmail()" (input)="editingMegaEmail.set($any($event.target).value)" placeholder="you@example.com" class="m3-text-input" />
+                  </app-ui-form-field>
+                  <app-ui-form-field label="Target Folder">
+                    <input type="text" [value]="editingCloudFolder()" (input)="editingCloudFolder.set($any($event.target).value)" placeholder="Eloqui Backups" class="m3-text-input" />
+                  </app-ui-form-field>
                 </div>
-                <div>
-                  <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">MEGA Password (Session Memory Only)</label>
-                  <input
-                    type="password"
-                    [value]="editingMegaPassword()"
-                    (input)="editingMegaPassword.set($any($event.target).value)"
-                    placeholder="Never saved to browser storage"
-                    class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                  />
-                </div>
+                <app-ui-form-field label="MEGA Password (Session Memory Only)">
+                  <input type="password" [value]="editingMegaPassword()" (input)="editingMegaPassword.set($any($event.target).value)" placeholder="Never saved to browser storage" class="m3-text-input" />
+                </app-ui-form-field>
               </div>
             }
 
             <!-- pCloud -->
             @if (editingType() === 'pcloud') {
-              <div class="space-y-2 pt-2 border-t border-gray-100 dark:border-[#363430]">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Data Region</label>
-                    <select
-                      [value]="editingPCloudRegion()"
-                      (change)="editingPCloudRegion.set($any($event.target).value)"
-                      class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    >
+              <div class="bk-stack" style="gap: 12px; padding-top: 8px;">
+                <div class="m3-grid-2">
+                  <app-ui-form-field label="Data Region">
+                    <select [value]="editingPCloudRegion()" (change)="editingPCloudRegion.set($any($event.target).value)" class="m3-select-input">
                       <option value="us">United States (api.pcloud.com)</option>
                       <option value="eu">Europe (eapi.pcloud.com)</option>
                     </select>
-                  </div>
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Folder Path</label>
-                    <input
-                      type="text"
-                      [value]="editingCloudFolder()"
-                      (input)="editingCloudFolder.set($any($event.target).value)"
-                      placeholder="/Eloqui Backups"
-                      class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    />
-                  </div>
+                  </app-ui-form-field>
+                  <app-ui-form-field label="Folder Path">
+                    <input type="text" [value]="editingCloudFolder()" (input)="editingCloudFolder.set($any($event.target).value)" placeholder="/Eloqui Backups" class="m3-text-input" />
+                  </app-ui-form-field>
                 </div>
-                <div>
-                  <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">pCloud Access Token (Session Only)</label>
-                  <input
-                    type="password"
-                    [value]="editingSessionToken()"
-                    (input)="editingSessionToken.set($any($event.target).value)"
-                    placeholder="Bearer token..."
-                    class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                  />
-                </div>
+                <app-ui-form-field label="pCloud Access Token (Session Only)">
+                  <input type="password" [value]="editingSessionToken()" (input)="editingSessionToken.set($any($event.target).value)" placeholder="Bearer token..." class="m3-text-input m3-mono-input" />
+                </app-ui-form-field>
               </div>
             }
 
             <!-- Box -->
             @if (editingType() === 'box') {
-              <div class="space-y-2 pt-2 border-t border-gray-100 dark:border-[#363430]">
-                <div>
-                  <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Box Folder ID (0 = Root)</label>
-                  <input
-                    type="text"
-                    [value]="editingBoxFolderId()"
-                    (input)="editingBoxFolderId.set($any($event.target).value)"
-                    placeholder="0"
-                    class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                  />
-                </div>
-                <div>
-                  <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Box Developer / Access Token (Session Only)</label>
-                  <input
-                    type="password"
-                    [value]="editingSessionToken()"
-                    (input)="editingSessionToken.set($any($event.target).value)"
-                    placeholder="Access token..."
-                    class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                  />
-                </div>
+              <div class="bk-stack" style="gap: 12px; padding-top: 8px;">
+                <app-ui-form-field label="Box Folder ID (0 = Root)">
+                  <input type="text" [value]="editingBoxFolderId()" (input)="editingBoxFolderId.set($any($event.target).value)" placeholder="0" class="m3-text-input m3-mono-input" />
+                </app-ui-form-field>
+                <app-ui-form-field label="Box Developer / Access Token (Session Only)">
+                  <input type="password" [value]="editingSessionToken()" (input)="editingSessionToken.set($any($event.target).value)" placeholder="Access token..." class="m3-text-input m3-mono-input" />
+                </app-ui-form-field>
               </div>
             }
 
             <!-- GitHub -->
             @if (editingType() === 'github') {
-              <div class="space-y-2 pt-2 border-t border-gray-100 dark:border-[#363430]">
-                <div>
-                  <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">GitHub Personal Access Token (PAT)</label>
-                  <input
-                    type="password"
-                    [value]="editingGhToken()"
-                    (input)="editingGhToken.set($any($event.target).value)"
-                    placeholder="ghp_xxxxxxxxxxxx"
-                    class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                  />
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Repo Owner / User</label>
-                    <input
-                      type="text"
-                      [value]="editingGhOwner()"
-                      (input)="editingGhOwner.set($any($event.target).value)"
-                      placeholder="e.g. octocat"
-                      class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    />
-                  </div>
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Repository Name</label>
-                    <input
-                      type="text"
-                      [value]="editingGhRepo()"
-                      (input)="editingGhRepo.set($any($event.target).value)"
-                      placeholder="e.g. writing-backups"
-                      class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    />
-                  </div>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Branch</label>
-                    <input
-                      type="text"
-                      [value]="editingGhBranch()"
-                      (input)="editingGhBranch.set($any($event.target).value)"
-                      placeholder="main"
-                      class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    />
-                  </div>
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Directory Path</label>
-                    <input
-                      type="text"
-                      [value]="editingGhPath()"
-                      (input)="editingGhPath.set($any($event.target).value)"
-                      placeholder="backups"
-                      class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    />
-                  </div>
+              <div class="bk-stack" style="gap: 12px; padding-top: 8px;">
+                <app-ui-form-field label="GitHub Personal Access Token (PAT)">
+                  <input type="password" [value]="editingGhToken()" (input)="editingGhToken.set($any($event.target).value)" placeholder="ghp_xxxxxxxxxxxx" class="m3-text-input m3-mono-input" />
+                </app-ui-form-field>
+                <div class="m3-grid-2">
+                  <app-ui-form-field label="Repo Owner / User">
+                    <input type="text" [value]="editingGhOwner()" (input)="editingGhOwner.set($any($event.target).value)" placeholder="e.g. octocat" class="m3-text-input" />
+                  </app-ui-form-field>
+                  <app-ui-form-field label="Repository Name">
+                    <input type="text" [value]="editingGhRepo()" (input)="editingGhRepo.set($any($event.target).value)" placeholder="e.g. writing-backups" class="m3-text-input" />
+                  </app-ui-form-field>
+                  <app-ui-form-field label="Branch">
+                    <input type="text" [value]="editingGhBranch()" (input)="editingGhBranch.set($any($event.target).value)" placeholder="main" class="m3-text-input" />
+                  </app-ui-form-field>
+                  <app-ui-form-field label="Directory Path">
+                    <input type="text" [value]="editingGhPath()" (input)="editingGhPath.set($any($event.target).value)" placeholder="backups" class="m3-text-input" />
+                  </app-ui-form-field>
                 </div>
               </div>
             }
 
             <!-- S3 -->
             @if (editingType() === 's3') {
-              <div class="space-y-2 pt-2 border-t border-gray-100 dark:border-[#363430]">
-                <div class="flex flex-wrap gap-1.5">
+              <div class="bk-stack" style="gap: 12px; padding-top: 8px;">
+                <div class="bk-preset-bar">
                   @for (preset of s3Presets; track preset.id) {
-                    <button
-                      type="button"
-                      (click)="applyS3Preset(preset.id)"
-                      class="px-2 py-1 rounded-lg text-[10px] font-bold bg-gray-100 dark:bg-[#272522] hover:bg-purple-100 dark:hover:bg-purple-950/50 text-gray-700 dark:text-[#d6d0c4] cursor-pointer"
-                    >
-                      {{ preset.label }}
-                    </button>
+                    <app-ui-button variant="secondary" size="xs" (click)="applyS3Preset(preset.id)">{{ preset.label }}</app-ui-button>
                   }
                 </div>
-                <div>
-                  <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">S3 Endpoint (Optional for AWS S3)</label>
-                  <input
-                    type="text"
-                    [value]="editingS3Endpoint()"
-                    (input)="editingS3Endpoint.set($any($event.target).value)"
-                    placeholder="https://<account_id>.r2.cloudflarestorage.com"
-                    class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                  />
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Bucket Name</label>
-                    <input
-                      type="text"
-                      [value]="editingS3Bucket()"
-                      (input)="editingS3Bucket.set($any($event.target).value)"
-                      placeholder="my-manuscripts-bucket"
-                      class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    />
-                  </div>
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Region</label>
-                    <input
-                      type="text"
-                      [value]="editingS3Region()"
-                      (input)="editingS3Region.set($any($event.target).value)"
-                      placeholder="us-east-1 or auto"
-                      class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    />
-                  </div>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Access Key ID</label>
-                    <input
-                      type="text"
-                      [value]="editingS3KeyId()"
-                      (input)="editingS3KeyId.set($any($event.target).value)"
-                      placeholder="AKIA..."
-                      class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Secret Access Key</label>
-                    <input
-                      type="password"
-                      [value]="editingS3Secret()"
-                      (input)="editingS3Secret.set($any($event.target).value)"
-                      placeholder="••••••••••••"
-                      class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                    />
-                  </div>
+                <app-ui-form-field label="S3 Endpoint (Optional for AWS S3)">
+                  <input type="text" [value]="editingS3Endpoint()" (input)="editingS3Endpoint.set($any($event.target).value)" placeholder="https://<account_id>.r2.cloudflarestorage.com" class="m3-text-input m3-mono-input" />
+                </app-ui-form-field>
+                <div class="m3-grid-2">
+                  <app-ui-form-field label="Bucket Name">
+                    <input type="text" [value]="editingS3Bucket()" (input)="editingS3Bucket.set($any($event.target).value)" placeholder="my-manuscripts-bucket" class="m3-text-input" />
+                  </app-ui-form-field>
+                  <app-ui-form-field label="Region">
+                    <input type="text" [value]="editingS3Region()" (input)="editingS3Region.set($any($event.target).value)" placeholder="us-east-1 or auto" class="m3-text-input" />
+                  </app-ui-form-field>
+                  <app-ui-form-field label="Access Key ID">
+                    <input type="text" [value]="editingS3KeyId()" (input)="editingS3KeyId.set($any($event.target).value)" placeholder="AKIA..." class="m3-text-input m3-mono-input" />
+                  </app-ui-form-field>
+                  <app-ui-form-field label="Secret Access Key">
+                    <input type="password" [value]="editingS3Secret()" (input)="editingS3Secret.set($any($event.target).value)" placeholder="••••••••••••" class="m3-text-input m3-mono-input" />
+                  </app-ui-form-field>
                 </div>
               </div>
             }
 
             <!-- WebDAV -->
             @if (editingType() === 'webdav') {
-              <div class="space-y-2 pt-2 border-t border-gray-100 dark:border-[#363430]">
-                <div class="flex flex-wrap gap-1.5">
+              <div class="bk-stack" style="gap: 12px; padding-top: 8px;">
+                <div class="bk-preset-bar">
                   @for (preset of webdavPresets; track preset.id) {
-                    <button
-                      type="button"
-                      (click)="applyWebDavPreset(preset.id)"
-                      class="px-2 py-1 rounded-lg text-[10px] font-bold bg-gray-100 dark:bg-[#272522] hover:bg-purple-100 dark:hover:bg-purple-950/50 text-gray-700 dark:text-[#d6d0c4] cursor-pointer"
-                    >
-                      {{ preset.label }}
-                    </button>
+                    <app-ui-button variant="secondary" size="xs" (click)="applyWebDavPreset(preset.id)">{{ preset.label }}</app-ui-button>
                   }
                 </div>
-                <div>
-                  <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">WebDAV Server URL</label>
-                  <input
-                    type="text"
-                    [value]="editingDavUrl()"
-                    (input)="editingDavUrl.set($any($event.target).value)"
-                    placeholder="https://cloud.example.com/remote.php/dav/files/user/"
-                    class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                  />
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Username</label>
-                    <input
-                      type="text"
-                      [value]="editingDavUser()"
-                      (input)="editingDavUser.set($any($event.target).value)"
-                      placeholder="user"
-                      class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    />
-                  </div>
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Password / App Token</label>
-                    <input
-                      type="password"
-                      [value]="editingDavPass()"
-                      (input)="editingDavPass.set($any($event.target).value)"
-                      placeholder="••••••••••••"
-                      class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    />
-                  </div>
+                <app-ui-form-field label="WebDAV Server URL">
+                  <input type="text" [value]="editingDavUrl()" (input)="editingDavUrl.set($any($event.target).value)" placeholder="https://cloud.example.com/remote.php/dav/files/user/" class="m3-text-input m3-mono-input" />
+                </app-ui-form-field>
+                <div class="m3-grid-2">
+                  <app-ui-form-field label="Username">
+                    <input type="text" [value]="editingDavUser()" (input)="editingDavUser.set($any($event.target).value)" placeholder="user" class="m3-text-input" />
+                  </app-ui-form-field>
+                  <app-ui-form-field label="Password / App Token">
+                    <input type="password" [value]="editingDavPass()" (input)="editingDavPass.set($any($event.target).value)" placeholder="••••••••••••" class="m3-text-input" />
+                  </app-ui-form-field>
                 </div>
               </div>
             }
 
             <!-- Custom HTTP / REST -->
             @if (editingType() === 'custom_http') {
-              <div class="space-y-2 pt-2 border-t border-gray-100 dark:border-[#363430]">
-                <div class="grid grid-cols-3 gap-2">
-                  <div class="col-span-2">
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">REST Endpoint URL (supports &#123;filename&#125;)</label>
-                    <input
-                      type="text"
-                      [value]="editingHttpUrl()"
-                      (input)="editingHttpUrl.set($any($event.target).value)"
-                      placeholder="https://storage.example.com/vault/{filename}"
-                      class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">HTTP Method</label>
-                    <select
-                      [value]="editingHttpMethod()"
-                      (change)="editingHttpMethod.set($any($event.target).value)"
-                      class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    >
+              <div class="bk-stack" style="gap: 12px; padding-top: 8px;">
+                <div class="m3-grid-2">
+                  <app-ui-form-field label="REST Endpoint URL (supports {filename})">
+                    <input type="text" [value]="editingHttpUrl()" (input)="editingHttpUrl.set($any($event.target).value)" placeholder="https://storage.example.com/vault/{filename}" class="m3-text-input m3-mono-input" />
+                  </app-ui-form-field>
+                  <app-ui-form-field label="HTTP Method">
+                    <select [value]="editingHttpMethod()" (change)="editingHttpMethod.set($any($event.target).value)" class="m3-select-input">
                       <option value="PUT">PUT</option>
                       <option value="POST">POST</option>
                     </select>
-                  </div>
+                  </app-ui-form-field>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Authentication Mode</label>
-                    <select
-                      [value]="editingHttpAuthType()"
-                      (change)="editingHttpAuthType.set($any($event.target).value)"
-                      class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                    >
+                <div class="m3-grid-2">
+                  <app-ui-form-field label="Authentication Mode">
+                    <select [value]="editingHttpAuthType()" (change)="editingHttpAuthType.set($any($event.target).value)" class="m3-select-input">
                       <option value="bearer">Bearer Token</option>
                       <option value="basic">HTTP Basic Auth</option>
                       <option value="header">Custom Header (e.g. X-API-Key)</option>
                       <option value="none">None</option>
                     </select>
-                  </div>
+                  </app-ui-form-field>
 
                   @if (editingHttpAuthType() === 'header') {
-                    <div>
-                      <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Header Name</label>
-                      <input
-                        type="text"
-                        [value]="editingHttpHeaderName()"
-                        (input)="editingHttpHeaderName.set($any($event.target).value)"
-                        placeholder="X-API-Key"
-                        class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                      />
-                    </div>
+                    <app-ui-form-field label="Header Name">
+                      <input type="text" [value]="editingHttpHeaderName()" (input)="editingHttpHeaderName.set($any($event.target).value)" placeholder="X-API-Key" class="m3-text-input m3-mono-input" />
+                    </app-ui-form-field>
                   }
                 </div>
 
                 @if (editingHttpAuthType() === 'bearer' || editingHttpAuthType() === 'header') {
-                  <div>
-                    <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Token / API Key</label>
-                    <input
-                      type="password"
-                      [value]="editingHttpToken()"
-                      (input)="editingHttpToken.set($any($event.target).value)"
-                      placeholder="Secret token..."
-                      class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                    />
-                  </div>
+                  <app-ui-form-field label="Token / API Key">
+                    <input type="password" [value]="editingHttpToken()" (input)="editingHttpToken.set($any($event.target).value)" placeholder="Secret token..." class="m3-text-input m3-mono-input" />
+                  </app-ui-form-field>
                 } @else if (editingHttpAuthType() === 'basic') {
-                  <div class="grid grid-cols-2 gap-2">
-                    <div>
-                      <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Username</label>
-                      <input
-                        type="text"
-                        [value]="editingHttpUsername()"
-                        (input)="editingHttpUsername.set($any($event.target).value)"
-                        class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                      />
-                    </div>
-                    <div>
-                      <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Password</label>
-                      <input
-                        type="password"
-                        [value]="editingHttpPassword()"
-                        (input)="editingHttpPassword.set($any($event.target).value)"
-                        class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6]"
-                      />
-                    </div>
+                  <div class="m3-grid-2">
+                    <app-ui-form-field label="Username">
+                      <input type="text" [value]="editingHttpUsername()" (input)="editingHttpUsername.set($any($event.target).value)" class="m3-text-input" />
+                    </app-ui-form-field>
+                    <app-ui-form-field label="Password">
+                      <input type="password" [value]="editingHttpPassword()" (input)="editingHttpPassword.set($any($event.target).value)" class="m3-text-input" />
+                    </app-ui-form-field>
                   </div>
                 }
 
-                <div>
-                  <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Extra Headers JSON (Optional)</label>
-                  <input
-                    type="text"
-                    [value]="editingHttpExtraHeaders()"
-                    (input)="editingHttpExtraHeaders.set($any($event.target).value)"
-                    placeholder='{"X-Vault-Region": "eu-west"}'
-                    class="w-full px-3 py-1.5 mt-1 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                  />
-                </div>
+                <app-ui-form-field label="Extra Headers JSON (Optional)">
+                  <input type="text" [value]="editingHttpExtraHeaders()" (input)="editingHttpExtraHeaders.set($any($event.target).value)" placeholder='{"X-Vault-Region": "eu-west"}' class="m3-text-input m3-mono-input" />
+                </app-ui-form-field>
               </div>
             }
 
             <!-- Webhook -->
             @if (editingType() === 'webhook') {
-              <div class="space-y-2 pt-2 border-t border-gray-100 dark:border-[#363430]">
-                <div>
-                  <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">Webhook Endpoint URL</label>
-                  <input
-                    type="text"
-                    [value]="editingWhUrl()"
-                    (input)="editingWhUrl.set($any($event.target).value)"
-                    placeholder="https://webhook.site/xxx"
-                    class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                  />
-                </div>
-                <div>
-                  <label class="font-bold text-gray-700 dark:text-[#d6d0c4]">HMAC Secret (Optional)</label>
-                  <input
-                    type="password"
-                    [value]="editingWhSecret()"
-                    (input)="editingWhSecret.set($any($event.target).value)"
-                    placeholder="Secret for X-Eloqui-Signature header"
-                    class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] font-mono"
-                  />
-                </div>
+              <div class="bk-stack" style="gap: 12px; padding-top: 8px;">
+                <app-ui-form-field label="Webhook Endpoint URL">
+                  <input type="text" [value]="editingWhUrl()" (input)="editingWhUrl.set($any($event.target).value)" placeholder="https://webhook.site/xxx" class="m3-text-input m3-mono-input" />
+                </app-ui-form-field>
+                <app-ui-form-field label="HMAC Secret (Optional)">
+                  <input type="password" [value]="editingWhSecret()" (input)="editingWhSecret.set($any($event.target).value)" placeholder="Secret for X-Eloqui-Signature header" class="m3-text-input m3-mono-input" />
+                </app-ui-form-field>
               </div>
             }
 
             <!-- Local Directory -->
             @if (editingType() === 'local_dir') {
-              <div class="p-3 bg-purple-50/60 dark:bg-purple-950/35 rounded-xl border border-purple-200 dark:border-purple-800/60 space-y-2">
-                <p class="text-xs text-purple-900 dark:text-purple-200 leading-relaxed">
-                  Local Folder Sync uses the native File System Access API to write snapshots directly into a chosen folder on your drive.
-                </p>
+              <app-ui-alert-callout
+                tone="accent"
+                title="Local Folder Sync"
+                description="Uses the native File System Access API to write snapshots directly into a chosen folder on your drive."
+              >
                 @if (supportsDirectoryPicker) {
-                  <button
-                    (click)="pickLocalFolder()"
-                    class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-bold text-xs cursor-pointer"
-                  >
+                  <app-ui-button variant="primary" size="xs" (click)="pickLocalFolder()" style="margin-top: 8px;">
                     Select Folder On Disk...
-                  </button>
+                  </app-ui-button>
                 } @else {
-                  <div class="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 text-[11px] text-amber-900 dark:text-amber-200">
-                    Direct folder handles are not supported in Firefox or mobile browsers. Please use <span class="font-semibold">Browser Direct Download</span>, <span class="font-semibold">Google Drive</span>, <span class="font-semibold">Dropbox</span>, <span class="font-semibold">MEGA</span>, or <span class="font-semibold">WebDAV</span> instead.
-                  </div>
+                  <p style="margin: 6px 0 0; font-size: 0.71875rem; color: var(--ds-warning-text);">
+                    Direct folder handles are not supported in Firefox or mobile browsers. Please use Browser Direct Download, Google Drive, Dropbox, MEGA, or WebDAV instead.
+                  </p>
                 }
-              </div>
+              </app-ui-alert-callout>
             }
 
             @if (editFormError()) {
-              <div class="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/70 text-xs">
-                {{ editFormError() }}
-              </div>
+              <app-ui-alert-callout tone="danger" [compact]="true" [description]="editFormError() || ''"></app-ui-alert-callout>
             }
-
           </div>
 
-          <div class="pt-3 border-t border-gray-100 dark:border-[#363430] flex items-center justify-end gap-2">
-            <button
-              (click)="closeEditRemoteModal()"
-              class="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-[#363430] text-xs font-semibold text-gray-700 dark:text-[#d6d0c4] hover:bg-gray-100 dark:hover:bg-[#2e2c28] cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              (click)="saveEditingRemote()"
-              class="px-4 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-            >
-              Save Remote
-            </button>
+          <div class="m3-dialog-actions">
+            <app-ui-button variant="ghost" size="md" (click)="closeEditRemoteModal()">Cancel</app-ui-button>
+            <app-ui-button variant="primary" size="md" (click)="saveEditingRemote()">Save Remote</app-ui-button>
           </div>
-
         </div>
       </div>
     }
@@ -1736,6 +1539,14 @@ export class BackupModalComponent implements OnInit {
   readonly supportsDirectoryPicker = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
 
   activeTab = signal<'backup' | 'remotes' | 'schedule' | 'restore' | 'logs'>('backup');
+
+  readonly tabItems = computed<UiSegmentedTab[]>(() => [
+    { id: 'backup', label: 'Run Backup' },
+    { id: 'remotes', label: 'Remotes', badge: this.backupService.remotes().length },
+    { id: 'schedule', label: this.backupService.autoSettings().enabled ? 'Auto Schedule (On)' : 'Auto Schedule' },
+    { id: 'restore', label: 'Restore & Cloud Browse' },
+    { id: 'logs', label: 'Audit Logs', badge: this.backupService.backupLogs().length }
+  ]);
 
   // Tab 1 state
   selectedMethod = signal<BackupMethod>('encrypted_vault');
@@ -1758,7 +1569,6 @@ export class BackupModalComponent implements OnInit {
   editingType = signal<RemoteType>('google_drive');
   editFormError = signal<string | null>(null);
 
-  // Cloud Drives shared & OAuth fields (access tokens kept strictly in memory via BackupService.sessionCredentials)
   editingGdFolder = signal<string>('Eloqui Backups');
   editingCloudFolder = signal<string>('Eloqui Backups');
   editingOAuthClientId = signal<string>('');
@@ -1768,7 +1578,6 @@ export class BackupModalComponent implements OnInit {
   editingPCloudRegion = signal<'us' | 'eu'>('us');
   editingBoxFolderId = signal<string>('0');
 
-  // Custom HTTP fields
   editingHttpUrl = signal<string>('');
   editingHttpMethod = signal<'PUT' | 'POST'>('PUT');
   editingHttpAuthType = signal<'none' | 'bearer' | 'basic' | 'header'>('bearer');
@@ -1778,26 +1587,22 @@ export class BackupModalComponent implements OnInit {
   editingHttpPassword = signal<string>('');
   editingHttpExtraHeaders = signal<string>('');
 
-  // GitHub fields
   editingGhToken = signal<string>('');
   editingGhOwner = signal<string>('');
   editingGhRepo = signal<string>('eloqui-backups');
   editingGhBranch = signal<string>('main');
   editingGhPath = signal<string>('backups');
 
-  // S3 fields
   editingS3Endpoint = signal<string>('');
   editingS3Region = signal<string>('us-east-1');
   editingS3Bucket = signal<string>('');
   editingS3KeyId = signal<string>('');
   editingS3Secret = signal<string>('');
 
-  // WebDAV fields
   editingDavUrl = signal<string>('');
   editingDavUser = signal<string>('');
   editingDavPass = signal<string>('');
 
-  // Webhook fields
   editingWhUrl = signal<string>('');
   editingWhSecret = signal<string>('');
 
@@ -1829,13 +1634,11 @@ export class BackupModalComponent implements OnInit {
   restoreNoticeIsError = signal<boolean>(false);
 
   readonly browsableRemotes = computed(() =>
-    this.backupService.remotes().filter(r =>
-      r.type === 'google_drive' || r.type === 'dropbox' || r.type === 'mega'
-    )
+    this.backupService.remotes().filter((r) => r.type === 'google_drive' || r.type === 'dropbox' || r.type === 'mega')
   );
 
   readonly selectedBrowseRemote = computed(() =>
-    this.backupService.remotes().find(r => r.id === this.browseRemoteId()) || null
+    this.backupService.remotes().find((r) => r.id === this.browseRemoteId()) || null
   );
 
   readonly quickTemplates: QuickTemplate[] = [
@@ -1871,7 +1674,7 @@ export class BackupModalComponent implements OnInit {
   ];
 
   ngOnInit() {
-    const def = this.backupService.remotes().find(r => r.isDefault);
+    const def = this.backupService.remotes().find((r) => r.isDefault);
     if (def) this.selectedRemoteId.set(def.id);
 
     const browsable = this.browsableRemotes();
@@ -1887,8 +1690,40 @@ export class BackupModalComponent implements OnInit {
     this.autoRetention.set(autoCfg.retentionMaxLogs);
   }
 
+  onTabChange(tabId: string) {
+    if (tabId === 'backup' || tabId === 'remotes' || tabId === 'schedule' || tabId === 'restore' || tabId === 'logs') {
+      this.activeTab.set(tabId);
+    }
+  }
+
+  getRemoteIcon(type: RemoteType): string {
+    switch (type) {
+      case 'download':
+        return 'download';
+      case 'google_drive':
+      case 'onedrive':
+      case 'dropbox':
+      case 'pcloud':
+      case 'box':
+        return 'cloud';
+      case 'mega':
+        return 'lock';
+      case 'github':
+        return 'code';
+      case 's3':
+        return 'inventory_2';
+      case 'webdav':
+        return 'dns';
+      case 'webhook':
+      case 'custom_http':
+        return 'hub';
+      default:
+        return 'folder';
+    }
+  }
+
   getSelectedRemote(): RemoteConfig | undefined {
-    return this.backupService.remotes().find(r => r.id === this.selectedRemoteId());
+    return this.backupService.remotes().find((r) => r.id === this.selectedRemoteId());
   }
 
   async connectGoogleDriveSession() {
@@ -1913,9 +1748,9 @@ export class BackupModalComponent implements OnInit {
       await this.backupService.connectOAuthRemote(remote.id, remote.type, clientId);
       this.remotesNoticeIsError.set(false);
       this.remotesNotice.set(`${remote.name} connected for this active browser session.`);
-    } catch (e: any) {
+    } catch (e: unknown) {
       this.remotesNoticeIsError.set(true);
-      this.remotesNotice.set(e?.message || 'OAuth connection failed.');
+      this.remotesNotice.set((e as Error)?.message || 'OAuth connection failed.');
     } finally {
       this.oauthConnectingId.set(null);
     }
@@ -1931,8 +1766,8 @@ export class BackupModalComponent implements OnInit {
       this.editingSessionToken.set(token);
       this.remotesNoticeIsError.set(false);
       this.remotesNotice.set(`Connected ${this.editingName()} via OAuth.`);
-    } catch (e: any) {
-      this.editFormError.set(e?.message || 'OAuth connection failed.');
+    } catch (e: unknown) {
+      this.editFormError.set((e as Error)?.message || 'OAuth connection failed.');
     }
   }
 
@@ -1943,11 +1778,10 @@ export class BackupModalComponent implements OnInit {
 
     const customName = this.customRemoteFilename().trim();
 
-    // Check if Google Drive upload would overwrite an existing file and require explicit confirmation
     if (remote.type === 'google_drive' && customName) {
       try {
         const existingFiles = await this.backupService.listRemoteFiles(remote.id);
-        const match = existingFiles.find(f => f.name.toLowerCase() === customName.toLowerCase());
+        const match = existingFiles.find((f) => f.name.toLowerCase() === customName.toLowerCase());
         if (match) {
           this.driveConfirmPrompt.set({
             action: 'overwrite',
@@ -1978,9 +1812,9 @@ export class BackupModalComponent implements OnInit {
       this.statusIsError.set(false);
       this.statusMessage.set(`Successfully created and dispatched backup "${res.filename}" to ${res.remoteName}!`);
       setTimeout(() => this.statusMessage.set(null), 6000);
-    } catch (e: any) {
+    } catch (e: unknown) {
       this.statusIsError.set(true);
-      this.statusMessage.set(`Backup failed: ${e.message || 'Unknown error'}`);
+      this.statusMessage.set(`Backup failed: ${(e as Error)?.message || 'Unknown error'}`);
     }
   }
 
@@ -2012,11 +1846,11 @@ export class BackupModalComponent implements OnInit {
       this.cloudFilesError.set(null);
       try {
         await this.backupService.deleteGoogleDriveFile(prompt.remoteId, prompt.fileId);
-        this.remoteFiles.update(list => list.filter(f => f.id !== prompt.fileId));
+        this.remoteFiles.update((list) => list.filter((f) => f.id !== prompt.fileId));
         this.restoreNoticeIsError.set(false);
         this.restoreNotice.set(`Deleted "${prompt.filename}" from Google Drive.`);
-      } catch (e: any) {
-        this.cloudFilesError.set(e?.message || 'Failed to delete file from Google Drive.');
+      } catch (e: unknown) {
+        this.cloudFilesError.set((e as Error)?.message || 'Failed to delete file from Google Drive.');
       }
     }
   }
@@ -2025,7 +1859,7 @@ export class BackupModalComponent implements OnInit {
     this.isTestingRemote.set(remote.id);
     try {
       const res = await this.backupService.testConnection(remote);
-      this.remoteTestResults.update(all => ({
+      this.remoteTestResults.update((all) => ({
         ...all,
         [remote.id]: { ok: res.ok, message: res.message }
       }));
@@ -2225,8 +2059,8 @@ export class BackupModalComponent implements OnInit {
       if (id) {
         this.closeEditRemoteModal();
       }
-    } catch (e: any) {
-      this.editFormError.set(e?.message || 'Unable to select local directory.');
+    } catch (e: unknown) {
+      this.editFormError.set((e as Error)?.message || 'Unable to select local directory.');
     }
   }
 
@@ -2382,8 +2216,8 @@ export class BackupModalComponent implements OnInit {
       if (files.length === 0) {
         this.cloudFilesError.set('No backup files found in this folder yet.');
       }
-    } catch (e: any) {
-      this.cloudFilesError.set(e?.message || 'Unable to list remote backups.');
+    } catch (e: unknown) {
+      this.cloudFilesError.set((e as Error)?.message || 'Unable to list remote backups.');
     } finally {
       this.isLoadingRemoteFiles.set(false);
     }
@@ -2400,8 +2234,8 @@ export class BackupModalComponent implements OnInit {
     try {
       const result = await this.backupService.inspectRemoteBackupFile(id, file, this.restorePassword());
       this.inspectionResult.set(result);
-    } catch (e: any) {
-      this.cloudFilesError.set(e?.message || 'Failed to download backup file.');
+    } catch (e: unknown) {
+      this.cloudFilesError.set((e as Error)?.message || 'Failed to download backup file.');
     } finally {
       this.downloadingFileId.set(null);
     }
@@ -2433,8 +2267,8 @@ export class BackupModalComponent implements OnInit {
       try {
         const res = await this.backupService.inspectRemoteBackupFile(id, cloudFile, this.restorePassword());
         this.inspectionResult.set(res);
-      } catch (e: any) {
-        this.cloudFilesError.set(e?.message || 'Unable to decrypt cloud backup file.');
+      } catch (e: unknown) {
+        this.cloudFilesError.set((e as Error)?.message || 'Unable to decrypt cloud backup file.');
       }
     }
   }
@@ -2449,9 +2283,9 @@ export class BackupModalComponent implements OnInit {
       const restoredCount = await this.backupService.restoreVault(res, this.restoreMode());
       this.restoreNoticeIsError.set(false);
       this.restoreNotice.set(`Successfully restored ${restoredCount} document${restoredCount === 1 ? '' : 's'} into your vault.`);
-    } catch (e: any) {
+    } catch (e: unknown) {
       this.restoreNoticeIsError.set(true);
-      this.restoreNotice.set(`Restore failed: ${e.message}`);
+      this.restoreNotice.set(`Restore failed: ${(e as Error)?.message || 'Unknown error'}`);
     } finally {
       this.isRestoring.set(false);
     }

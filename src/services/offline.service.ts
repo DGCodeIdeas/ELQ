@@ -232,6 +232,12 @@ export class OfflineService {
     this.extremeFallbackPreview.set(enabled);
   }
 
+  openObmlServerView() {
+    if (typeof window !== 'undefined') {
+      window.location.href = '/obml';
+    }
+  }
+
   private syncLowDataStateToServiceWorker() {
     try {
       if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) {
@@ -437,7 +443,7 @@ export class OfflineService {
       }
 
       if (urls.size > 0) {
-        const cache = await caches.open('eloqui-pwa-assets-v4');
+        const cache = await caches.open('eloqui-pwa-assets-v6');
         await Promise.all(
           Array.from(urls).map(async (url) => {
             try {

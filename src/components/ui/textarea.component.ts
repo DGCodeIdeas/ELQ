@@ -23,8 +23,64 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
       multi: true
     }
   ],
+  styles: [`
+    .m3-ta-wrap {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .m3-ta-field {
+      width: 100%;
+      padding: 9px 12px;
+      font-size: 0.8125rem;
+      line-height: 1.55;
+      color: var(--ds-text-primary);
+      background-color: var(--ds-bg-subtle);
+      border: none;
+      border-radius: var(--ds-radius-md);
+      outline: none;
+      font-family: var(--eloqui-font-ui);
+      transition: box-shadow 140ms ease, background-color 140ms ease;
+    }
+    .m3-ta-field::placeholder {
+      color: var(--ds-text-muted);
+    }
+    .m3-ta-field:focus {
+      background-color: var(--ds-bg-elevated);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .m3-ta-field--invalid {
+      background-color: var(--ds-danger-soft);
+    }
+    .m3-ta-field--invalid:focus {
+      background-color: var(--ds-danger-soft);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .m3-ta-field:disabled {
+      background-color: var(--ds-bg-subtle);
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .m3-ta-field--mono {
+      font-family: var(--eloqui-font-mono);
+    }
+    .m3-ta-field--resize-none { resize: none; }
+    .m3-ta-field--resize-vertical { resize: vertical; }
+    .m3-ta-count {
+      display: flex;
+      justify-content: flex-end;
+      font-size: 0.6875rem;
+      font-family: var(--eloqui-font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--ds-text-muted);
+    }
+    .m3-ta-count--max {
+      color: var(--ds-danger-text);
+    }
+  `],
   template: `
-    <div class="w-full space-y-1">
+    <div class="m3-ta-wrap">
       <textarea
         [id]="inputId() || null"
         [rows]="rows()"
@@ -41,9 +97,9 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
       ></textarea>
 
       @if (showCount()) {
-        <div class="flex justify-end text-[11px] font-mono tabular-nums text-ink-muted">
+        <div class="m3-ta-count">
           @if (maxLength()) {
-            <span [class.text-status-danger-text]="internalValue().length >= (maxLength() || 0)">
+            <span [class.m3-ta-count--max]="internalValue().length >= (maxLength() || 0)">
               {{ internalValue().length }} / {{ maxLength() }}
             </span>
           } @else {
@@ -78,23 +134,16 @@ export class TextareaComponent implements ControlValueAccessor {
 
   readonly isDisabled = computed(() => this.disabled() || this.cvaDisabled());
 
-  readonly textareaClasses = computed(() => {
-    const borderState = this.invalid()
-      ? 'border-status-danger focus:border-status-danger focus:ring-1 focus:ring-status-danger/30'
-      : 'border-hairline-strong focus:border-accent focus:ring-1 focus:ring-accent/25';
-
-    const bgState = this.isDisabled() ? 'bg-subtle opacity-60 cursor-not-allowed' : 'bg-surface';
-    const font = this.monospace() ? 'font-mono' : 'font-sans';
-    const resizeClass = this.resize() === 'none' ? 'resize-none' : 'resize-y';
-
-    return [
-      'w-full px-3 py-2 text-xs text-ink placeholder:text-ink-muted rounded-ds-md border outline-none transition-colors duration-150 shadow-ds-xs leading-relaxed',
-      borderState,
-      bgState,
-      font,
-      resizeClass
-    ].join(' ');
-  });
+  readonly textareaClasses = computed(() =>
+    [
+      'm3-ta-field',
+      this.invalid() ? 'm3-ta-field--invalid' : '',
+      this.monospace() ? 'm3-ta-field--mono' : '',
+      `m3-ta-field--resize-${this.resize()}`
+    ]
+      .filter(Boolean)
+      .join(' ')
+  );
 
   ngOnChanges() {
     const v = this.value();

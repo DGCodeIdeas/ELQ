@@ -1,8 +1,12 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, OnInit, Output, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, OnDestroy, OnInit, Output, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { MatIconModule } from '@angular/material/icon';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { ExportFormat, ExportScope, ExportService } from '../../services/export.service';
 import { BlockService } from '../../services/block.service';
+import { OrientationService } from '../../services/orientation.service';
 import { copyTextSafely } from '../../utils/clipboard.util';
 import {
   AlertCalloutComponent,
@@ -22,6 +26,9 @@ import {
   imports: [
     CommonModule,
     FormsModule,
+    MatIconModule,
+    MatSlideToggleModule,
+    MatCheckboxModule,
     ModalShellComponent,
     ModalHeaderComponent,
     ModalFooterComponent,
@@ -31,6 +38,254 @@ import {
     InputComponent,
     AlertCalloutComponent
   ],
+  styles: [`
+    .exp-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .exp-format-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 960px) {
+      .exp-format-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 560px) {
+      .exp-format-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .exp-format-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px;
+      border-radius: var(--ds-radius-lg);
+      border: none;
+      background-color: var(--ds-bg-elevated);
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 140ms ease, box-shadow 140ms ease;
+    }
+    .exp-format-card:hover {
+      background-color: var(--ds-bg-subtle);
+    }
+    .exp-format-card--active {
+      background-color: var(--ds-accent-soft);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .exp-format-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .exp-badge {
+      height: 30px;
+      min-width: 40px;
+      padding: 0 8px;
+      border-radius: var(--ds-radius-sm);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.6875rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+    .exp-badge--pdf { background-color: var(--ds-danger-soft); color: var(--ds-danger-text); }
+    .exp-badge--md { background-color: var(--ds-info-soft); color: var(--ds-info-text); }
+    .exp-badge--txt { background-color: var(--ds-bg-subtle); color: var(--ds-text-secondary); }
+    .exp-badge--epub { background-color: var(--ds-accent-soft); color: var(--ds-accent-text); }
+    .exp-badge--html { background-color: var(--ds-warning-soft); color: var(--ds-warning-text); }
+
+    .exp-format-card--active .exp-badge--epub,
+    .exp-format-card--active .exp-badge--md,
+    .exp-format-card--active .exp-badge--pdf,
+    .exp-format-card--active .exp-badge--txt,
+    .exp-format-card--active .exp-badge--html {
+      background-color: var(--ds-accent);
+      color: var(--ds-accent-fg);
+    }
+    .exp-check-icon {
+      font-size: 16px !important;
+      width: 16px !important;
+      height: 16px !important;
+      line-height: 16px !important;
+      color: var(--ds-accent-text);
+    }
+    .exp-format-title {
+      font-size: 0.78125rem;
+      font-weight: 600;
+      color: var(--ds-text-primary);
+    }
+    .exp-format-desc {
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+      line-height: 1.35;
+      margin-top: 2px;
+    }
+
+    .exp-options-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 760px) {
+      .exp-options-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    .exp-card-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .exp-scope-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .exp-scope-btn {
+      padding: 10px 12px;
+      border-radius: var(--ds-radius-md);
+      border: none;
+      background-color: var(--ds-bg-elevated);
+      color: var(--ds-text-secondary);
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .exp-scope-btn:hover {
+      background-color: var(--ds-bg-subtle);
+    }
+    .exp-scope-btn--active {
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+    }
+    .exp-scope-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78125rem;
+      font-weight: 600;
+    }
+    .exp-scope-title mat-icon {
+      font-size: 15px;
+      width: 15px;
+      height: 15px;
+      line-height: 15px;
+    }
+    .exp-scope-meta {
+      margin-top: 4px;
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .exp-redaction-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .exp-redaction-title {
+      font-size: 0.78125rem;
+      font-weight: 600;
+      color: var(--ds-text-primary);
+    }
+    .exp-redaction-sub {
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+      margin-top: 2px;
+    }
+    .exp-mask-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .exp-preview-bar {
+      padding: 10px 16px;
+      background-color: var(--ds-bg-elevated);
+      border: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.75rem;
+    }
+    .exp-preview-file {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .exp-filename-chip {
+      padding: 2px 8px;
+      border-radius: var(--ds-radius-sm);
+      background-color: var(--ds-bg-subtle);
+      border: none;
+      color: var(--ds-text-secondary);
+      font-size: 0.6875rem;
+    }
+    .exp-preview-stats {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+    }
+    .exp-preview-warn {
+      color: var(--ds-warning-text);
+      font-weight: 600;
+    }
+    .exp-preview-body {
+      padding: 16px;
+      max-height: 220px;
+      overflow-y: auto;
+      background-color: var(--ds-bg-canvas);
+      color: var(--ds-text-primary);
+      font-size: 0.75rem;
+      line-height: 1.65;
+      white-space: pre-wrap;
+      user-select: all;
+      border: none;
+    }
+    .exp-preview-foot {
+      padding: 8px 16px;
+      background-color: var(--ds-bg-surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.71875rem;
+      color: var(--ds-text-muted);
+    }
+    .exp-btn-icon {
+      font-size: 15px !important;
+      width: 15px !important;
+      height: 15px !important;
+      line-height: 15px !important;
+    }
+    .exp-footer-trust {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .exp-footer-trust mat-icon {
+      font-size: 15px;
+      width: 15px;
+      height: 15px;
+      line-height: 15px;
+      color: var(--ds-success-text);
+    }
+  `],
   template: `
     <app-ui-modal-shell maxWidth="4xl" bodyPadding="md" ariaLabel="Export Manuscript" (close)="close.emit()">
       <app-ui-modal-header
@@ -40,198 +295,146 @@ import {
         tone="elevated"
         (close)="close.emit()"
       >
-        <div
-          modal-icon
-          class="w-10 h-10 rounded-ds-lg bg-accent-soft text-accent-text border border-accent-border flex items-center justify-center"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="17 8 12 3 7 8" />
-            <line x1="12" y1="3" x2="12" y2="15" />
-          </svg>
+        <div modal-icon class="m3-dialog-icon m3-dialog-icon--primary">
+          <mat-icon fontSet="material-symbols-rounded">download</mat-icon>
         </div>
       </app-ui-modal-header>
 
-      <div class="space-y-6">
+      <div class="exp-stack">
         <!-- 1. Format Selection -->
         <div>
-          <label class="block text-xs font-bold text-ink-secondary uppercase tracking-wider mb-2.5">
-            1. Choose Export Format
-          </label>
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-            <!-- PDF -->
+          <p class="m3-section-label">1. Choose Export Format</p>
+          <div class="exp-format-grid">
             <button
               type="button"
               (click)="setFormat('pdf')"
-              [class]="'ds-focus-ring p-3 rounded-ds-lg border text-left transition-all flex flex-col justify-between cursor-pointer ' +
-                (selectedFormat() === 'pdf'
-                  ? 'border-accent bg-accent-soft shadow-ds-xs ring-1 ring-accent/25'
-                  : 'border-hairline bg-surface hover:border-hairline-strong hover:bg-subtle/60')"
+              class="ds-focus-ring exp-format-card"
+              [class.exp-format-card--active]="selectedFormat() === 'pdf'"
             >
-              <div class="flex items-center justify-between mb-2">
-                <div [class]="'w-8 h-8 rounded-ds-md flex items-center justify-center font-black text-xs ' +
-                  (selectedFormat() === 'pdf' ? 'bg-red-500 text-white' : 'bg-status-danger-soft text-status-danger-text')">
-                  PDF
-                </div>
+              <div class="exp-format-top">
+                <span class="exp-badge exp-badge--pdf">PDF</span>
                 @if (selectedFormat() === 'pdf') {
-                  <span class="w-2 h-2 rounded-full bg-accent"></span>
+                  <mat-icon fontSet="material-symbols-rounded" class="exp-check-icon">check_circle</mat-icon>
                 }
               </div>
               <div>
-                <div class="text-xs font-bold text-ink">PDF Document</div>
-                <div class="text-[10px] text-ink-muted mt-0.5">Paginated, serif print layout with redactions</div>
+                <div class="exp-format-title">PDF Document</div>
+                <div class="exp-format-desc">Paginated, serif print layout with redactions</div>
               </div>
             </button>
 
-            <!-- Markdown -->
             <button
               type="button"
               (click)="setFormat('markdown')"
-              [class]="'ds-focus-ring p-3 rounded-ds-lg border text-left transition-all flex flex-col justify-between cursor-pointer ' +
-                (selectedFormat() === 'markdown'
-                  ? 'border-accent bg-accent-soft shadow-ds-xs ring-1 ring-accent/25'
-                  : 'border-hairline bg-surface hover:border-hairline-strong hover:bg-subtle/60')"
+              class="ds-focus-ring exp-format-card"
+              [class.exp-format-card--active]="selectedFormat() === 'markdown'"
             >
-              <div class="flex items-center justify-between mb-2">
-                <div [class]="'w-8 h-8 rounded-ds-md flex items-center justify-center font-black text-xs ' +
-                  (selectedFormat() === 'markdown' ? 'bg-indigo-600 text-white' : 'bg-status-info-soft text-status-info-text')">
-                  MD
-                </div>
+              <div class="exp-format-top">
+                <span class="exp-badge exp-badge--md">MD</span>
                 @if (selectedFormat() === 'markdown') {
-                  <span class="w-2 h-2 rounded-full bg-accent"></span>
+                  <mat-icon fontSet="material-symbols-rounded" class="exp-check-icon">check_circle</mat-icon>
                 }
               </div>
               <div>
-                <div class="text-xs font-bold text-ink">Markdown (.md)</div>
-                <div class="text-[10px] text-ink-muted mt-0.5">CommonMark syntax, headings & block elements</div>
+                <div class="exp-format-title">Markdown (.md)</div>
+                <div class="exp-format-desc">CommonMark syntax, headings &amp; block elements</div>
               </div>
             </button>
 
-            <!-- Plain Text -->
             <button
               type="button"
               (click)="setFormat('txt')"
-              [class]="'ds-focus-ring p-3 rounded-ds-lg border text-left transition-all flex flex-col justify-between cursor-pointer ' +
-                (selectedFormat() === 'txt'
-                  ? 'border-accent bg-accent-soft shadow-ds-xs ring-1 ring-accent/25'
-                  : 'border-hairline bg-surface hover:border-hairline-strong hover:bg-subtle/60')"
+              class="ds-focus-ring exp-format-card"
+              [class.exp-format-card--active]="selectedFormat() === 'txt'"
             >
-              <div class="flex items-center justify-between mb-2">
-                <div [class]="'w-8 h-8 rounded-ds-md flex items-center justify-center font-black text-xs ' +
-                  (selectedFormat() === 'txt' ? 'bg-ink text-ink-inverse' : 'bg-subtle text-ink-secondary')">
-                  TXT
-                </div>
+              <div class="exp-format-top">
+                <span class="exp-badge exp-badge--txt">TXT</span>
                 @if (selectedFormat() === 'txt') {
-                  <span class="w-2 h-2 rounded-full bg-accent"></span>
+                  <mat-icon fontSet="material-symbols-rounded" class="exp-check-icon">check_circle</mat-icon>
                 }
               </div>
               <div>
-                <div class="text-xs font-bold text-ink">Plain Text (.txt)</div>
-                <div class="text-[10px] text-ink-muted mt-0.5">Clean universal text with structured redactions</div>
+                <div class="exp-format-title">Plain Text (.txt)</div>
+                <div class="exp-format-desc">Clean universal text with structured redactions</div>
               </div>
             </button>
 
-            <!-- EPUB -->
             <button
               type="button"
               (click)="setFormat('epub')"
-              [class]="'ds-focus-ring p-3 rounded-ds-lg border text-left transition-all flex flex-col justify-between cursor-pointer ' +
-                (selectedFormat() === 'epub'
-                  ? 'border-accent bg-accent-soft shadow-ds-xs ring-1 ring-accent/25'
-                  : 'border-hairline bg-surface hover:border-hairline-strong hover:bg-subtle/60')"
+              class="ds-focus-ring exp-format-card"
+              [class.exp-format-card--active]="selectedFormat() === 'epub'"
             >
-              <div class="flex items-center justify-between mb-2">
-                <div [class]="'w-8 h-8 rounded-ds-md flex items-center justify-center font-black text-xs ' +
-                  (selectedFormat() === 'epub' ? 'bg-accent text-accent-fg' : 'bg-accent-soft text-accent-text')">
-                  EPUB
-                </div>
+              <div class="exp-format-top">
+                <span class="exp-badge exp-badge--epub">EPUB</span>
                 @if (selectedFormat() === 'epub') {
-                  <span class="w-2 h-2 rounded-full bg-accent"></span>
+                  <mat-icon fontSet="material-symbols-rounded" class="exp-check-icon">check_circle</mat-icon>
                 }
               </div>
               <div>
-                <div class="text-xs font-bold text-ink">EPUB E-Book</div>
-                <div class="text-[10px] text-ink-muted mt-0.5">E-reader package with TOC & chapters</div>
+                <div class="exp-format-title">EPUB E-Book</div>
+                <div class="exp-format-desc">E-reader package with TOC &amp; chapters</div>
               </div>
             </button>
 
-            <!-- HTML -->
             <button
               type="button"
               (click)="setFormat('html')"
-              [class]="'ds-focus-ring p-3 rounded-ds-lg border text-left transition-all flex flex-col justify-between cursor-pointer ' +
-                (selectedFormat() === 'html'
-                  ? 'border-accent bg-accent-soft shadow-ds-xs ring-1 ring-accent/25'
-                  : 'border-hairline bg-surface hover:border-hairline-strong hover:bg-subtle/60')"
+              class="ds-focus-ring exp-format-card"
+              [class.exp-format-card--active]="selectedFormat() === 'html'"
             >
-              <div class="flex items-center justify-between mb-2">
-                <div [class]="'w-8 h-8 rounded-ds-md flex items-center justify-center font-black text-xs ' +
-                  (selectedFormat() === 'html' ? 'bg-amber-600 text-white' : 'bg-status-warning-soft text-status-warning-text')">
-                  HTML
-                </div>
+              <div class="exp-format-top">
+                <span class="exp-badge exp-badge--html">HTML</span>
                 @if (selectedFormat() === 'html') {
-                  <span class="w-2 h-2 rounded-full bg-accent"></span>
+                  <mat-icon fontSet="material-symbols-rounded" class="exp-check-icon">check_circle</mat-icon>
                 }
               </div>
               <div>
-                <div class="text-xs font-bold text-ink">HTML Web Page</div>
-                <div class="text-[10px] text-ink-muted mt-0.5">Standalone styled web document</div>
+                <div class="exp-format-title">HTML Web Page</div>
+                <div class="exp-format-desc">Standalone styled web document</div>
               </div>
             </button>
           </div>
         </div>
 
-        <!-- 2. Export Scope & Options Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <!-- Scope Card -->
-          <app-ui-container surface="surface" padding="md" radius="lg" border="subtle" class="space-y-3">
-            <label class="block text-xs font-bold text-ink-secondary uppercase tracking-wider">
-              2. Export Scope
-            </label>
+        <!-- 2. Export Scope & Redaction Options Grid -->
+        <div class="exp-options-grid">
+          <app-ui-container surface="surface" padding="md" radius="lg" border="subtle">
+            <div class="exp-card-stack">
+              <p class="m3-section-label">2. Export Scope</p>
 
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                (click)="setScope('document')"
-                [class]="'ds-focus-ring p-2.5 rounded-ds-md border text-left transition-all cursor-pointer ' +
-                  (selectedScope() === 'document'
-                    ? 'border-accent bg-accent-soft text-accent-text font-bold'
-                    : 'border-hairline bg-elevated text-ink-secondary font-medium hover:bg-subtle')"
-              >
-                <div class="flex items-center gap-1.5 text-xs">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
-                  </svg>
-                  <span>Full Document</span>
-                </div>
-                <div class="text-[10px] text-ink-muted font-normal mt-1 tabular-nums">
-                  All {{ blockService.chapters().length }} chapters ({{ blockService.wordCount() | number }}w)
-                </div>
-              </button>
+              <div class="exp-scope-grid">
+                <button
+                  type="button"
+                  (click)="setScope('document')"
+                  class="ds-focus-ring exp-scope-btn"
+                  [class.exp-scope-btn--active]="selectedScope() === 'document'"
+                >
+                  <div class="exp-scope-title">
+                    <mat-icon fontSet="material-symbols-rounded">menu_book</mat-icon>
+                    <span>Full Document</span>
+                  </div>
+                  <div class="exp-scope-meta eloqui-tabular">
+                    All {{ blockService.chapters().length }} chapters ({{ blockService.wordCount() | number }}w)
+                  </div>
+                </button>
 
-              <button
-                type="button"
-                (click)="setScope('chapter')"
-                [class]="'ds-focus-ring p-2.5 rounded-ds-md border text-left transition-all cursor-pointer ' +
-                  (selectedScope() === 'chapter'
-                    ? 'border-accent bg-accent-soft text-accent-text font-bold'
-                    : 'border-hairline bg-elevated text-ink-secondary font-medium hover:bg-subtle')"
-              >
-                <div class="flex items-center gap-1.5 text-xs">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                  </svg>
-                  <span>Current Chapter</span>
-                </div>
-                <div class="text-[10px] text-ink-muted font-normal mt-1 truncate">
-                  {{ blockService.activeChapterTitle() || 'Active Chapter' }}
-                </div>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  (click)="setScope('chapter')"
+                  class="ds-focus-ring exp-scope-btn"
+                  [class.exp-scope-btn--active]="selectedScope() === 'chapter'"
+                >
+                  <div class="exp-scope-title">
+                    <mat-icon fontSet="material-symbols-rounded">description</mat-icon>
+                    <span>Current Chapter</span>
+                  </div>
+                  <div class="exp-scope-meta">
+                    {{ blockService.activeChapterTitle() || 'Active Chapter' }}
+                  </div>
+                </button>
+              </div>
 
-            <!-- Title & Filename Customization -->
-            <div class="pt-1">
               <app-ui-form-field label="Document Title in Export" forId="export-doc-title">
                 <app-ui-input
                   inputId="export-doc-title"
@@ -241,138 +444,150 @@ import {
                   placeholder="Document Title"
                 ></app-ui-input>
               </app-ui-form-field>
-            </div>
 
-            <!-- Include Header Metadata Checkbox -->
-            <label class="flex items-center gap-2 cursor-pointer pt-1">
-              <input
-                type="checkbox"
+              <mat-checkbox
                 [(ngModel)]="includeMetadata"
                 (ngModelChange)="onOptionChange()"
-                class="rounded text-accent focus:ring-accent h-3.5 w-3.5"
-              />
-              <span class="text-xs text-ink-secondary font-medium">Include title banner & export timestamp metadata</span>
-            </label>
+              >
+                <span style="font-size: 0.78125rem; color: var(--ds-text-secondary);">
+                  Include title banner &amp; export timestamp metadata
+                </span>
+              </mat-checkbox>
+
+              @if (selectedFormat() === 'pdf' || selectedFormat() === 'html') {
+                <div style="margin-top: 4px;">
+                  <p class="m3-section-label">Page Orientation</p>
+                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                    <button
+                      type="button"
+                      (click)="setPageOrientation('portrait')"
+                      class="ds-focus-ring exp-scope-btn"
+                      [class.exp-scope-btn--active]="pageOrientation() === 'portrait'"
+                    >
+                      <div class="exp-scope-title">
+                        <mat-icon fontSet="material-symbols-rounded">stay_current_portrait</mat-icon>
+                        <span>Portrait</span>
+                      </div>
+                      <div class="exp-scope-meta">Standard Letter/Book</div>
+                    </button>
+                    <button
+                      type="button"
+                      (click)="setPageOrientation('landscape')"
+                      class="ds-focus-ring exp-scope-btn"
+                      [class.exp-scope-btn--active]="pageOrientation() === 'landscape'"
+                    >
+                      <div class="exp-scope-title">
+                        <mat-icon fontSet="material-symbols-rounded">stay_current_landscape</mat-icon>
+                        <span>Landscape</span>
+                      </div>
+                      <div class="exp-scope-meta">Wide / Two-Column</div>
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
           </app-ui-container>
 
-          <!-- 3. Redactions Respect Control Card -->
           <app-ui-container
             [surface]="respectRedactions() ? 'elevated' : 'surface'"
             padding="md"
             radius="lg"
             [border]="respectRedactions() ? 'strong' : 'subtle'"
-            class="space-y-3"
           >
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <label class="block text-xs font-bold text-ink uppercase tracking-wider">
-                  3. Redaction Compliance
-                </label>
-                <div class="text-[11px] text-ink-muted mt-0.5">
-                  Controls whether sensitive terms are masked
+            <div class="exp-card-stack">
+              <div class="exp-redaction-header">
+                <div>
+                  <div class="exp-redaction-title">3. Redaction Compliance</div>
+                  <div class="exp-redaction-sub">Controls whether sensitive terms are masked</div>
                 </div>
+
+                <mat-slide-toggle
+                  [checked]="respectRedactions()"
+                  (change)="toggleRedactions()"
+                  aria-label="Toggle redaction masking on or off"
+                ></mat-slide-toggle>
               </div>
 
-              <button
-                type="button"
-                (click)="toggleRedactions()"
-                [class]="'ds-focus-ring relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ' +
-                  (respectRedactions() ? 'bg-status-warning' : 'bg-subtle border-hairline-strong')"
-                role="switch"
-                [attr.aria-checked]="respectRedactions()"
-                title="Toggle redaction masking on or off"
+              <app-ui-alert-callout
+                [tone]="respectRedactions() ? 'warning' : 'neutral'"
+                [compact]="true"
+                [title]="respectRedactions() ? 'Redactions Respected' : 'Uncensored / Full'"
+                [description]="respectRedactions() ? 'Sensitive terms obscured on export.' : 'Raw unredacted text exported.'"
               >
-                <span
-                  [class]="'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out ' +
-                    (respectRedactions() ? 'translate-x-5' : 'translate-x-0')"
-                ></span>
-              </button>
-            </div>
-
-            <app-ui-alert-callout
-              [tone]="respectRedactions() ? 'warning' : 'neutral'"
-              [compact]="true"
-              [title]="respectRedactions() ? 'Redactions Respected' : 'Uncensored / Full'"
-              [description]="respectRedactions() ? 'Sensitive terms obscured on export.' : 'Raw unredacted text exported.'"
-            >
-              <div callout-actions>
-                <span class="text-[11px] font-mono tabular-nums font-bold text-ink-secondary">
-                  {{ previewData().redactedCount }} masked
-                </span>
-              </div>
-            </app-ui-alert-callout>
-
-            @if (respectRedactions()) {
-              <div class="pt-1 space-y-1.5 animate-in fade-in-50 duration-150">
-                <label class="block text-[11px] font-semibold text-ink-secondary">Masking Style</label>
-                <div class="grid grid-cols-3 gap-1.5">
-                  <app-ui-button
-                    [variant]="redactionStyle() === 'blackout' ? 'primary' : 'secondary'"
-                    size="xs"
-                    [fullWidth]="true"
-                    (click)="setRedactionStyle('blackout')"
-                  >
-                    ████ Blackout
-                  </app-ui-button>
-                  <app-ui-button
-                    [variant]="redactionStyle() === 'redact_pill' ? 'primary' : 'secondary'"
-                    size="xs"
-                    [fullWidth]="true"
-                    (click)="setRedactionStyle('redact_pill')"
-                  >
-                    [REDACTED]
-                  </app-ui-button>
-                  <app-ui-button
-                    [variant]="redactionStyle() === 'asterisks' ? 'primary' : 'secondary'"
-                    size="xs"
-                    [fullWidth]="true"
-                    (click)="setRedactionStyle('asterisks')"
-                  >
-                    **** Asterisks
-                  </app-ui-button>
+                <div callout-actions>
+                  <span class="eloqui-mono" style="font-size: 0.6875rem; font-weight: 700;">
+                    {{ previewData().redactedCount }} masked
+                  </span>
                 </div>
-              </div>
-            }
+              </app-ui-alert-callout>
+
+              @if (respectRedactions()) {
+                <div>
+                  <p class="m3-section-label">Masking Style</p>
+                  <div class="exp-mask-grid">
+                    <app-ui-button
+                      [variant]="redactionStyle() === 'blackout' ? 'primary' : 'secondary'"
+                      size="xs"
+                      [fullWidth]="true"
+                      (click)="setRedactionStyle('blackout')"
+                    >
+                      ████ Blackout
+                    </app-ui-button>
+                    <app-ui-button
+                      [variant]="redactionStyle() === 'redact_pill' ? 'primary' : 'secondary'"
+                      size="xs"
+                      [fullWidth]="true"
+                      (click)="setRedactionStyle('redact_pill')"
+                    >
+                      [REDACTED]
+                    </app-ui-button>
+                    <app-ui-button
+                      [variant]="redactionStyle() === 'asterisks' ? 'primary' : 'secondary'"
+                      size="xs"
+                      [fullWidth]="true"
+                      (click)="setRedactionStyle('asterisks')"
+                    >
+                      **** Asterisks
+                    </app-ui-button>
+                  </div>
+                </div>
+              }
+            </div>
           </app-ui-container>
         </div>
 
         <!-- 4. Live Output Preview -->
-        <app-ui-container surface="surface" padding="none" radius="lg" border="subtle" class="overflow-hidden">
-          <div class="px-4 py-2.5 bg-elevated border-b border-hairline flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex items-center gap-2">
-              <span class="font-bold text-ink">Export Preview:</span>
-              <span class="font-mono text-[11px] text-ink-secondary bg-subtle px-2 py-0.5 rounded-ds-sm border border-hairline">
-                {{ previewData().filename }}
-              </span>
+        <app-ui-container surface="surface" padding="none" radius="lg" border="subtle">
+          <div class="exp-preview-bar">
+            <div class="exp-preview-file">
+              <strong style="color: var(--ds-text-primary);">Export Preview</strong>
+              <span class="exp-filename-chip eloqui-mono">{{ previewData().filename }}</span>
             </div>
-            <div class="flex items-center gap-2 text-ink-muted text-[11px] font-mono tabular-nums">
+            <div class="exp-preview-stats eloqui-mono">
               <span>{{ previewData().wordCount | number }} words</span>
               <span>·</span>
-              <span class="font-semibold text-status-warning-text">{{ previewData().redactedCount }} redactions</span>
+              <span class="exp-preview-warn">{{ previewData().redactedCount }} redactions</span>
             </div>
           </div>
 
-          <div class="p-4 max-h-56 overflow-y-auto font-mono text-xs text-ink leading-relaxed bg-canvas whitespace-pre-wrap select-all border-b border-hairline">
-            {{ previewData().content }}
-          </div>
+          <div class="exp-preview-body eloqui-mono custom-scrollbar">{{ previewData().content }}</div>
 
-          <div class="px-4 py-2 bg-surface flex items-center justify-between text-xs text-ink-secondary">
-            <span class="text-[11px] text-ink-muted">Shows live preview with applied settings</span>
+          <div class="exp-preview-foot">
+            <span>Shows live preview with applied settings</span>
 
             <app-ui-button variant="ghost" size="xs" (click)="copyToClipboard()">
-              @if (isCopied()) {
-                <span class="text-status-success-text font-semibold">Copied to Clipboard</span>
-              } @else {
-                <span>Copy Text</span>
-              }
+              <mat-icon fontSet="material-symbols-rounded" class="exp-btn-icon">
+                {{ isCopied() ? 'check' : 'content_copy' }}
+              </mat-icon>
+              <span>{{ isCopied() ? 'Copied to Clipboard' : 'Copy Text' }}</span>
             </app-ui-button>
           </div>
         </app-ui-container>
       </div>
 
       <app-ui-modal-footer align="between" tone="elevated">
-        <div footer-start>
-          <span class="w-2 h-2 rounded-full bg-status-success"></span>
+        <div footer-start class="exp-footer-trust">
+          <mat-icon fontSet="material-symbols-rounded">verified_user</mat-icon>
           <span>Client-side generation with zero server retention</span>
         </div>
 
@@ -383,7 +598,8 @@ import {
           title="Open browser print dialog for formatted PDF output"
           (click)="printDocument()"
         >
-          Print View
+          <mat-icon fontSet="material-symbols-rounded" class="exp-btn-icon">print</mat-icon>
+          <span>Print View</span>
         </app-ui-button>
         <app-ui-button
           variant="primary"
@@ -401,9 +617,10 @@ import {
     </app-ui-modal-shell>
   `
 })
-export class ExportModalComponent implements OnInit {
+export class ExportModalComponent implements OnInit, OnDestroy {
   exportService = inject(ExportService);
   blockService = inject(BlockService);
+  orientationService = inject(OrientationService);
 
   @Output() close = new EventEmitter<void>();
 
@@ -411,13 +628,19 @@ export class ExportModalComponent implements OnInit {
   selectedScope = signal<ExportScope>('document');
   respectRedactions = signal<boolean>(true);
   redactionStyle = signal<'blackout' | 'blackbar' | 'blur' | 'spoiler' | 'asterisks' | 'redact_pill'>('blackout');
+  pageOrientation = signal<'portrait' | 'landscape'>(this.orientationService.isLandscape() ? 'landscape' : 'portrait');
+
+  setPageOrientation(orient: 'portrait' | 'landscape') {
+    this.pageOrientation.set(orient);
+  }
 
   customTitle = '';
   includeMetadata = true;
 
   isExporting = signal<boolean>(false);
   isCopied = signal<boolean>(false);
-  private copyTimer: any = null;
+  private copyTimer: ReturnType<typeof setTimeout> | null = null;
+  private printFrame: HTMLIFrameElement | null = null;
 
   previewData = computed(() => {
     return this.exportService.generatePreview({
@@ -457,6 +680,14 @@ export class ExportModalComponent implements OnInit {
     }
   }
 
+  ngOnDestroy() {
+    if (this.copyTimer) {
+      clearTimeout(this.copyTimer);
+      this.copyTimer = null;
+    }
+    this.removePrintFrame();
+  }
+
   setFormat(format: ExportFormat) {
     this.selectedFormat.set(format);
   }
@@ -484,11 +715,12 @@ export class ExportModalComponent implements OnInit {
         respectRedactions: this.respectRedactions(),
         redactionStyle: this.redactionStyle(),
         customTitle: this.customTitle.trim() || undefined,
-        includeMetadata: this.includeMetadata
+        includeMetadata: this.includeMetadata,
+        pageOrientation: this.pageOrientation()
       });
       setTimeout(() => {
         this.isExporting.set(false);
-      }, 500);
+      }, 450);
     } catch (e) {
       console.error('Export error', e);
       this.isExporting.set(false);
@@ -508,34 +740,64 @@ export class ExportModalComponent implements OnInit {
   }
 
   printDocument() {
+    if (typeof document === 'undefined') return;
     const preview = this.previewData();
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return;
+    const safeTitle = this.escapeHtml(this.customTitle || 'Document Export');
+    const safeBody = this.escapeHtml(preview.content);
+    const orientation = this.pageOrientation();
 
-    const htmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>${this.customTitle || 'Export'}</title>
-        <style>
-          body { font-family: Georgia, serif; line-height: 1.6; max-width: 800px; margin: 30px auto; padding: 0 20px; color: #111; }
-          h1 { text-align: center; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 30px; }
-          pre { white-space: pre-wrap; font-family: inherit; }
-          @media print {
-            body { max-width: 100%; margin: 0; }
-          }
-        </style>
-      </head>
-      <body>
-        <h1>${this.customTitle || 'Document Export'}</h1>
-        <pre>${preview.content}</pre>
-        <script>
-          window.onload = function() { window.print(); }
-        </script>
-      </body>
-      </html>
-    `;
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
+    const htmlContent = `<!DOCTYPE html>
+<html>
+<head>
+  <title>${safeTitle}</title>
+  <style>
+    @page { size: ${orientation}; margin: 15mm; }
+    body { font-family: Georgia, serif; line-height: 1.6; max-width: 900px; margin: 30px auto; padding: 0 20px; color: #111; }
+    h1 { text-align: center; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 30px; }
+    pre { white-space: pre-wrap; font-family: inherit; }
+    @media print { body { max-width: 100%; margin: 0; } }
+  </style>
+</head>
+<body>
+  <h1>${safeTitle}</h1>
+  <pre>${safeBody}</pre>
+</body>
+</html>`;
+
+    this.removePrintFrame();
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.opacity = '0';
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        // Ignore blocked print dialogs in restricted sandboxes
+      }
+    };
+    iframe.srcdoc = htmlContent;
+    document.body.appendChild(iframe);
+    this.printFrame = iframe;
+  }
+
+  private removePrintFrame() {
+    if (this.printFrame && this.printFrame.parentNode) {
+      this.printFrame.parentNode.removeChild(this.printFrame);
+      this.printFrame = null;
+    }
+  }
+
+  private escapeHtml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 }

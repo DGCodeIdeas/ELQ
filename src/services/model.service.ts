@@ -1,9 +1,12 @@
 import { Injectable, signal, inject } from '@angular/core';
 import { CryptoService } from './crypto.service';
+import { VaultContextService } from './vault-context.service';
+
+export type ModelCapabilityTone = 'accent' | 'info' | 'success' | 'warning' | 'danger' | 'neutral';
 
 export interface ModelCapability {
   name: string;
-  badgeColor: string;
+  badgeColor: ModelCapabilityTone;
 }
 
 export type ModelCategory = 'instant-free' | 'groq' | 'openrouter' | 'cerebras' | 'local' | 'gemini';
@@ -68,9 +71,10 @@ export interface TaskModelConfig {
   providedIn: 'root'
 })
 export class ModelService {
-  private readonly CUSTOM_MODELS_STORAGE = 'eloqui_custom_models';
-  private readonly TASK_ROLES_STORAGE = 'eloqui_task_model_roles';
+  private readonly CUSTOM_MODELS_BASE = 'eloqui_custom_models';
+  private readonly TASK_ROLES_BASE = 'eloqui_task_model_roles';
   private crypto = inject(CryptoService, { optional: true });
+  private vaultContext = inject(VaultContextService);
 
   // Curated Free Pre-Trained Language Models
   readonly freeModels: CuratedModel[] = [
@@ -92,9 +96,9 @@ export class ModelService {
       freeTierDetails: '100% Free Public Router • No API Key or Account Required',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'No Key Required', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold' },
-        { name: 'Instant Latency', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' },
-        { name: 'Grammar & Tone', badgeColor: 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300' }
+        { name: 'No Key Required', badgeColor: 'success' },
+        { name: 'Instant Latency', badgeColor: 'info' },
+        { name: 'Grammar & Tone', badgeColor: 'accent' }
       ],
       limitations: [
         'Public router with variable peak-hour capacity',
@@ -119,9 +123,9 @@ export class ModelService {
       freeTierDetails: '100% Free Public Inference • Zero Credit Card Needed',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Deep Plot Reasoning', badgeColor: 'bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 font-bold' },
-        { name: 'No Key Needed', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' },
-        { name: 'Creative Subtext', badgeColor: 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300' }
+        { name: 'Deep Plot Reasoning', badgeColor: 'info' },
+        { name: 'No Key Needed', badgeColor: 'success' },
+        { name: 'Creative Subtext', badgeColor: 'info' }
       ],
       limitations: [
         'Multi-step reasoning may add slight output latency'
@@ -145,9 +149,9 @@ export class ModelService {
       freeTierDetails: '100% Free Public Router • No Setup Required',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Literary Prose', badgeColor: 'bg-violet-100 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300 font-bold' },
-        { name: '128K Context', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' },
-        { name: 'No Key Needed', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' }
+        { name: 'Literary Prose', badgeColor: 'accent' },
+        { name: '128K Context', badgeColor: 'info' },
+        { name: 'No Key Needed', badgeColor: 'success' }
       ],
       limitations: [
         'Shared public routing queue'
@@ -171,9 +175,9 @@ export class ModelService {
       freeTierDetails: '100% Free Public Inference Node',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Academic Rigor', badgeColor: 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300' },
-        { name: '29+ Languages', badgeColor: 'bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300' },
-        { name: 'No Key Needed', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' }
+        { name: 'Academic Rigor', badgeColor: 'warning' },
+        { name: '29+ Languages', badgeColor: 'success' },
+        { name: 'No Key Needed', badgeColor: 'success' }
       ],
       limitations: [
         'Medium-length context window compared to 1M models'
@@ -197,9 +201,9 @@ export class ModelService {
       freeTierDetails: '100% Free Public Router Access',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Novel Drafting', badgeColor: 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300' },
-        { name: 'Character Voices', badgeColor: 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300' },
-        { name: 'No Key Needed', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' }
+        { name: 'Novel Drafting', badgeColor: 'accent' },
+        { name: 'Character Voices', badgeColor: 'info' },
+        { name: 'No Key Needed', badgeColor: 'success' }
       ],
       limitations: [
         'Subject to community traffic spikes'
@@ -223,9 +227,9 @@ export class ModelService {
       freeTierDetails: '100% Free Public Endpoint • Zero Configuration',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Google Multimodal Base', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 font-bold' },
-        { name: '128K Context', badgeColor: 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300' },
-        { name: 'Zero Setup', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' }
+        { name: 'Google Multimodal Base', badgeColor: 'info' },
+        { name: '128K Context', badgeColor: 'info' },
+        { name: 'Zero Setup', badgeColor: 'success' }
       ],
       limitations: [
         'Shared public community throughput'
@@ -249,9 +253,9 @@ export class ModelService {
       freeTierDetails: '100% Free Public Router • Zero Setup Required',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Logical Consistency', badgeColor: 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 font-bold' },
-        { name: 'Plot Twist Coherence', badgeColor: 'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300' },
-        { name: 'No Key Needed', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' }
+        { name: 'Logical Consistency', badgeColor: 'info' },
+        { name: 'Plot Twist Coherence', badgeColor: 'accent' },
+        { name: 'No Key Needed', badgeColor: 'success' }
       ],
       limitations: [
         '32k token context ceiling'
@@ -275,9 +279,9 @@ export class ModelService {
       freeTierDetails: '100% Free Web-Grounded Router • No Keys Needed',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Live Web Citations', badgeColor: 'bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 font-bold' },
-        { name: 'Fact-Checking', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300' },
-        { name: 'Worldbuilding Lore', badgeColor: 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300' }
+        { name: 'Live Web Citations', badgeColor: 'success' },
+        { name: 'Fact-Checking', badgeColor: 'info' },
+        { name: 'Worldbuilding Lore', badgeColor: 'warning' }
       ],
       limitations: [
         'Retrieval time may add slight delay'
@@ -304,10 +308,10 @@ export class ModelService {
       keySetupUrl: 'https://console.groq.com/keys',
       privacyTier: 'zero-retention',
       capabilities: [
-        { name: 'Ultra-Fast 330 tok/s', badgeColor: 'bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300 font-bold' },
-        { name: '128K Context', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' },
-        { name: 'Zero-Retention Cloud', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' },
-        { name: 'Literary Prose Champion', badgeColor: 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300' }
+        { name: 'Ultra-Fast 330 tok/s', badgeColor: 'warning' },
+        { name: '128K Context', badgeColor: 'info' },
+        { name: 'Zero-Retention Cloud', badgeColor: 'success' },
+        { name: 'Literary Prose Champion', badgeColor: 'accent' }
       ],
       limitations: [
         'Requires a free Groq API key (signup takes 30 seconds, no credit card)'
@@ -332,9 +336,9 @@ export class ModelService {
       keySetupUrl: 'https://console.groq.com/keys',
       privacyTier: 'zero-retention',
       capabilities: [
-        { name: 'Deep Reasoning at 280 tok/s', badgeColor: 'bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 font-bold' },
-        { name: 'Plot Architecture', badgeColor: 'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300' },
-        { name: '128K Context', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300' }
+        { name: 'Deep Reasoning at 280 tok/s', badgeColor: 'info' },
+        { name: 'Plot Architecture', badgeColor: 'accent' },
+        { name: '128K Context', badgeColor: 'info' }
       ],
       limitations: [
         'Reasoning tokens precede final prose output'
@@ -359,9 +363,9 @@ export class ModelService {
       keySetupUrl: 'https://console.groq.com/keys',
       privacyTier: 'zero-retention',
       capabilities: [
-        { name: '400 tok/s Speed', badgeColor: 'bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300 font-bold' },
-        { name: 'Multilingual Master', badgeColor: 'bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300' },
-        { name: 'Meticulous Syntax', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' }
+        { name: '400 tok/s Speed', badgeColor: 'warning' },
+        { name: 'Multilingual Master', badgeColor: 'success' },
+        { name: 'Meticulous Syntax', badgeColor: 'success' }
       ],
       limitations: [
         'Requires free Groq API key'
@@ -386,9 +390,9 @@ export class ModelService {
       keySetupUrl: 'https://console.groq.com/keys',
       privacyTier: 'zero-retention',
       capabilities: [
-        { name: 'Hyper Speed 800 tok/s', badgeColor: 'bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300 font-bold' },
-        { name: 'Sub-100ms Latency', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' },
-        { name: 'Instant Grammar', badgeColor: 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300' }
+        { name: 'Hyper Speed 800 tok/s', badgeColor: 'warning' },
+        { name: 'Sub-100ms Latency', badgeColor: 'success' },
+        { name: 'Instant Grammar', badgeColor: 'info' }
       ],
       limitations: [
         '8B parameter scale has slightly less philosophical depth than 70B models'
@@ -413,9 +417,9 @@ export class ModelService {
       keySetupUrl: 'https://console.groq.com/keys',
       privacyTier: 'zero-retention',
       capabilities: [
-        { name: 'MoE Architecture', badgeColor: 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300' },
-        { name: 'Poetic Sensory Prose', badgeColor: 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300' },
-        { name: '500 tok/s Speed', badgeColor: 'bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300' }
+        { name: 'MoE Architecture', badgeColor: 'warning' },
+        { name: 'Poetic Sensory Prose', badgeColor: 'accent' },
+        { name: '500 tok/s Speed', badgeColor: 'warning' }
       ],
       limitations: [
         '32k token maximum context length'
@@ -440,8 +444,8 @@ export class ModelService {
       keySetupUrl: 'https://console.groq.com/keys',
       privacyTier: 'zero-retention',
       capabilities: [
-        { name: 'Concise Editing', badgeColor: 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300' },
-        { name: 'Google Open Weights', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' }
+        { name: 'Concise Editing', badgeColor: 'info' },
+        { name: 'Google Open Weights', badgeColor: 'info' }
       ],
       limitations: [
         '8,192 token context window limit'
@@ -468,9 +472,9 @@ export class ModelService {
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Deep Plot Reasoning', badgeColor: 'bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 font-bold' },
-        { name: '128K Context', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' },
-        { name: 'Zero Paid Credits Needed', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' }
+        { name: 'Deep Plot Reasoning', badgeColor: 'info' },
+        { name: '128K Context', badgeColor: 'info' },
+        { name: 'Zero Paid Credits Needed', badgeColor: 'success' }
       ],
       limitations: [
         'Longer time-to-first-token due to reasoning reflection tokens'
@@ -495,9 +499,9 @@ export class ModelService {
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Novel & Fiction Master', badgeColor: 'bg-violet-100 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300 font-bold' },
-        { name: '128K Context', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' },
-        { name: 'Sensory Depth', badgeColor: 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300' }
+        { name: 'Novel & Fiction Master', badgeColor: 'accent' },
+        { name: '128K Context', badgeColor: 'info' },
+        { name: 'Sensory Depth', badgeColor: 'accent' }
       ],
       limitations: [
         'Free router subject to rate caps during global peak hours'
@@ -522,8 +526,8 @@ export class ModelService {
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: '131K Long Context', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' },
-        { name: 'Flagship Open Weights', badgeColor: 'bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300' }
+        { name: '131K Long Context', badgeColor: 'info' },
+        { name: 'Flagship Open Weights', badgeColor: 'success' }
       ],
       limitations: [
         'Community queue latency during high load'
@@ -548,9 +552,9 @@ export class ModelService {
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Multilingual 29+ Langs', badgeColor: 'bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300' },
-        { name: 'Grammar Perfection', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' },
-        { name: '128K Context', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' }
+        { name: 'Multilingual 29+ Langs', badgeColor: 'warning' },
+        { name: 'Grammar Perfection', badgeColor: 'success' },
+        { name: '128K Context', badgeColor: 'info' }
       ],
       limitations: [
         'Rate limit quotas apply on community nodes'
@@ -558,28 +562,28 @@ export class ModelService {
       recommendedFor: 'grammar'
     },
     {
-      id: 'google/gemini-2.0-flash-exp:free',
-      name: 'Gemini 2.0 Flash Exp (OpenRouter Free)',
+      id: 'google/gemini-2.5-flash',
+      name: 'Gemini 2.5 Flash (OpenRouter Free)',
       provider: 'Google / OpenRouter',
       category: 'openrouter',
-      architecture: 'Gemini 2.0 Flash',
-      version: '2.0-flash-exp:free',
-      description: 'Experimental next-generation Gemini model on OpenRouter free tier. Ultra-fast multimodal reasoning with 1 million token context support.',
+      architecture: 'Gemini 2.5 Flash',
+      version: '2.5-flash',
+      description: 'High-speed Gemini model accessible via your OpenRouter BYOK key with 1M context window support.',
       contextWindow: '1,048,576 tokens',
       contextNum: 1048576,
-      speedTokPerSec: '160 tok/s',
-      latencyTier: 'Fast (~250ms)',
+      speedTokPerSec: '180 tok/s',
+      latencyTier: 'Fast (~220ms)',
       isFree: true,
       keyRequirement: 'free-key',
-      freeTierDetails: 'Free Community Model on OpenRouter',
+      freeTierDetails: 'Accessible via OpenRouter BYOK Key',
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: '1M Context Window', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 font-bold' },
-        { name: 'Next-Gen Architecture', badgeColor: 'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300' }
+        { name: '1M Context Window', badgeColor: 'info' },
+        { name: 'Fast Inference', badgeColor: 'accent' }
       ],
       limitations: [
-        'Community rate caps during peak hours'
+        'Requires OpenRouter BYOK key'
       ],
       recommendedFor: 'all'
     },
@@ -601,8 +605,8 @@ export class ModelService {
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Textbook Quality Logic', badgeColor: 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 font-bold' },
-        { name: 'Dense Reasoning', badgeColor: 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300' }
+        { name: 'Textbook Quality Logic', badgeColor: 'info' },
+        { name: 'Dense Reasoning', badgeColor: 'info' }
       ],
       limitations: [
         '16k context window limit'
@@ -627,8 +631,8 @@ export class ModelService {
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Fiction & Romance Specialist', badgeColor: 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-bold' },
-        { name: '103B Model Merge', badgeColor: 'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300' }
+        { name: 'Fiction & Romance Specialist', badgeColor: 'accent' },
+        { name: '103B Model Merge', badgeColor: 'accent' }
       ],
       limitations: [
         'Community queue latency'
@@ -653,8 +657,8 @@ export class ModelService {
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Uncensored Creative', badgeColor: 'bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300 font-bold' },
-        { name: 'Dark Fantasy & Grit', badgeColor: 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300' }
+        { name: 'Uncensored Creative', badgeColor: 'danger' },
+        { name: 'Dark Fantasy & Grit', badgeColor: 'warning' }
       ],
       limitations: [
         '32k token context window'
@@ -679,8 +683,8 @@ export class ModelService {
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Ultra Concise', badgeColor: 'bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300' },
-        { name: 'Style & Tone Master', badgeColor: 'bg-violet-100 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300' }
+        { name: 'Ultra Concise', badgeColor: 'info' },
+        { name: 'Style & Tone Master', badgeColor: 'accent' }
       ],
       limitations: [
         '32k token context ceiling'
@@ -705,9 +709,9 @@ export class ModelService {
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Colossal 405B Scale', badgeColor: 'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 font-bold' },
-        { name: 'Uncensored Lore Master', badgeColor: 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300' },
-        { name: '128K Context', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' }
+        { name: 'Colossal 405B Scale', badgeColor: 'accent' },
+        { name: 'Uncensored Lore Master', badgeColor: 'accent' },
+        { name: '128K Context', badgeColor: 'info' }
       ],
       limitations: [
         'Subject to high traffic queue wait times'
@@ -734,8 +738,8 @@ export class ModelService {
       keySetupUrl: 'https://cloud.cerebras.ai/',
       privacyTier: 'zero-retention',
       capabilities: [
-        { name: '1,800 tok/s Wafer Speed', badgeColor: 'bg-yellow-100 dark:bg-yellow-950/60 text-yellow-800 dark:text-yellow-300 font-bold' },
-        { name: 'Immediate Streaming', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' }
+        { name: '1,800 tok/s Wafer Speed', badgeColor: 'warning' },
+        { name: 'Immediate Streaming', badgeColor: 'success' }
       ],
       limitations: [
         '8,192 token context window limit on current Cerebras free tier'
@@ -760,8 +764,8 @@ export class ModelService {
       keySetupUrl: 'https://cloud.cerebras.ai/',
       privacyTier: 'zero-retention',
       capabilities: [
-        { name: '2,100 tok/s Maximum Speed', badgeColor: 'bg-yellow-100 dark:bg-yellow-950/60 text-yellow-800 dark:text-yellow-300 font-bold' },
-        { name: 'Sub-50ms Reaction', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' }
+        { name: '2,100 tok/s Maximum Speed', badgeColor: 'warning' },
+        { name: 'Sub-50ms Reaction', badgeColor: 'success' }
       ],
       limitations: [
         '8k token context window'
@@ -787,9 +791,9 @@ export class ModelService {
       freeTierDetails: '100% Sovereign & Free Forever • Runs on your Mac / PC',
       privacyTier: 'zero-leak-local',
       capabilities: [
-        { name: 'Zero-Leak Offline', badgeColor: 'bg-green-100 dark:bg-green-950/60 text-green-800 dark:text-green-300 font-bold' },
-        { name: 'Zero Data Retention', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold' },
-        { name: 'Completely Free', badgeColor: 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300' }
+        { name: 'Zero-Leak Offline', badgeColor: 'success' },
+        { name: 'Zero Data Retention', badgeColor: 'success' },
+        { name: 'Completely Free', badgeColor: 'accent' }
       ],
       limitations: [
         'Requires Ollama running on your local machine (`ollama run llama3.3`)'
@@ -813,8 +817,8 @@ export class ModelService {
       freeTierDetails: '100% Private Offline GUI Runner',
       privacyTier: 'zero-leak-local',
       capabilities: [
-        { name: 'Zero-Leak Privacy', badgeColor: 'bg-green-100 dark:bg-green-950/60 text-green-800 dark:text-green-300 font-bold' },
-        { name: 'Apple Metal / CUDA', badgeColor: 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300' }
+        { name: 'Zero-Leak Privacy', badgeColor: 'success' },
+        { name: 'Apple Metal / CUDA', badgeColor: 'info' }
       ],
       limitations: [
         'Requires LM Studio Local Server turned ON in LM Studio app'
@@ -823,6 +827,33 @@ export class ModelService {
     },
 
     // --- 6. GOOGLE AI STUDIO (GEMINI FREE TIER) ---
+    {
+      id: 'gemini-4-hydrogen',
+      name: 'Gemini 4 Hydrogen (Google AI Studio)',
+      provider: 'Google AI',
+      category: 'gemini',
+      architecture: 'Gemini 4 Hydrogen',
+      version: 'v4-hydrogen',
+      description: 'Default flagship model for Eloqui Assistant: fast, articulate creative drafting, grammar auditing, web search grounding, and dialogue nuance.',
+      contextWindow: '1,048,576 tokens',
+      contextNum: 1048576,
+      speedTokPerSec: '280 tok/s',
+      latencyTier: 'Instant (<140ms)',
+      isFree: true,
+      keyRequirement: 'none',
+      freeTierDetails: 'Pre-configured in Eloqui • Zero Setup Required',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'Default Assistant Core', badgeColor: 'success' },
+        { name: '1M Context Window', badgeColor: 'info' },
+        { name: 'Web Grounding Ready', badgeColor: 'accent' },
+        { name: 'Pre-Configured', badgeColor: 'warning' }
+      ],
+      limitations: [
+        'Subject to standard free tier rate quotas'
+      ],
+      recommendedFor: 'all'
+    },
     {
       id: 'gemini-2.5-flash',
       name: 'Gemini 2.5 Flash (Google AI Studio)',
@@ -837,16 +868,16 @@ export class ModelService {
       latencyTier: 'Instant (<150ms)',
       isFree: true,
       keyRequirement: 'none',
-      freeTierDetails: 'Google AI Studio Free Tier (15 RPM) • Pre-configured in app',
+      freeTierDetails: 'Google AI Studio Free Tier • Pre-configured in app',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: '1M Context Window', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 font-bold' },
-        { name: 'Instant Latency (<150ms)', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' },
-        { name: 'High Grammar Precision', badgeColor: 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300' },
-        { name: 'Pre-Configured', badgeColor: 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300' }
+        { name: '1M Context Window', badgeColor: 'info' },
+        { name: 'Instant Latency (<150ms)', badgeColor: 'success' },
+        { name: 'High Grammar Precision', badgeColor: 'accent' },
+        { name: 'Pre-Configured', badgeColor: 'warning' }
       ],
       limitations: [
-        'Subject to standard 15 RPM free tier quota during intensive usage'
+        'Subject to standard free tier quota during intensive usage'
       ],
       recommendedFor: 'all'
     },
@@ -857,22 +888,22 @@ export class ModelService {
       category: 'gemini',
       architecture: 'Gemini 2.5 Pro',
       version: 'v2.5-pro',
-      description: 'Google frontier reasoning and analytical model with 1 million token context memory for analyzing full book manuscripts simultaneously and weaving complex plots.',
+      description: 'Google deep reasoning and analytical model with 1 million token context memory for analyzing full book manuscripts simultaneously and weaving complex plots.',
       contextWindow: '1,048,576 tokens',
       contextNum: 1048576,
       speedTokPerSec: '120 tok/s',
       latencyTier: 'Deep Reasoning (~400ms)',
       isFree: true,
       keyRequirement: 'none',
-      freeTierDetails: 'Google AI Studio Free Tier • Deep Analytical Intelligence',
+      freeTierDetails: 'Google AI Studio • Deep Analytical Intelligence',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: '1M Context', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 font-bold' },
-        { name: 'Full-Book Recall', badgeColor: 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold' },
-        { name: 'Deep Literary Analysis', badgeColor: 'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300' }
+        { name: '1M Context', badgeColor: 'info' },
+        { name: 'Full-Book Recall', badgeColor: 'info' },
+        { name: 'Deep Literary Analysis', badgeColor: 'accent' }
       ],
       limitations: [
-        'Standard Google free tier rate limitations (2 RPM)'
+        'Standard Google rate limitations'
       ],
       recommendedFor: 'chat'
     },
@@ -893,8 +924,8 @@ export class ModelService {
       freeTierDetails: 'Pre-configured Free Tier Model',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: '1M Context', badgeColor: 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300' },
-        { name: 'High Throughput', badgeColor: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' }
+        { name: '1M Context', badgeColor: 'info' },
+        { name: 'High Throughput', badgeColor: 'success' }
       ],
       limitations: [
         'Optimized for speed over extreme creative nuance'
@@ -904,38 +935,80 @@ export class ModelService {
   ];
 
   // Custom Models
-  readonly customModels = signal<CustomModel[]>(this.loadCustomModels());
+  readonly customModels = signal<CustomModel[]>([]);
 
-  // Active Task Model Mappings
-  readonly taskRoles = signal<TaskModelConfig>(this.loadTaskRoles());
+  // Active Task Model Mappings (all zero-config ready out of the box)
+  readonly taskRoles = signal<TaskModelConfig>({
+    grammarModelId: 'gemini-4-hydrogen',
+    draftingModelId: 'gemini-4-hydrogen',
+    paraphraseModelId: 'gemini-4-hydrogen',
+    chatModelId: 'gemini-4-hydrogen'
+  });
 
-  constructor() {}
+  constructor() {
+    this.reloadForNamespace(this.vaultContext.activeNamespace());
+  }
 
-  private loadCustomModels(): CustomModel[] {
+  private keyName(base: string, namespace?: string): string {
+    const ns = namespace ? this.vaultContext.normalizeNamespace(namespace) : this.vaultContext.activeNamespace();
+    return this.vaultContext.scopedKey(ns, base);
+  }
+
+  reloadForNamespace(namespace: string) {
+    const ns = this.vaultContext.normalizeNamespace(namespace);
+    for (const m of this.freeModels) {
+      m.testedLatencyMs = undefined;
+      m.testStatus = 'untested';
+      m.lastTestedSnippet = undefined;
+    }
+    this.customModels.set(this.loadCustomModels(ns));
+    this.taskRoles.set(this.loadTaskRoles(ns));
+  }
+
+  clearNamespaceModels(namespace: string) {
+    const ns = this.vaultContext.normalizeNamespace(namespace);
     try {
-      const stored = localStorage.getItem(this.CUSTOM_MODELS_STORAGE);
+      localStorage.removeItem(this.keyName(this.CUSTOM_MODELS_BASE, ns));
+      localStorage.removeItem(this.keyName(this.TASK_ROLES_BASE, ns));
+    } catch {}
+    if (ns === this.vaultContext.activeNamespace()) {
+      this.reloadForNamespace(ns);
+    }
+  }
+
+  private loadCustomModels(namespace: string): CustomModel[] {
+    try {
+      const stored = localStorage.getItem(this.keyName(this.CUSTOM_MODELS_BASE, namespace));
       if (stored) return JSON.parse(stored);
     } catch {}
     return [];
   }
 
-  private loadTaskRoles(): TaskModelConfig {
+  private loadTaskRoles(namespace: string): TaskModelConfig {
     try {
-      const stored = localStorage.getItem(this.TASK_ROLES_STORAGE);
+      const stored = localStorage.getItem(this.keyName(this.TASK_ROLES_BASE, namespace));
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (parsed.grammarModelId === 'gemini-2.0-flash-free') parsed.grammarModelId = 'gemini-2.5-flash';
-        if (parsed.draftingModelId === 'gemini-2.0-flash-free') parsed.draftingModelId = 'llama-3.3-70b-versatile';
-        if (parsed.chatModelId === 'gemini-2.0-flash-free') parsed.chatModelId = 'gemini-2.5-flash';
-        if (!parsed.paraphraseModelId) parsed.paraphraseModelId = 'pollinations-mistral';
+        if (!parsed.grammarModelId || parsed.grammarModelId === 'gemini-2.0-flash-free' || parsed.grammarModelId === 'google/gemini-2.0-flash-exp:free') {
+          parsed.grammarModelId = 'gemini-4-hydrogen';
+        }
+        if (!parsed.draftingModelId || parsed.draftingModelId === 'gemini-2.0-flash-free' || parsed.draftingModelId === 'google/gemini-2.0-flash-exp:free') {
+          parsed.draftingModelId = 'gemini-4-hydrogen';
+        }
+        if (!parsed.chatModelId || parsed.chatModelId === 'gemini-2.0-flash-free' || parsed.chatModelId === 'google/gemini-2.0-flash-exp:free') {
+          parsed.chatModelId = 'gemini-4-hydrogen';
+        }
+        if (!parsed.paraphraseModelId || parsed.paraphraseModelId === 'google/gemini-2.0-flash-exp:free') {
+          parsed.paraphraseModelId = 'gemini-4-hydrogen';
+        }
         return parsed;
       }
     } catch {}
     return {
-      grammarModelId: 'gemini-2.5-flash',
-      draftingModelId: 'llama-3.3-70b-versatile',
-      paraphraseModelId: 'pollinations-mistral',
-      chatModelId: 'gemini-2.5-flash'
+      grammarModelId: 'gemini-4-hydrogen',
+      draftingModelId: 'gemini-4-hydrogen',
+      paraphraseModelId: 'gemini-4-hydrogen',
+      chatModelId: 'gemini-4-hydrogen'
     };
   }
 
@@ -943,19 +1016,19 @@ export class ModelService {
     const existing = this.customModels().filter(m => m.id !== model.id);
     const updated = [model, ...existing];
     this.customModels.set(updated);
-    localStorage.setItem(this.CUSTOM_MODELS_STORAGE, JSON.stringify(updated));
+    localStorage.setItem(this.keyName(this.CUSTOM_MODELS_BASE), JSON.stringify(updated));
   }
 
   deleteCustomModel(id: string) {
     const updated = this.customModels().filter(m => m.id !== id);
     this.customModels.set(updated);
-    localStorage.setItem(this.CUSTOM_MODELS_STORAGE, JSON.stringify(updated));
+    localStorage.setItem(this.keyName(this.CUSTOM_MODELS_BASE), JSON.stringify(updated));
   }
 
   setTaskRole(task: keyof TaskModelConfig, modelId: string) {
     const current = { ...this.taskRoles(), [task]: modelId };
     this.taskRoles.set(current);
-    localStorage.setItem(this.TASK_ROLES_STORAGE, JSON.stringify(current));
+    localStorage.setItem(this.keyName(this.TASK_ROLES_BASE), JSON.stringify(current));
   }
 
   async testModelProbe(modelId: string, customModel?: CustomModel, samplePrompt?: string): Promise<{ success: boolean; latencyMs: number; snippet: string; message: string }> {
@@ -1008,7 +1081,7 @@ export class ModelService {
             return m;
           });
           this.customModels.set(updated);
-          localStorage.setItem(this.CUSTOM_MODELS_STORAGE, JSON.stringify(updated));
+          localStorage.setItem(this.keyName(this.CUSTOM_MODELS_BASE), JSON.stringify(updated));
         }
 
         return {
@@ -1036,7 +1109,7 @@ export class ModelService {
           return m;
         });
         this.customModels.set(updated);
-        localStorage.setItem(this.CUSTOM_MODELS_STORAGE, JSON.stringify(updated));
+        localStorage.setItem(this.keyName(this.CUSTOM_MODELS_BASE), JSON.stringify(updated));
       }
 
       return {

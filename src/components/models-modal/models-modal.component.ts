@@ -1,855 +1,771 @@
 import { Component, ChangeDetectionStrategy, inject, Output, EventEmitter, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ModelService, CuratedModel, CustomModel, TaskModelConfig, ModelCategory } from '../../services/model.service';
+import { MatIconModule } from '@angular/material/icon';
+import {
+  ModelService,
+  CuratedModel,
+  CustomModel,
+  TaskModelConfig,
+  ModelCategory
+} from '../../services/model.service';
 import { AuthService } from '../../services/auth.service';
 import { CryptoService, ApiKeyConfig } from '../../services/crypto.service';
+import {
+  AlertCalloutComponent,
+  ButtonComponent,
+  ContainerComponent,
+  FormFieldComponent,
+  InputComponent,
+  ModalFooterComponent,
+  ModalHeaderComponent,
+  ModalShellComponent,
+  SegmentedTabsComponent,
+  UiSegmentedTab
+} from '../ui';
 
 @Component({
   selector: 'app-models-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    MatIconModule,
+    ModalShellComponent,
+    ModalHeaderComponent,
+    ModalFooterComponent,
+    ContainerComponent,
+    ButtonComponent,
+    InputComponent,
+    FormFieldComponent,
+    SegmentedTabsComponent,
+    AlertCalloutComponent
+  ],
+  styles: [`
+    .models-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .models-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .models-search-wrap {
+      flex: 1 1 260px;
+      max-width: 380px;
+    }
+    .models-cat-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+    .models-cat-btn {
+      padding: 6px 11px;
+      border-radius: var(--ds-radius-md);
+      border: none;
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-secondary);
+      font-size: 0.75rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .models-cat-btn:hover {
+      background-color: var(--ds-bg-hover);
+      color: var(--ds-text-primary);
+    }
+    .models-cat-btn--active {
+      background-color: var(--ds-accent);
+      color: var(--ds-accent-fg);
+    }
+    .models-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 820px) {
+      .models-grid-2 {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    .model-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px;
+      border-radius: var(--ds-radius-lg);
+      border: none;
+      background-color: var(--ds-bg-elevated);
+      transition: box-shadow 150ms ease;
+    }
+    .model-card:hover {
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .model-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .model-title {
+      margin: 0;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--ds-text-primary);
+    }
+    .model-sub {
+      display: block;
+      font-size: 0.71875rem;
+      color: var(--ds-text-muted);
+      margin-top: 2px;
+    }
+    .model-desc {
+      margin: 8px 0 0;
+      font-size: 0.78125rem;
+      line-height: 1.5;
+      color: var(--ds-text-secondary);
+    }
+    .model-spec-col {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .model-tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .model-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: var(--ds-radius-sm);
+      font-size: 0.6875rem;
+      font-weight: 600;
+      border: none;
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-secondary);
+      white-space: nowrap;
+    }
+    .model-tag--accent {
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+    }
+    .model-tag--success {
+      background-color: var(--ds-success-soft);
+      color: var(--ds-success-text);
+    }
+    .model-tag--warning {
+      background-color: var(--ds-warning-soft);
+      color: var(--ds-warning-text);
+    }
+    .model-tag--info {
+      background-color: var(--ds-info-soft);
+      color: var(--ds-info-text);
+    }
+    .model-tag--danger {
+      background-color: var(--ds-danger-soft);
+      color: var(--ds-danger-text);
+    }
+    .model-card-foot {
+      padding-top: 8px;
+      border: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .model-row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .model-role-btn {
+      padding: 4px 8px;
+      border-radius: var(--ds-radius-sm);
+      border: none;
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-secondary);
+      font-size: 0.6875rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .model-role-btn:hover {
+      background-color: var(--ds-bg-hover);
+      color: var(--ds-text-primary);
+    }
+    .model-role-btn--active {
+      background-color: var(--ds-accent);
+      color: var(--ds-accent-fg);
+    }
+    .model-link-btn {
+      background: transparent;
+      border: none;
+      padding: 0;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--ds-warning-text);
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .model-ext-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--ds-accent-text);
+      text-decoration: none;
+      flex-shrink: 0;
+    }
+    .model-ext-link:hover {
+      text-decoration: underline;
+    }
+    .model-empty-box {
+      padding: 28px 16px;
+      text-align: center;
+      border: none;
+      border-radius: var(--ds-radius-lg);
+      background-color: var(--ds-bg-subtle);
+    }
+  `],
   template: `
-    <div class="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4">
-      <div class="fixed inset-0 bg-black/55 backdrop-blur-xs transition-opacity" (click)="close.emit()"></div>
-
-      <div class="relative w-full max-w-5xl bg-white dark:bg-[#1f1e1b] text-gray-800 dark:text-[#f3efe6] rounded-2xl shadow-2xl border border-gray-100 dark:border-[#363430] overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
-        
-        <!-- Header -->
-        <div class="px-6 py-4 border-b border-gray-100 dark:border-[#363430] flex items-center justify-between bg-gray-50/90 dark:bg-[#22211e]">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h6"/>
-              </svg>
-            </div>
-            <div>
-              <div class="flex items-center gap-2">
-                <h2 class="text-base font-semibold text-gray-900 dark:text-[#faf8f5]">AI Model Hub & Engine Routing</h2>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70">
-                  {{ modelService.freeModels.length }} Free Models
-                </span>
-              </div>
-              <p class="text-xs text-gray-500 dark:text-[#b5aea2]">Route tasks to zero-config public models, wafer-speed engines, community tiers, or private Ollama nodes</p>
-            </div>
-          </div>
-          
-          <button (click)="close.emit()" class="p-1.5 text-gray-500 dark:text-[#b5aea2] hover:text-gray-700 dark:hover:text-[#faf8f5] rounded-lg hover:bg-gray-100 dark:hover:bg-[#2e2c28] transition-colors cursor-pointer">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
+    <app-ui-modal-shell maxWidth="5xl" bodyPadding="md" ariaLabel="AI Model Hub & Engine Routing" (close)="close.emit()">
+      <app-ui-modal-header
+        eyebrow="Multi-Engine AI Routing"
+        title="AI Model Hub & Engine Routing"
+        subtitle="Route tasks to zero-config public models, wafer-speed engines, community tiers, or private Ollama nodes"
+        tone="elevated"
+        (close)="close.emit()"
+      >
+        <div modal-icon class="m3-dialog-icon m3-dialog-icon--primary">
+          <mat-icon fontSet="material-symbols-rounded">hub</mat-icon>
         </div>
+      </app-ui-modal-header>
 
-        <!-- Navigation Tabs -->
-        <div class="flex flex-wrap border-b border-gray-200 dark:border-[#363430] bg-white dark:bg-[#22211e] px-6">
-          <button
-            (click)="activeTab.set('curated')"
-            [class.border-indigo-600]="activeTab() === 'curated'"
-            [class.dark:border-indigo-400]="activeTab() === 'curated'"
-            [class.text-indigo-600]="activeTab() === 'curated'"
-            [class.dark:text-indigo-300]="activeTab() === 'curated'"
-            [class.text-gray-500]="activeTab() !== 'curated'"
-            [class.dark:text-[#b5aea2]]="activeTab() !== 'curated'"
-            class="py-3 px-4 text-xs font-semibold border-b-2 border-transparent hover:text-gray-700 dark:hover:text-[#faf8f5] transition-colors flex items-center gap-2 cursor-pointer"
-          >
-            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-            Curated Free Models ({{ modelService.freeModels.length }})
-          </button>
-          
-          <button
-            (click)="activeTab.set('custom')"
-            [class.border-indigo-600]="activeTab() === 'custom'"
-            [class.dark:border-indigo-400]="activeTab() === 'custom'"
-            [class.text-indigo-600]="activeTab() === 'custom'"
-            [class.dark:text-indigo-300]="activeTab() === 'custom'"
-            [class.text-gray-500]="activeTab() !== 'custom'"
-            [class.dark:text-[#b5aea2]]="activeTab() !== 'custom'"
-            class="py-3 px-4 text-xs font-semibold border-b-2 border-transparent hover:text-gray-700 dark:hover:text-[#faf8f5] transition-colors flex items-center gap-2 cursor-pointer"
-          >
-            <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
-            Custom & Local Nodes ({{ modelService.customModels().length }})
-          </button>
+      <div class="models-stack">
+        <app-ui-segmented-tabs
+          [tabs]="hubTabs()"
+          [activeId]="activeTab()"
+          [fullWidth]="true"
+          size="md"
+          ariaLabel="Model Hub sections"
+          (activeIdChange)="setActiveTab($event)"
+        ></app-ui-segmented-tabs>
 
-          <button
-            (click)="activeTab.set('assignments')"
-            [class.border-indigo-600]="activeTab() === 'assignments'"
-            [class.dark:border-indigo-400]="activeTab() === 'assignments'"
-            [class.text-indigo-600]="activeTab() === 'assignments'"
-            [class.dark:text-indigo-300]="activeTab() === 'assignments'"
-            [class.text-gray-500]="activeTab() !== 'assignments'"
-            [class.dark:text-[#b5aea2]]="activeTab() !== 'assignments'"
-            class="py-3 px-4 text-xs font-semibold border-b-2 border-transparent hover:text-gray-700 dark:hover:text-[#faf8f5] transition-colors flex items-center gap-2 cursor-pointer"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-            Task Role Matrix
-          </button>
-
-          <button
-            (click)="activeTab.set('vault')"
-            [class.border-indigo-600]="activeTab() === 'vault'"
-            [class.dark:border-indigo-400]="activeTab() === 'vault'"
-            [class.text-indigo-600]="activeTab() === 'vault'"
-            [class.dark:text-indigo-300]="activeTab() === 'vault'"
-            [class.text-gray-500]="activeTab() !== 'vault'"
-            [class.dark:text-[#b5aea2]]="activeTab() !== 'vault'"
-            class="py-3 px-4 text-xs font-semibold border-b-2 border-transparent hover:text-gray-700 dark:hover:text-[#faf8f5] transition-colors flex items-center gap-2 ml-auto cursor-pointer"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            Free Key Vault
-          </button>
-        </div>
-
-        <!-- Tab Body -->
-        <div class="overflow-y-auto p-6 flex-1 space-y-4">
-
-          <!-- ============================================== -->
-          <!-- TAB 1: CURATED FREE MODELS                     -->
-          <!-- ============================================== -->
-          @if (activeTab() === 'curated') {
-            <div class="space-y-4">
-              <!-- Controls: Search & Category Filter Bar -->
-              <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                <!-- Search -->
-                <div class="relative flex-1 max-w-md">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-[#a8a195]"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                  <input
-                    type="text"
-                    [ngModel]="searchQuery()"
-                    (ngModelChange)="searchQuery.set($event)"
-                    placeholder="Search models, architectures, or capabilities..."
-                    class="w-full pl-9 pr-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-lg text-xs text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] focus:bg-white dark:focus:bg-[#272522] focus:border-indigo-500 focus:outline-none transition-colors"
-                  />
-                </div>
-
-                <!-- Category Filters -->
-                <div class="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
-                  <button
-                    (click)="selectedCategory.set('all')"
-                    [class.bg-indigo-600]="selectedCategory() === 'all'"
-                    [class.text-white]="selectedCategory() === 'all'"
-                    [class.bg-gray-100]="selectedCategory() !== 'all'"
-                    [class.dark:bg-[#272522]]="selectedCategory() !== 'all'"
-                    [class.text-gray-700]="selectedCategory() !== 'all'"
-                    [class.dark:text-[#d6d0c4]]="selectedCategory() !== 'all'"
-                    [class.dark:hover:bg-[#2e2c28]]="selectedCategory() !== 'all'"
-                    class="px-2.5 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap transition-colors cursor-pointer"
-                  >
-                    All ({{ modelService.freeModels.length }})
-                  </button>
-                  <button
-                    (click)="selectedCategory.set('instant-free')"
-                    [class.bg-indigo-600]="selectedCategory() === 'instant-free'"
-                    [class.text-white]="selectedCategory() === 'instant-free'"
-                    [class.bg-gray-100]="selectedCategory() !== 'instant-free'"
-                    [class.dark:bg-[#272522]]="selectedCategory() !== 'instant-free'"
-                    [class.text-gray-700]="selectedCategory() !== 'instant-free'"
-                    [class.dark:text-[#d6d0c4]]="selectedCategory() !== 'instant-free'"
-                    [class.dark:hover:bg-[#2e2c28]]="selectedCategory() !== 'instant-free'"
-                    class="px-2.5 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap transition-colors cursor-pointer"
-                  >
-                    ⚡ Zero-Config (No Key)
-                  </button>
-                  <button
-                    (click)="selectedCategory.set('groq')"
-                    [class.bg-indigo-600]="selectedCategory() === 'groq'"
-                    [class.text-white]="selectedCategory() === 'groq'"
-                    [class.bg-gray-100]="selectedCategory() !== 'groq'"
-                    [class.dark:bg-[#272522]]="selectedCategory() !== 'groq'"
-                    [class.text-gray-700]="selectedCategory() !== 'groq'"
-                    [class.dark:text-[#d6d0c4]]="selectedCategory() !== 'groq'"
-                    [class.dark:hover:bg-[#2e2c28]]="selectedCategory() !== 'groq'"
-                    class="px-2.5 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap transition-colors cursor-pointer"
-                  >
-                    Groq (Wafer-Speed)
-                  </button>
-                  <button
-                    (click)="selectedCategory.set('openrouter')"
-                    [class.bg-indigo-600]="selectedCategory() === 'openrouter'"
-                    [class.text-white]="selectedCategory() === 'openrouter'"
-                    [class.bg-gray-100]="selectedCategory() !== 'openrouter'"
-                    [class.dark:bg-[#272522]]="selectedCategory() !== 'openrouter'"
-                    [class.text-gray-700]="selectedCategory() !== 'openrouter'"
-                    [class.dark:text-[#d6d0c4]]="selectedCategory() !== 'openrouter'"
-                    [class.dark:hover:bg-[#2e2c28]]="selectedCategory() !== 'openrouter'"
-                    class="px-2.5 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap transition-colors cursor-pointer"
-                  >
-                    OpenRouter :free
-                  </button>
-                  <button
-                    (click)="selectedCategory.set('cerebras')"
-                    [class.bg-indigo-600]="selectedCategory() === 'cerebras'"
-                    [class.text-white]="selectedCategory() === 'cerebras'"
-                    [class.bg-gray-100]="selectedCategory() !== 'cerebras'"
-                    [class.dark:bg-[#272522]]="selectedCategory() !== 'cerebras'"
-                    [class.text-gray-700]="selectedCategory() !== 'cerebras'"
-                    [class.dark:text-[#d6d0c4]]="selectedCategory() !== 'cerebras'"
-                    [class.dark:hover:bg-[#2e2c28]]="selectedCategory() !== 'cerebras'"
-                    class="px-2.5 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap transition-colors cursor-pointer"
-                  >
-                    Cerebras
-                  </button>
-                  <button
-                    (click)="selectedCategory.set('gemini')"
-                    [class.bg-indigo-600]="selectedCategory() === 'gemini'"
-                    [class.text-white]="selectedCategory() === 'gemini'"
-                    [class.bg-gray-100]="selectedCategory() !== 'gemini'"
-                    [class.dark:bg-[#272522]]="selectedCategory() !== 'gemini'"
-                    [class.text-gray-700]="selectedCategory() !== 'gemini'"
-                    [class.dark:text-[#d6d0c4]]="selectedCategory() !== 'gemini'"
-                    [class.dark:hover:bg-[#2e2c28]]="selectedCategory() !== 'gemini'"
-                    class="px-2.5 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap transition-colors cursor-pointer"
-                  >
-                    Gemini Free
-                  </button>
-                </div>
+        @if (activeTab() === 'curated') {
+          <div class="models-stack">
+            <div class="models-toolbar">
+              <div class="models-search-wrap">
+                <app-ui-input
+                  size="sm"
+                  [value]="searchQuery()"
+                  (valueChange)="searchQuery.set($event)"
+                  [showClear]="true"
+                  placeholder="Search models, architectures, or capabilities..."
+                  ariaLabel="Search curated models"
+                ></app-ui-input>
               </div>
 
-              <!-- Model Cards Grid -->
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                @for (m of filteredModels(); track m.id) {
-                  <div class="border border-gray-200 dark:border-[#363430] rounded-xl p-4 bg-white dark:bg-[#22211e] shadow-xs hover:border-indigo-300 dark:hover:border-indigo-500/70 transition-all flex flex-col justify-between space-y-3">
-                    <div>
-                      <!-- Card Header -->
-                      <div class="flex items-start justify-between gap-2">
-                        <div>
-                          <div class="flex items-center gap-2">
-                            <h3 class="font-semibold text-gray-900 dark:text-[#faf8f5] text-sm">{{ m.name }}</h3>
-                            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70">100% FREE</span>
-                          </div>
-                          <span class="text-[11px] text-gray-500 dark:text-[#b5aea2]">{{ m.provider }} • {{ m.architecture }} • {{ m.version }}</span>
-                        </div>
-                        <div class="text-right">
-                          <span class="text-[10px] font-mono bg-gray-100 dark:bg-[#272522] border border-transparent dark:border-[#363430] px-2 py-0.5 rounded text-gray-700 dark:text-[#d6d0c4] block">{{ m.contextWindow }}</span>
-                          <span class="text-[10px] text-gray-600 dark:text-[#b5aea2] font-medium mt-0.5 block">{{ m.speedTokPerSec }}</span>
-                        </div>
+              <div class="models-cat-row">
+                <button
+                  type="button"
+                  (click)="selectedCategory.set('all')"
+                  class="models-cat-btn"
+                  [class.models-cat-btn--active]="selectedCategory() === 'all'"
+                >
+                  All ({{ modelService.freeModels.length }})
+                </button>
+                <button
+                  type="button"
+                  (click)="selectedCategory.set('instant-free')"
+                  class="models-cat-btn"
+                  [class.models-cat-btn--active]="selectedCategory() === 'instant-free'"
+                >
+                  Zero-Config
+                </button>
+                <button
+                  type="button"
+                  (click)="selectedCategory.set('groq')"
+                  class="models-cat-btn"
+                  [class.models-cat-btn--active]="selectedCategory() === 'groq'"
+                >
+                  Groq
+                </button>
+                <button
+                  type="button"
+                  (click)="selectedCategory.set('openrouter')"
+                  class="models-cat-btn"
+                  [class.models-cat-btn--active]="selectedCategory() === 'openrouter'"
+                >
+                  OpenRouter :free
+                </button>
+                <button
+                  type="button"
+                  (click)="selectedCategory.set('cerebras')"
+                  class="models-cat-btn"
+                  [class.models-cat-btn--active]="selectedCategory() === 'cerebras'"
+                >
+                  Cerebras
+                </button>
+                <button
+                  type="button"
+                  (click)="selectedCategory.set('gemini')"
+                  class="models-cat-btn"
+                  [class.models-cat-btn--active]="selectedCategory() === 'gemini'"
+                >
+                  Gemini Free
+                </button>
+              </div>
+            </div>
+
+            <div class="models-grid-2">
+              @for (m of filteredModels(); track m.id) {
+                <div class="model-card">
+                  <div>
+                    <div class="model-head">
+                      <div style="min-width:0;">
+                        <h3 class="model-title">{{ m.name }}</h3>
+                        <span class="model-sub">{{ m.provider }} · {{ m.architecture }} · {{ m.version }}</span>
                       </div>
+                      <div class="model-spec-col">
+                        <span class="model-tag eloqui-mono">{{ m.contextWindow }}</span>
+                        <span class="model-sub eloqui-tabular">{{ m.speedTokPerSec }}</span>
+                      </div>
+                    </div>
 
-                      <p class="text-xs text-gray-600 dark:text-[#d6d0c4] mt-2 leading-relaxed">{{ m.description }}</p>
+                    <p class="model-desc">{{ m.description }}</p>
 
-                      <!-- Key Requirement & Tier Badges -->
-                      <div class="flex flex-wrap items-center gap-1.5 mt-2.5">
-                        <!-- Key Requirement status -->
-                        @if (m.keyRequirement === 'none') {
-                          <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 flex items-center gap-1">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                            Zero Keys Needed
-                          </span>
-                        } @else if (hasKeyForModel(m)) {
-                          <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 flex items-center gap-1">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                            Vault Key Active
-                          </span>
-                        } @else {
-                          <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 flex items-center gap-1">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                            Free Account Key (Zero Cost)
-                          </span>
-                        }
+                    <div class="model-tag-row">
+                      @if (m.keyRequirement === 'none') {
+                        <span class="model-tag model-tag--success">Zero Keys Needed</span>
+                      } @else if (hasKeyForModel(m)) {
+                        <span class="model-tag model-tag--success">Vault Key Active</span>
+                      } @else {
+                        <span class="model-tag model-tag--warning">Free Account Key Required</span>
+                      }
 
-                        <!-- Latency Tier -->
-                        <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 dark:bg-[#272522] text-gray-700 dark:text-[#d6d0c4]">
-                          {{ m.latencyTier }}
+                      <span class="model-tag">{{ m.latencyTier }}</span>
+
+                      @if (m.privacyTier === 'zero-retention') {
+                        <span class="model-tag model-tag--info">Zero Retention</span>
+                      } @else if (m.privacyTier === 'zero-leak-local') {
+                        <span class="model-tag model-tag--accent">Air-Gapped Local</span>
+                      }
+
+                      @for (cap of m.capabilities; track cap.name) {
+                        <span [class]="'model-tag model-tag--' + cap.badgeColor">
+                          {{ cap.name }}
                         </span>
-
-                        <!-- Privacy Tier -->
-                        @if (m.privacyTier === 'zero-retention') {
-                          <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800/70">
-                            Zero Retention
-                          </span>
-                        } @else if (m.privacyTier === 'zero-leak-local') {
-                          <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/70">
-                            Air-Gapped Local
-                          </span>
-                        }
-                      </div>
-
-                      <!-- Capabilities -->
-                      <div class="flex flex-wrap gap-1 mt-2.5">
-                        @for (cap of m.capabilities; track cap.name) {
-                          <span class="px-2 py-0.5 rounded-full text-[10px] font-medium" [class]="cap.badgeColor">
-                            {{ cap.name }}
-                          </span>
-                        }
-                      </div>
-
-                      <!-- Latency Test Probe Result Banner -->
-                      @if (m.testedLatencyMs) {
-                        <div class="mt-2.5 text-[11px] p-2 rounded-lg border flex items-start gap-2"
-                             [class.bg-emerald-50]="m.testStatus === 'success'"
-                             [class.border-emerald-200]="m.testStatus === 'success'"
-                             [class.text-emerald-800]="m.testStatus === 'success'"
-                             [class.dark:bg-emerald-950/60]="m.testStatus === 'success'"
-                             [class.dark:border-emerald-800/70]="m.testStatus === 'success'"
-                             [class.dark:text-emerald-300]="m.testStatus === 'success'"
-                             [class.bg-amber-50]="m.testStatus === 'failed'"
-                             [class.border-amber-200]="m.testStatus === 'failed'"
-                             [class.text-amber-900]="m.testStatus === 'failed'"
-                             [class.dark:bg-amber-950/60]="m.testStatus === 'failed'"
-                             [class.dark:border-amber-800/70]="m.testStatus === 'failed'"
-                             [class.dark:text-amber-300]="m.testStatus === 'failed'">
-                          <span class="w-2 h-2 rounded-full mt-1 shrink-0"
-                                [class.bg-emerald-500]="m.testStatus === 'success'"
-                                [class.bg-amber-500]="m.testStatus === 'failed'"></span>
-                          <div class="flex-1 min-w-0">
-                            <span class="font-semibold">Latency: {{ m.testedLatencyMs }}ms</span>
-                            @if (m.lastTestedSnippet) {
-                              <p class="truncate text-[10px] mt-0.5 font-mono">Sample: "{{ m.lastTestedSnippet }}"</p>
-                            }
-                          </div>
-                        </div>
                       }
                     </div>
 
-                    <!-- Card Actions: Test Probe + Task Assignment Controls -->
-                    <div class="pt-3 border-t border-gray-100 dark:border-[#363430] flex flex-col gap-2">
-                      <div class="flex items-center justify-between gap-2">
-                        <!-- Ping Test Button -->
+                    @if (m.testedLatencyMs) {
+                      <div style="margin-top:10px;">
+                        <app-ui-alert-callout
+                          [tone]="m.testStatus === 'success' ? 'success' : 'warning'"
+                          [compact]="true"
+                          [title]="'Latency: ' + m.testedLatencyMs + 'ms'"
+                          [description]="m.lastTestedSnippet ? 'Sample: ' + m.lastTestedSnippet : ''"
+                        ></app-ui-alert-callout>
+                      </div>
+                    }
+                  </div>
+
+                  <div class="model-card-foot">
+                    <div class="model-row-between">
+                      <app-ui-button
+                        variant="outline"
+                        size="xs"
+                        [loading]="probingId() === m.id"
+                        (click)="probeModel(m)"
+                      >
+                        <mat-icon fontSet="material-symbols-rounded">network_check</mat-icon>
+                        <span>{{ probingId() === m.id ? 'Pinging...' : 'Ping Test' }}</span>
+                      </app-ui-button>
+
+                      @if (m.keyRequirement === 'free-key' && !hasKeyForModel(m)) {
                         <button
-                          (click)="probeModel(m)"
-                          [disabled]="probingId() === m.id"
-                          class="px-2.5 py-1 text-[11px] font-medium rounded-md border border-gray-200 dark:border-[#363430] hover:bg-gray-50 dark:hover:bg-[#2e2c28] text-gray-700 dark:text-[#d6d0c4] transition-colors flex items-center gap-1.5 cursor-pointer"
-                          title="Send a quick probe prompt to verify real latency"
+                          type="button"
+                          (click)="openKeyVaultForProvider()"
+                          class="model-link-btn"
                         >
-                          @if (probingId() === m.id) {
-                            <svg class="animate-spin h-3 w-3 text-indigo-500 dark:text-indigo-300" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                            Pinging...
-                          } @else {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-                            Ping Test
-                          }
+                          Add Free Key
                         </button>
-
-                        <!-- Key Setup Quick Link if key needed -->
-                        @if (m.keyRequirement === 'free-key' && !hasKeyForModel(m)) {
-                          <button
-                            (click)="openKeyVaultForProvider(m.category)"
-                            class="text-[11px] text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 font-semibold underline decoration-amber-300 dark:decoration-amber-500/60 cursor-pointer"
-                          >
-                            Add Free Key
-                          </button>
-                        }
-                      </div>
-
-                      <!-- 4-Engine Task Routing Buttons -->
-                      <div class="flex items-center justify-between gap-1 pt-1">
-                        <span class="text-[10px] font-medium text-gray-500 dark:text-[#b5aea2]">Route to:</span>
-                        <div class="flex gap-1 flex-wrap justify-end">
-                          <button
-                            (click)="assignRole('grammar', m.id)"
-                            [class.bg-purple-600]="modelService.taskRoles().grammarModelId === m.id"
-                            [class.text-white]="modelService.taskRoles().grammarModelId === m.id"
-                            [class.bg-gray-100]="modelService.taskRoles().grammarModelId !== m.id"
-                            [class.dark:bg-[#272522]]="modelService.taskRoles().grammarModelId !== m.id"
-                            [class.text-gray-700]="modelService.taskRoles().grammarModelId !== m.id"
-                            [class.dark:text-[#d6d0c4]]="modelService.taskRoles().grammarModelId !== m.id"
-                            [class.dark:hover:bg-[#2e2c28]]="modelService.taskRoles().grammarModelId !== m.id"
-                            class="px-2 py-0.5 text-[10px] font-medium rounded transition-colors cursor-pointer"
-                            title="Assign to Linguix Grammar & Proofreading"
-                          >
-                            Grammar
-                          </button>
-                          <button
-                            (click)="assignRole('drafting', m.id)"
-                            [class.bg-indigo-600]="modelService.taskRoles().draftingModelId === m.id"
-                            [class.text-white]="modelService.taskRoles().draftingModelId === m.id"
-                            [class.bg-gray-100]="modelService.taskRoles().draftingModelId !== m.id"
-                            [class.dark:bg-[#272522]]="modelService.taskRoles().draftingModelId !== m.id"
-                            [class.text-gray-700]="modelService.taskRoles().draftingModelId !== m.id"
-                            [class.dark:text-[#d6d0c4]]="modelService.taskRoles().draftingModelId !== m.id"
-                            [class.dark:hover:bg-[#2e2c28]]="modelService.taskRoles().draftingModelId !== m.id"
-                            class="px-2 py-0.5 text-[10px] font-medium rounded transition-colors cursor-pointer"
-                            title="Assign to Notion Slash Drafting & Expand"
-                          >
-                            Drafting
-                          </button>
-                          <button
-                            (click)="assignRole('paraphrase', m.id)"
-                            [class.bg-teal-600]="modelService.taskRoles().paraphraseModelId === m.id"
-                            [class.text-white]="modelService.taskRoles().paraphraseModelId === m.id"
-                            [class.bg-gray-100]="modelService.taskRoles().paraphraseModelId !== m.id"
-                            [class.dark:bg-[#272522]]="modelService.taskRoles().paraphraseModelId !== m.id"
-                            [class.text-gray-700]="modelService.taskRoles().paraphraseModelId !== m.id"
-                            [class.dark:text-[#d6d0c4]]="modelService.taskRoles().paraphraseModelId !== m.id"
-                            [class.dark:hover:bg-[#2e2c28]]="modelService.taskRoles().paraphraseModelId !== m.id"
-                            class="px-2 py-0.5 text-[10px] font-medium rounded transition-colors cursor-pointer"
-                            title="Assign to Register-Aware Paraphrasing Engine"
-                          >
-                            Paraphrase
-                          </button>
-                          <button
-                            (click)="assignRole('chat', m.id)"
-                            [class.bg-sky-600]="modelService.taskRoles().chatModelId === m.id"
-                            [class.text-white]="modelService.taskRoles().chatModelId === m.id"
-                            [class.bg-gray-100]="modelService.taskRoles().chatModelId !== m.id"
-                            [class.dark:bg-[#272522]]="modelService.taskRoles().chatModelId !== m.id"
-                            [class.text-gray-700]="modelService.taskRoles().chatModelId !== m.id"
-                            [class.dark:text-[#d6d0c4]]="modelService.taskRoles().chatModelId !== m.id"
-                            [class.dark:hover:bg-[#2e2c28]]="modelService.taskRoles().chatModelId !== m.id"
-                            class="px-2 py-0.5 text-[10px] font-medium rounded transition-colors cursor-pointer"
-                            title="Assign to Eloqui Assistant Chat"
-                          >
-                            Chat
-                          </button>
-                        </div>
-                      </div>
+                      }
                     </div>
 
+                    <div class="model-row-between">
+                      <span style="font-size:0.71875rem;color:var(--ds-text-muted);">Route to:</span>
+                      <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                        <button
+                          type="button"
+                          (click)="assignRole('grammar', m.id)"
+                          class="model-role-btn"
+                          [class.model-role-btn--active]="modelService.taskRoles().grammarModelId === m.id"
+                        >Grammar</button>
+                        <button
+                          type="button"
+                          (click)="assignRole('drafting', m.id)"
+                          class="model-role-btn"
+                          [class.model-role-btn--active]="modelService.taskRoles().draftingModelId === m.id"
+                        >Drafting</button>
+                        <button
+                          type="button"
+                          (click)="assignRole('paraphrase', m.id)"
+                          class="model-role-btn"
+                          [class.model-role-btn--active]="modelService.taskRoles().paraphraseModelId === m.id"
+                        >Paraphrase</button>
+                        <button
+                          type="button"
+                          (click)="assignRole('chat', m.id)"
+                          class="model-role-btn"
+                          [class.model-role-btn--active]="modelService.taskRoles().chatModelId === m.id"
+                        >Chat</button>
+                      </div>
+                    </div>
                   </div>
-                }
-              </div>
-            </div>
-          }
-
-          <!-- ============================================== -->
-          <!-- TAB 2: CUSTOM & LOCAL MODELS                   -->
-          <!-- ============================================== -->
-          @if (activeTab() === 'custom') {
-            <div class="space-y-4">
-              <div class="flex items-center justify-between gap-3">
-                <div>
-                  <h3 class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-[#d6d0c4]">Self-Hosted & Private Custom Endpoints</h3>
-                  <p class="text-xs text-gray-500 dark:text-[#b5aea2]">Connect local Ollama nodes (11434), LM Studio (1234), vLLM, or Hugging Face private endpoints</p>
                 </div>
-                <button
-                  (click)="isAddingCustom.set(!isAddingCustom())"
-                  class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                  {{ isAddingCustom() ? 'Cancel' : 'Add Custom Endpoint' }}
-                </button>
-              </div>
+              }
+            </div>
+          </div>
+        }
 
-              <!-- Presets quick-fill -->
-              @if (isAddingCustom()) {
-                <div class="border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/40 dark:bg-indigo-950/30 rounded-xl p-4 space-y-4 animate-in fade-in duration-150">
-                  <div class="flex flex-wrap items-center justify-between border-b border-indigo-100 dark:border-indigo-800/50 pb-2 gap-2">
-                    <span class="text-xs font-bold text-indigo-950 dark:text-indigo-200 uppercase tracking-wider">Configure Custom Model Endpoint</span>
-                    <div class="flex items-center gap-2">
-                      <span class="text-[11px] text-gray-500 dark:text-[#b5aea2]">Presets:</span>
-                      <button (click)="applyPreset('ollama')" class="px-2 py-0.5 text-[10px] font-medium rounded bg-white dark:bg-[#272522] border border-gray-200 dark:border-[#363430] text-gray-700 dark:text-[#d6d0c4] hover:bg-gray-50 dark:hover:bg-[#2e2c28] cursor-pointer">Local Ollama</button>
-                      <button (click)="applyPreset('lmstudio')" class="px-2 py-0.5 text-[10px] font-medium rounded bg-white dark:bg-[#272522] border border-gray-200 dark:border-[#363430] text-gray-700 dark:text-[#d6d0c4] hover:bg-gray-50 dark:hover:bg-[#2e2c28] cursor-pointer">LM Studio</button>
+        @if (activeTab() === 'custom') {
+          <div class="models-stack">
+            <div class="model-row-between">
+              <div>
+                <h3 class="model-title">Self-Hosted & Private Custom Endpoints</h3>
+                <span class="model-sub">Connect local Ollama nodes (11434), LM Studio (1234), vLLM, or private OpenAI-compatible endpoints</span>
+              </div>
+              <app-ui-button variant="primary" size="sm" (click)="isAddingCustom.set(!isAddingCustom())">
+                <mat-icon fontSet="material-symbols-rounded">{{ isAddingCustom() ? 'close' : 'add' }}</mat-icon>
+                <span>{{ isAddingCustom() ? 'Cancel' : 'Add Custom Endpoint' }}</span>
+              </app-ui-button>
+            </div>
+
+            @if (isAddingCustom()) {
+              <app-ui-container surface="elevated" padding="md" radius="lg" border="accent">
+                <div class="models-stack">
+                  <div class="model-row-between">
+                    <span class="m3-section-label" style="margin:0;">Configure Custom Model Endpoint</span>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <span style="font-size:0.75rem;color:var(--ds-text-muted);">Presets:</span>
+                      <app-ui-button variant="outline" size="xs" (click)="applyPreset('ollama')">Local Ollama</app-ui-button>
+                      <app-ui-button variant="outline" size="xs" (click)="applyPreset('lmstudio')">LM Studio</app-ui-button>
                     </div>
                   </div>
 
-                  <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                    <div>
-                      <label class="block font-medium text-gray-700 dark:text-[#d6d0c4] mb-1">Model Name / Identifier</label>
-                      <input type="text" [(ngModel)]="newModel.name" placeholder="e.g. llama3.3:70b or my-model" class="w-full px-3 py-1.5 bg-white dark:bg-[#272522] border border-gray-300 dark:border-[#363430] rounded-lg text-xs text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] focus:outline-none focus:border-indigo-500"/>
+                  @if (customFormError()) {
+                    <app-ui-alert-callout tone="danger" [compact]="true" [description]="customFormError()!"></app-ui-alert-callout>
+                  }
+
+                  <div class="m3-grid-2">
+                    <div class="m3-field-group">
+                      <label class="m3-field-label">Model Name / Identifier</label>
+                      <input type="text" [(ngModel)]="newModel.name" placeholder="e.g. llama3.3:70b" class="m3-text-input" />
                     </div>
-                    <div>
-                      <label class="block font-medium text-gray-700 dark:text-[#d6d0c4] mb-1">Provider Protocol</label>
-                      <select [(ngModel)]="newModel.providerType" class="w-full px-3 py-1.5 bg-white dark:bg-[#272522] border border-gray-300 dark:border-[#363430] rounded-lg text-xs text-gray-900 dark:text-[#f3efe6] focus:outline-none focus:border-indigo-500">
+                    <div class="m3-field-group">
+                      <label class="m3-field-label">Provider Protocol</label>
+                      <select [(ngModel)]="newModel.providerType" class="m3-select-input">
                         <option value="ollama">Ollama (Native Local Node)</option>
                         <option value="openai-compatible">OpenAI-Compatible Endpoint</option>
                         <option value="custom-endpoint">Custom HTTP Endpoint</option>
                       </select>
                     </div>
-                    <div class="md:col-span-2">
-                      <label class="block font-medium text-gray-700 dark:text-[#d6d0c4] mb-1">Endpoint URL</label>
-                      <input type="text" [(ngModel)]="newModel.endpointUrl" placeholder="http://localhost:11434/v1/chat/completions" class="w-full px-3 py-1.5 bg-white dark:bg-[#272522] border border-gray-300 dark:border-[#363430] rounded-lg text-xs font-mono text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] focus:outline-none focus:border-indigo-500"/>
+                    <div class="m3-field-group" style="grid-column:span 2 / span 2;">
+                      <label class="m3-field-label">Endpoint URL</label>
+                      <input type="text" [(ngModel)]="newModel.endpointUrl" placeholder="http://localhost:11434/v1/chat/completions" class="m3-text-input m3-mono-input" />
                     </div>
-                    <div>
-                      <label class="block font-medium text-gray-700 dark:text-[#d6d0c4] mb-1">API Key (Optional / Private)</label>
-                      <input type="password" [(ngModel)]="newModel.apiKey" placeholder="Bearer key if protected" class="w-full px-3 py-1.5 bg-white dark:bg-[#272522] border border-gray-300 dark:border-[#363430] rounded-lg text-xs text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] focus:outline-none focus:border-indigo-500"/>
+                    <div class="m3-field-group">
+                      <label class="m3-field-label">API Key (Optional)</label>
+                      <input type="password" [(ngModel)]="newModel.apiKey" placeholder="Bearer key if protected" class="m3-text-input" />
                     </div>
-                    <div>
-                      <label class="block font-medium text-gray-700 dark:text-[#d6d0c4] mb-1">Context Window (Tokens)</label>
-                      <input type="number" [(ngModel)]="newModel.contextWindow" class="w-full px-3 py-1.5 bg-white dark:bg-[#272522] border border-gray-300 dark:border-[#363430] rounded-lg text-xs text-gray-900 dark:text-[#f3efe6] focus:outline-none focus:border-indigo-500"/>
+                    <div class="m3-field-group">
+                      <label class="m3-field-label">Context Window (Tokens)</label>
+                      <input type="number" [(ngModel)]="newModel.contextWindow" class="m3-text-input eloqui-tabular" />
                     </div>
-                    <div class="md:col-span-2">
-                      <label class="block font-medium text-gray-700 dark:text-[#d6d0c4] mb-1">Description / Notes</label>
-                      <input type="text" [(ngModel)]="newModel.description" placeholder="Notes on model specialization, quantized size, etc." class="w-full px-3 py-1.5 bg-white dark:bg-[#272522] border border-gray-300 dark:border-[#363430] rounded-lg text-xs text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] focus:outline-none focus:border-indigo-500"/>
+                    <div class="m3-field-group" style="grid-column:span 2 / span 2;">
+                      <label class="m3-field-label">Description / Notes</label>
+                      <input type="text" [(ngModel)]="newModel.description" placeholder="Notes on specialization or quantized size" class="m3-text-input" />
                     </div>
                   </div>
 
-                  <div class="flex justify-end gap-2 pt-2 border-t border-indigo-100 dark:border-indigo-800/50">
-                    <button (click)="isAddingCustom.set(false)" class="px-3 py-1.5 text-xs text-gray-600 dark:text-[#d6d0c4] hover:bg-gray-100 dark:hover:bg-[#2e2c28] rounded-lg cursor-pointer">Cancel</button>
-                    <button (click)="saveNewCustomModel()" class="px-4 py-1.5 text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg shadow-xs cursor-pointer">Save Model</button>
+                  <div style="display:flex;justify-content:flex-end;gap:8px;">
+                    <app-ui-button variant="ghost" size="sm" (click)="isAddingCustom.set(false)">Cancel</app-ui-button>
+                    <app-ui-button variant="primary" size="sm" (click)="saveNewCustomModel()">Save Model</app-ui-button>
                   </div>
                 </div>
-              }
+              </app-ui-container>
+            }
 
-              <!-- Existing Custom Models List -->
-              <div class="space-y-3">
-                @if (modelService.customModels().length === 0 && !isAddingCustom()) {
-                  <div class="p-8 text-center border border-dashed border-gray-200 dark:border-[#363430] rounded-xl bg-gray-50/50 dark:bg-[#22211e]">
-                    <p class="text-xs text-gray-500 dark:text-[#d6d0c4] font-medium">No custom models configured yet.</p>
-                    <p class="text-[11px] text-gray-400 dark:text-[#b5aea2] mt-1">Add your local Ollama node or private vLLM endpoint to write with complete data privacy.</p>
-                  </div>
-                }
+            @if (modelService.customModels().length === 0 && !isAddingCustom()) {
+              <div class="model-empty-box">
+                <div style="font-size:0.875rem;font-weight:600;color:var(--ds-text-primary);">No custom models configured yet.</div>
+                <div class="model-sub" style="margin-top:4px;">Add your local Ollama node or private vLLM endpoint to draft with complete data privacy.</div>
+              </div>
+            }
 
-                @for (m of modelService.customModels(); track m.id) {
-                  <div class="border border-gray-200 dark:border-[#363430] rounded-xl p-4 bg-white dark:bg-[#22211e] shadow-xs space-y-3">
-                    <div class="flex items-start justify-between gap-3">
-                      <div>
-                        <div class="flex items-center gap-2">
-                          <h4 class="text-sm font-semibold text-gray-900 dark:text-[#faf8f5]">{{ m.name }}</h4>
-                          <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-transparent dark:border-purple-800/60">{{ m.providerType }}</span>
-                        </div>
-                        <p class="text-xs text-gray-500 dark:text-[#d6d0c4] mt-1">{{ m.description }}</p>
-                        <div class="text-[11px] font-mono text-gray-500 dark:text-[#b5aea2] mt-1 truncate max-w-lg">{{ m.endpointUrl }}</div>
-                      </div>
-
-                      <div class="flex items-center gap-2">
-                        <button
-                          (click)="testCustomModel(m)"
-                          [disabled]="testingCustomId() === m.id"
-                          class="px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 dark:border-[#363430] hover:bg-gray-50 dark:hover:bg-[#2e2c28] transition-colors flex items-center gap-1 text-gray-700 dark:text-[#d6d0c4] cursor-pointer"
-                        >
-                          @if (testingCustomId() === m.id) {
-                            <svg class="animate-spin h-3.5 w-3.5 text-indigo-500 dark:text-indigo-300" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                            Pinging...
-                          } @else {
-                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-                            Test Ping
-                          }
-                        </button>
-                        
-                        <button
-                          (click)="deleteModel(m.id)"
-                          class="p-1.5 text-gray-400 dark:text-[#b5aea2] hover:text-red-600 dark:hover:text-red-300 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
-                          title="Remove model"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                        </button>
-                      </div>
+            @for (m of modelService.customModels(); track m.id) {
+              <div class="model-card">
+                <div class="model-head">
+                  <div style="min-width:0;">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <h4 class="model-title">{{ m.name }}</h4>
+                      <span class="model-tag model-tag--accent eloqui-mono">{{ m.providerType }}</span>
                     </div>
+                    <p class="model-desc" style="margin-top:4px;">{{ m.description }}</p>
+                    <span class="model-sub eloqui-mono">{{ m.endpointUrl }}</span>
+                  </div>
 
-                    @if (m.testedLatencyMs) {
-                      <div class="flex items-center gap-2 text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-transparent dark:border-emerald-800/60 px-2.5 py-1 rounded-md w-fit">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        Reachable ({{ m.testedLatencyMs }}ms round-trip)
-                      </div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                    <app-ui-button
+                      variant="outline"
+                      size="xs"
+                      [loading]="testingCustomId() === m.id"
+                      (click)="testCustomModel(m)"
+                    >
+                      <mat-icon fontSet="material-symbols-rounded">network_check</mat-icon>
+                      <span>{{ testingCustomId() === m.id ? 'Pinging...' : 'Test Ping' }}</span>
+                    </app-ui-button>
+
+                    @if (confirmDeleteId() === m.id) {
+                      <app-ui-button variant="danger" size="xs" (click)="confirmDeleteModel(m.id)">Confirm Delete</app-ui-button>
+                      <app-ui-button variant="ghost" size="xs" (click)="confirmDeleteId.set(null)">Cancel</app-ui-button>
+                    } @else {
+                      <app-ui-button variant="ghost" size="xs" [iconOnly]="true" ariaLabel="Remove custom model" (click)="confirmDeleteId.set(m.id)">
+                        <mat-icon fontSet="material-symbols-rounded" style="color:var(--ds-danger-text);">delete</mat-icon>
+                      </app-ui-button>
                     }
-
-                    <div class="pt-2 border-t border-gray-100 dark:border-[#363430] flex items-center justify-between">
-                      <span class="text-[11px] text-gray-500 dark:text-[#b5aea2]">Assign to Task:</span>
-                      <div class="flex gap-1">
-                        <button
-                          (click)="assignRole('grammar', m.id)"
-                          [class.bg-purple-600]="modelService.taskRoles().grammarModelId === m.id"
-                          [class.text-white]="modelService.taskRoles().grammarModelId === m.id"
-                          [class.bg-gray-100]="modelService.taskRoles().grammarModelId !== m.id"
-                          [class.dark:bg-[#272522]]="modelService.taskRoles().grammarModelId !== m.id"
-                          [class.text-gray-700]="modelService.taskRoles().grammarModelId !== m.id"
-                          [class.dark:text-[#d6d0c4]]="modelService.taskRoles().grammarModelId !== m.id"
-                          [class.dark:hover:bg-[#2e2c28]]="modelService.taskRoles().grammarModelId !== m.id"
-                          class="px-2 py-1 text-[10px] font-medium rounded transition-colors cursor-pointer"
-                        >
-                          Grammar
-                        </button>
-                        <button
-                          (click)="assignRole('drafting', m.id)"
-                          [class.bg-indigo-600]="modelService.taskRoles().draftingModelId === m.id"
-                          [class.text-white]="modelService.taskRoles().draftingModelId === m.id"
-                          [class.bg-gray-100]="modelService.taskRoles().draftingModelId !== m.id"
-                          [class.dark:bg-[#272522]]="modelService.taskRoles().draftingModelId !== m.id"
-                          [class.text-gray-700]="modelService.taskRoles().draftingModelId !== m.id"
-                          [class.dark:text-[#d6d0c4]]="modelService.taskRoles().draftingModelId !== m.id"
-                          [class.dark:hover:bg-[#2e2c28]]="modelService.taskRoles().draftingModelId !== m.id"
-                          class="px-2 py-1 text-[10px] font-medium rounded transition-colors cursor-pointer"
-                        >
-                          Drafting
-                        </button>
-                        <button
-                          (click)="assignRole('paraphrase', m.id)"
-                          [class.bg-teal-600]="modelService.taskRoles().paraphraseModelId === m.id"
-                          [class.text-white]="modelService.taskRoles().paraphraseModelId === m.id"
-                          [class.bg-gray-100]="modelService.taskRoles().paraphraseModelId !== m.id"
-                          [class.dark:bg-[#272522]]="modelService.taskRoles().paraphraseModelId !== m.id"
-                          [class.text-gray-700]="modelService.taskRoles().paraphraseModelId !== m.id"
-                          [class.dark:text-[#d6d0c4]]="modelService.taskRoles().paraphraseModelId !== m.id"
-                          [class.dark:hover:bg-[#2e2c28]]="modelService.taskRoles().paraphraseModelId !== m.id"
-                          class="px-2 py-1 text-[10px] font-medium rounded transition-colors cursor-pointer"
-                        >
-                          Paraphrase
-                        </button>
-                        <button
-                          (click)="assignRole('chat', m.id)"
-                          [class.bg-sky-600]="modelService.taskRoles().chatModelId === m.id"
-                          [class.text-white]="modelService.taskRoles().chatModelId === m.id"
-                          [class.bg-gray-100]="modelService.taskRoles().chatModelId !== m.id"
-                          [class.dark:bg-[#272522]]="modelService.taskRoles().chatModelId !== m.id"
-                          [class.text-gray-700]="modelService.taskRoles().chatModelId !== m.id"
-                          [class.dark:text-[#d6d0c4]]="modelService.taskRoles().chatModelId !== m.id"
-                          [class.dark:hover:bg-[#2e2c28]]="modelService.taskRoles().chatModelId !== m.id"
-                          class="px-2 py-1 text-[10px] font-medium rounded transition-colors cursor-pointer"
-                        >
-                          Chat
-                        </button>
-                      </div>
-                    </div>
                   </div>
+                </div>
+
+                @if (m.testedLatencyMs) {
+                  <span class="model-tag model-tag--success" style="width:fit-content;">
+                    Reachable ({{ m.testedLatencyMs }}ms round-trip)
+                  </span>
                 }
+
+                <div class="model-card-foot">
+                  <div class="model-row-between">
+                    <span style="font-size:0.71875rem;color:var(--ds-text-muted);">Assign to Task:</span>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                      <button type="button" (click)="assignRole('grammar', m.id)" class="model-role-btn" [class.model-role-btn--active]="modelService.taskRoles().grammarModelId === m.id">Grammar</button>
+                      <button type="button" (click)="assignRole('drafting', m.id)" class="model-role-btn" [class.model-role-btn--active]="modelService.taskRoles().draftingModelId === m.id">Drafting</button>
+                      <button type="button" (click)="assignRole('paraphrase', m.id)" class="model-role-btn" [class.model-role-btn--active]="modelService.taskRoles().paraphraseModelId === m.id">Paraphrase</button>
+                      <button type="button" (click)="assignRole('chat', m.id)" class="model-role-btn" [class.model-role-btn--active]="modelService.taskRoles().chatModelId === m.id">Chat</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+        }
+
+        @if (activeTab() === 'assignments') {
+          <app-ui-container surface="elevated" padding="md" radius="lg" border="subtle">
+            <div class="models-stack">
+              <div>
+                <h3 class="model-title">Active Task Routing Matrix</h3>
+                <span class="model-sub">Each writing intelligence feature can be independently mapped to the optimal model for speed, depth, or creative style.</span>
+              </div>
+
+              <div class="models-grid-2">
+                <div class="model-card">
+                  <div class="model-row-between">
+                    <span class="model-title" style="color:var(--ds-accent-text);">Linguix Grammar & Clarity</span>
+                    <span class="model-tag model-tag--accent">Active</span>
+                  </div>
+                  <p class="model-desc" style="margin-top:0;">Powers continuous spelling, typo detection, conciseness, and passive-to-active transformations.</p>
+                  <div class="m3-field-group">
+                    <label class="m3-field-label">Assigned Model</label>
+                    <select [ngModel]="modelService.taskRoles().grammarModelId" (ngModelChange)="assignRole('grammar', $event)" class="m3-select-input">
+                      <optgroup label="Curated Free Models">
+                        @for (m of modelService.freeModels; track m.id) {
+                          <option [value]="m.id">{{ m.name }} ({{ m.provider }})</option>
+                        }
+                      </optgroup>
+                      @if (modelService.customModels().length > 0) {
+                        <optgroup label="Custom Endpoints">
+                          @for (cm of modelService.customModels(); track cm.id) {
+                            <option [value]="cm.id">{{ cm.name }}</option>
+                          }
+                        </optgroup>
+                      }
+                    </select>
+                  </div>
+                </div>
+
+                <div class="model-card">
+                  <div class="model-row-between">
+                    <span class="model-title" style="color:var(--ds-info-text);">Notion Slash (/) Drafting</span>
+                    <span class="model-tag model-tag--info">Active</span>
+                  </div>
+                  <p class="model-desc" style="margin-top:0;">Powers inline block generation, chapter continue, dialogue expand, and scene drafting.</p>
+                  <div class="m3-field-group">
+                    <label class="m3-field-label">Assigned Model</label>
+                    <select [ngModel]="modelService.taskRoles().draftingModelId" (ngModelChange)="assignRole('drafting', $event)" class="m3-select-input">
+                      <optgroup label="Curated Free Models">
+                        @for (m of modelService.freeModels; track m.id) {
+                          <option [value]="m.id">{{ m.name }} ({{ m.provider }})</option>
+                        }
+                      </optgroup>
+                      @if (modelService.customModels().length > 0) {
+                        <optgroup label="Custom Endpoints">
+                          @for (cm of modelService.customModels(); track cm.id) {
+                            <option [value]="cm.id">{{ cm.name }}</option>
+                          }
+                        </optgroup>
+                      }
+                    </select>
+                  </div>
+                </div>
+
+                <div class="model-card">
+                  <div class="model-row-between">
+                    <span class="model-title" style="color:var(--ds-success-text);">Register-Aware Paraphrasing</span>
+                    <span class="model-tag model-tag--success">Active</span>
+                  </div>
+                  <p class="model-desc" style="margin-top:0;">Provides natural, human-sounding rephrasing tailored to Novels (SFW/NSFW), Academic, and Legal registers.</p>
+                  <div class="m3-field-group">
+                    <label class="m3-field-label">Assigned Model</label>
+                    <select [ngModel]="modelService.taskRoles().paraphraseModelId" (ngModelChange)="assignRole('paraphrase', $event)" class="m3-select-input">
+                      <optgroup label="Curated Free Models">
+                        @for (m of modelService.freeModels; track m.id) {
+                          <option [value]="m.id">{{ m.name }} ({{ m.provider }})</option>
+                        }
+                      </optgroup>
+                      @if (modelService.customModels().length > 0) {
+                        <optgroup label="Custom Endpoints">
+                          @for (cm of modelService.customModels(); track cm.id) {
+                            <option [value]="cm.id">{{ cm.name }}</option>
+                          }
+                        </optgroup>
+                      }
+                    </select>
+                  </div>
+                </div>
+
+                <div class="model-card">
+                  <div class="model-row-between">
+                    <span class="model-title" style="color:var(--ds-accent-text);">Eloqui Assistant Chat</span>
+                    <span class="model-tag model-tag--accent">Active</span>
+                  </div>
+                  <p class="model-desc" style="margin-top:0;">Powers the manuscript sidebar dialogue, context-grounded book Q&A, and plot brainstorming.</p>
+                  <div class="m3-field-group">
+                    <label class="m3-field-label">Assigned Model</label>
+                    <select [ngModel]="modelService.taskRoles().chatModelId" (ngModelChange)="assignRole('chat', $event)" class="m3-select-input">
+                      <optgroup label="Curated Free Models">
+                        @for (m of modelService.freeModels; track m.id) {
+                          <option [value]="m.id">{{ m.name }} ({{ m.provider }})</option>
+                        }
+                      </optgroup>
+                      @if (modelService.customModels().length > 0) {
+                        <optgroup label="Custom Endpoints">
+                          @for (cm of modelService.customModels(); track cm.id) {
+                            <option [value]="cm.id">{{ cm.name }}</option>
+                          }
+                        </optgroup>
+                      }
+                    </select>
+                  </div>
+                </div>
               </div>
             </div>
-          }
+          </app-ui-container>
+        }
 
-          <!-- ============================================== -->
-          <!-- TAB 3: TASK ROLE MATRIX                        -->
-          <!-- ============================================== -->
-          @if (activeTab() === 'assignments') {
-            <div class="space-y-4">
-              <div class="bg-gray-50 dark:bg-[#22211e] border border-gray-200 dark:border-[#363430] rounded-xl p-5 space-y-4">
+        @if (activeTab() === 'vault') {
+          <div class="models-stack">
+            <app-ui-alert-callout
+              tone="warning"
+              title="Zero-Cost Developer Accounts"
+              description="Groq, OpenRouter, and Cerebras offer permanently free developer tiers without requiring a credit card. Keys are encrypted locally in your active account vault."
+            ></app-ui-alert-callout>
+
+            @if (vaultNotice()) {
+              <app-ui-alert-callout tone="success" [compact]="true" [description]="vaultNotice()!"></app-ui-alert-callout>
+            }
+
+            <div class="model-card">
+              <div class="model-row-between">
                 <div>
-                  <h3 class="text-xs font-bold uppercase tracking-wider text-gray-800 dark:text-[#faf8f5]">Active Task Routing Matrix</h3>
-                  <p class="text-xs text-gray-500 dark:text-[#b5aea2]">Each writing intelligence feature can be independently mapped to the optimal model for speed, depth, or creative style.</p>
+                  <h4 class="model-title">Groq Cloud (14,400 Requests/Day Free)</h4>
+                  <span class="model-sub">Unlocks Llama 3.3 70B Versatile, Llama 3.1 8B Instant, and Mixtral at 300–800 tok/s.</span>
                 </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <!-- 1. Grammar & Clarity Engine -->
-                  <div class="bg-white dark:bg-[#272522] p-4 rounded-xl border border-gray-200 dark:border-[#363430] shadow-xs space-y-3">
-                    <div class="flex items-center justify-between">
-                      <span class="text-xs font-bold text-purple-900 dark:text-purple-300 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-purple-500"></span>
-                        Linguix Grammar & Clarity
-                      </span>
-                      <span class="text-[10px] font-semibold px-2 py-0.5 bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/70 rounded">Active</span>
-                    </div>
-                    <p class="text-xs text-gray-500 dark:text-[#d6d0c4]">Powers continuous spelling, typo detection, stylistic conciseness, and passive-to-active transformations.</p>
-                    <div>
-                      <label class="block text-[10px] font-medium text-gray-500 dark:text-[#b5aea2] mb-1">Assigned Model</label>
-                      <select
-                        [ngModel]="modelService.taskRoles().grammarModelId"
-                        (ngModelChange)="assignRole('grammar', $event)"
-                        class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#1f1e1b] border border-gray-200 dark:border-[#423f38] rounded-lg text-xs font-medium text-gray-800 dark:text-[#f3efe6] focus:bg-white dark:focus:bg-[#1f1e1b] focus:border-indigo-500 focus:outline-none"
-                      >
-                        <optgroup label="Curated Free Models" class="dark:bg-[#22211e] dark:text-[#f3efe6]">
-                          @for (m of modelService.freeModels; track m.id) {
-                            <option [value]="m.id" class="dark:bg-[#22211e] dark:text-[#f3efe6]">{{ m.name }} ({{ m.provider }})</option>
-                          }
-                        </optgroup>
-                        @if (modelService.customModels().length > 0) {
-                          <optgroup label="Custom Endpoints" class="dark:bg-[#22211e] dark:text-[#f3efe6]">
-                            @for (cm of modelService.customModels(); track cm.id) {
-                              <option [value]="cm.id" class="dark:bg-[#22211e] dark:text-[#f3efe6]">{{ cm.name }}</option>
-                            }
-                          </optgroup>
-                        }
-                      </select>
-                    </div>
-                  </div>
-
-                  <!-- 2. Drafting & Expansion Engine -->
-                  <div class="bg-white dark:bg-[#272522] p-4 rounded-xl border border-gray-200 dark:border-[#363430] shadow-xs space-y-3">
-                    <div class="flex items-center justify-between">
-                      <span class="text-xs font-bold text-indigo-900 dark:text-indigo-300 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
-                        Notion Slash (/) Drafting
-                      </span>
-                      <span class="text-[10px] font-semibold px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70 rounded">Active</span>
-                    </div>
-                    <p class="text-xs text-gray-500 dark:text-[#d6d0c4]">Powers inline block generation, chapter continue, dialogue expand, and scene drafting.</p>
-                    <div>
-                      <label class="block text-[10px] font-medium text-gray-500 dark:text-[#b5aea2] mb-1">Assigned Model</label>
-                      <select
-                        [ngModel]="modelService.taskRoles().draftingModelId"
-                        (ngModelChange)="assignRole('drafting', $event)"
-                        class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#1f1e1b] border border-gray-200 dark:border-[#423f38] rounded-lg text-xs font-medium text-gray-800 dark:text-[#f3efe6] focus:bg-white dark:focus:bg-[#1f1e1b] focus:border-indigo-500 focus:outline-none"
-                      >
-                        <optgroup label="Curated Free Models" class="dark:bg-[#22211e] dark:text-[#f3efe6]">
-                          @for (m of modelService.freeModels; track m.id) {
-                            <option [value]="m.id" class="dark:bg-[#22211e] dark:text-[#f3efe6]">{{ m.name }} ({{ m.provider }})</option>
-                          }
-                        </optgroup>
-                        @if (modelService.customModels().length > 0) {
-                          <optgroup label="Custom Endpoints" class="dark:bg-[#22211e] dark:text-[#f3efe6]">
-                            @for (cm of modelService.customModels(); track cm.id) {
-                              <option [value]="cm.id" class="dark:bg-[#22211e] dark:text-[#f3efe6]">{{ cm.name }}</option>
-                            }
-                          </optgroup>
-                        }
-                      </select>
-                    </div>
-                  </div>
-
-                  <!-- 3. Paraphrasing & Register Alternatives Engine -->
-                  <div class="bg-white dark:bg-[#272522] p-4 rounded-xl border border-gray-200 dark:border-[#363430] shadow-xs space-y-3">
-                    <div class="flex items-center justify-between">
-                      <span class="text-xs font-bold text-teal-900 dark:text-teal-300 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-teal-500"></span>
-                        Register-Aware Paraphrasing
-                      </span>
-                      <span class="text-[10px] font-semibold px-2 py-0.5 bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800/70 rounded">Active</span>
-                    </div>
-                    <p class="text-xs text-gray-500 dark:text-[#d6d0c4]">Provides natural, human-sounding rephrasing tailored to Novels (SFW/NSFW), Academic, and Legal registers.</p>
-                    <div>
-                      <label class="block text-[10px] font-medium text-gray-500 dark:text-[#b5aea2] mb-1">Assigned Model</label>
-                      <select
-                        [ngModel]="modelService.taskRoles().paraphraseModelId"
-                        (ngModelChange)="assignRole('paraphrase', $event)"
-                        class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#1f1e1b] border border-gray-200 dark:border-[#423f38] rounded-lg text-xs font-medium text-gray-800 dark:text-[#f3efe6] focus:bg-white dark:focus:bg-[#1f1e1b] focus:border-indigo-500 focus:outline-none"
-                      >
-                        <optgroup label="Curated Free Models" class="dark:bg-[#22211e] dark:text-[#f3efe6]">
-                          @for (m of modelService.freeModels; track m.id) {
-                            <option [value]="m.id" class="dark:bg-[#22211e] dark:text-[#f3efe6]">{{ m.name }} ({{ m.provider }})</option>
-                          }
-                        </optgroup>
-                        @if (modelService.customModels().length > 0) {
-                          <optgroup label="Custom Endpoints" class="dark:bg-[#22211e] dark:text-[#f3efe6]">
-                            @for (cm of modelService.customModels(); track cm.id) {
-                              <option [value]="cm.id" class="dark:bg-[#22211e] dark:text-[#f3efe6]">{{ cm.name }}</option>
-                            }
-                          </optgroup>
-                        }
-                      </select>
-                    </div>
-                  </div>
-
-                  <!-- 4. Eloqui Conversational Assistant Chat -->
-                  <div class="bg-white dark:bg-[#272522] p-4 rounded-xl border border-gray-200 dark:border-[#363430] shadow-xs space-y-3">
-                    <div class="flex items-center justify-between">
-                      <span class="text-xs font-bold text-sky-900 dark:text-sky-300 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-sky-500"></span>
-                        Eloqui Assistant Chat
-                      </span>
-                      <span class="text-[10px] font-semibold px-2 py-0.5 bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800/70 rounded">Active</span>
-                    </div>
-                    <p class="text-xs text-gray-500 dark:text-[#d6d0c4]">Powers the manuscript sidebar dialogue, context-grounded book Q&A, and plot brainstorming.</p>
-                    <div>
-                      <label class="block text-[10px] font-medium text-gray-500 dark:text-[#b5aea2] mb-1">Assigned Model</label>
-                      <select
-                        [ngModel]="modelService.taskRoles().chatModelId"
-                        (ngModelChange)="assignRole('chat', $event)"
-                        class="w-full px-3 py-1.5 bg-gray-50 dark:bg-[#1f1e1b] border border-gray-200 dark:border-[#423f38] rounded-lg text-xs font-medium text-gray-800 dark:text-[#f3efe6] focus:bg-white dark:focus:bg-[#1f1e1b] focus:border-indigo-500 focus:outline-none"
-                      >
-                        <optgroup label="Curated Free Models" class="dark:bg-[#22211e] dark:text-[#f3efe6]">
-                          @for (m of modelService.freeModels; track m.id) {
-                            <option [value]="m.id" class="dark:bg-[#22211e] dark:text-[#f3efe6]">{{ m.name }} ({{ m.provider }})</option>
-                          }
-                        </optgroup>
-                        @if (modelService.customModels().length > 0) {
-                          <optgroup label="Custom Endpoints" class="dark:bg-[#22211e] dark:text-[#f3efe6]">
-                            @for (cm of modelService.customModels(); track cm.id) {
-                              <option [value]="cm.id" class="dark:bg-[#22211e] dark:text-[#f3efe6]">{{ cm.name }}</option>
-                            }
-                          </optgroup>
-                        }
-                      </select>
-                    </div>
-                  </div>
+                <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" class="model-ext-link">
+                  <span>Get Free Key</span>
+                  <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">open_in_new</mat-icon>
+                </a>
+              </div>
+              <div class="model-row-between">
+                <div style="flex:1 1 220px;">
+                  <app-ui-input type="password" size="sm" [monospace]="true" placeholder="gsk_..." [value]="groqKeyInput()" (valueChange)="groqKeyInput.set($event)"></app-ui-input>
                 </div>
+                <app-ui-button variant="primary" size="sm" (click)="saveVaultKey('groq', groqKeyInput())">Save Key</app-ui-button>
               </div>
             </div>
-          }
 
-          <!-- ============================================== -->
-          <!-- TAB 4: FREE KEY VAULT                          -->
-          <!-- ============================================== -->
-          @if (activeTab() === 'vault') {
-            <div class="space-y-4">
-              <div class="bg-amber-50/70 dark:bg-amber-950/35 border border-amber-200/70 dark:border-amber-800/50 rounded-xl p-4 flex items-start gap-3">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-amber-700 dark:text-amber-300 mt-0.5 shrink-0"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                <div class="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-                  <strong>Zero-Cost Developer Accounts:</strong> Providers like <strong>Groq</strong> and <strong>OpenRouter</strong> offer permanently free tiers with generous daily request quotas without requiring a credit card. Keys are securely stored client-side in your AES-256 encrypted vault.
+            <div class="model-card">
+              <div class="model-row-between">
+                <div>
+                  <h4 class="model-title">OpenRouter (Free Community Models)</h4>
+                  <span class="model-sub">Unlocks DeepSeek R1 :free, Qwen 2.5 72B :free, and Hermes 3 405B :free.</span>
                 </div>
+                <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" class="model-ext-link">
+                  <span>Get Free Key</span>
+                  <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">open_in_new</mat-icon>
+                </a>
               </div>
-
-              <div class="space-y-4">
-                <!-- Groq Key Card -->
-                <div class="p-4 border border-gray-200 dark:border-[#363430] rounded-xl bg-white dark:bg-[#22211e] shadow-xs space-y-3">
-                  <div class="flex items-center justify-between gap-2">
-                    <div>
-                      <h4 class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">Groq Cloud (14,400 Requests/Day Free)</h4>
-                      <p class="text-[11px] text-gray-500 dark:text-[#b5aea2]">Unlocks Llama 3.3 70B Versatile, Llama 3.1 8B Instant, and Mixtral at wafer speeds (300-800 tok/s).</p>
-                    </div>
-                    <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" class="text-xs text-indigo-600 dark:text-indigo-300 hover:text-indigo-800 dark:hover:text-indigo-200 font-semibold flex items-center gap-1 shrink-0">
-                      Get Free Key
-                      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                    </a>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <input
-                      type="password"
-                      [ngModel]="groqKeyInput()"
-                      (ngModelChange)="groqKeyInput.set($event)"
-                      placeholder="gsk_..."
-                      class="flex-1 px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-lg text-xs font-mono text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] focus:outline-none focus:border-indigo-500"
-                    />
-                    <button
-                      (click)="saveVaultKey('groq', groqKeyInput())"
-                      class="px-4 py-1.5 text-xs font-semibold bg-gray-900 dark:bg-[#f3efe6] text-white dark:text-[#1a1917] rounded-lg hover:bg-gray-800 dark:hover:bg-[#faf8f5] transition-colors cursor-pointer"
-                    >
-                      Save Key
-                    </button>
-                  </div>
+              <div class="model-row-between">
+                <div style="flex:1 1 220px;">
+                  <app-ui-input type="password" size="sm" [monospace]="true" placeholder="sk-or-v1-..." [value]="openRouterKeyInput()" (valueChange)="openRouterKeyInput.set($event)"></app-ui-input>
                 </div>
-
-                <!-- OpenRouter Key Card -->
-                <div class="p-4 border border-gray-200 dark:border-[#363430] rounded-xl bg-white dark:bg-[#22211e] shadow-xs space-y-3">
-                  <div class="flex items-center justify-between gap-2">
-                    <div>
-                      <h4 class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">OpenRouter (Free Community Models)</h4>
-                      <p class="text-[11px] text-gray-500 dark:text-[#b5aea2]">Unlocks DeepSeek R1 :free, Qwen 2.5 72B :free, and Hermes 3 405B :free.</p>
-                    </div>
-                    <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" class="text-xs text-indigo-600 dark:text-indigo-300 hover:text-indigo-800 dark:hover:text-indigo-200 font-semibold flex items-center gap-1 shrink-0">
-                      Get Free Key
-                      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                    </a>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <input
-                      type="password"
-                      [ngModel]="openRouterKeyInput()"
-                      (ngModelChange)="openRouterKeyInput.set($event)"
-                      placeholder="sk-or-v1-..."
-                      class="flex-1 px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-lg text-xs font-mono text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] focus:outline-none focus:border-indigo-500"
-                    />
-                    <button
-                      (click)="saveVaultKey('openrouter', openRouterKeyInput())"
-                      class="px-4 py-1.5 text-xs font-semibold bg-gray-900 dark:bg-[#f3efe6] text-white dark:text-[#1a1917] rounded-lg hover:bg-gray-800 dark:hover:bg-[#faf8f5] transition-colors cursor-pointer"
-                    >
-                      Save Key
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Cerebras Key Card -->
-                <div class="p-4 border border-gray-200 dark:border-[#363430] rounded-xl bg-white dark:bg-[#22211e] shadow-xs space-y-3">
-                  <div class="flex items-center justify-between gap-2">
-                    <div>
-                      <h4 class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">Cerebras Wafer-Scale Cloud (Free Developer Tier)</h4>
-                      <p class="text-[11px] text-gray-500 dark:text-[#b5aea2]">Unlocks 1,800 tokens/sec wafer-scale inference for Llama 3.3 70B.</p>
-                    </div>
-                    <a href="https://cloud.cerebras.ai" target="_blank" rel="noopener noreferrer" class="text-xs text-indigo-600 dark:text-indigo-300 hover:text-indigo-800 dark:hover:text-indigo-200 font-semibold flex items-center gap-1 shrink-0">
-                      Get Free Key
-                      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                    </a>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <input
-                      type="password"
-                      [ngModel]="cerebrasKeyInput()"
-                      (ngModelChange)="cerebrasKeyInput.set($event)"
-                      placeholder="csk-..."
-                      class="flex-1 px-3 py-1.5 bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] rounded-lg text-xs font-mono text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] focus:outline-none focus:border-indigo-500"
-                    />
-                    <button
-                      (click)="saveVaultKey('cerebras', cerebrasKeyInput())"
-                      class="px-4 py-1.5 text-xs font-semibold bg-gray-900 dark:bg-[#f3efe6] text-white dark:text-[#1a1917] rounded-lg hover:bg-gray-800 dark:hover:bg-[#faf8f5] transition-colors cursor-pointer"
-                    >
-                      Save Key
-                    </button>
-                  </div>
-                </div>
+                <app-ui-button variant="primary" size="sm" (click)="saveVaultKey('openrouter', openRouterKeyInput())">Save Key</app-ui-button>
               </div>
             </div>
-          }
 
-        </div>
-
-        <!-- Footer -->
-        <div class="px-6 py-3.5 bg-gray-50 dark:bg-[#22211e] border-t border-gray-100 dark:border-[#363430] flex items-center justify-between">
-          <span class="text-xs text-gray-500 dark:text-[#b5aea2]">
-            Current Primary Engine: <strong class="text-gray-800 dark:text-[#faf8f5]">{{ modelService.getModelNameById(modelService.taskRoles().draftingModelId) }}</strong>
-          </span>
-          <button (click)="close.emit()" class="px-5 py-2 text-xs font-semibold bg-gray-900 dark:bg-[#f3efe6] text-white dark:text-[#1a1917] rounded-lg hover:bg-gray-800 dark:hover:bg-[#faf8f5] shadow-xs transition-colors cursor-pointer">
-            Done
-          </button>
-        </div>
-
+            <div class="model-card">
+              <div class="model-row-between">
+                <div>
+                  <h4 class="model-title">Cerebras Wafer-Scale Cloud (Free Developer Tier)</h4>
+                  <span class="model-sub">Unlocks 1,800+ tokens/sec wafer-scale inference for Llama 3.3 70B.</span>
+                </div>
+                <a href="https://cloud.cerebras.ai" target="_blank" rel="noopener noreferrer" class="model-ext-link">
+                  <span>Get Free Key</span>
+                  <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">open_in_new</mat-icon>
+                </a>
+              </div>
+              <div class="model-row-between">
+                <div style="flex:1 1 220px;">
+                  <app-ui-input type="password" size="sm" [monospace]="true" placeholder="csk-..." [value]="cerebrasKeyInput()" (valueChange)="cerebrasKeyInput.set($event)"></app-ui-input>
+                </div>
+                <app-ui-button variant="primary" size="sm" (click)="saveVaultKey('cerebras', cerebrasKeyInput())">Save Key</app-ui-button>
+              </div>
+            </div>
+          </div>
+        }
       </div>
-    </div>
+
+      <app-ui-modal-footer align="between" tone="elevated">
+        <div footer-start>
+          <span>Primary Engine: <strong>{{ modelService.getModelNameById(modelService.taskRoles().draftingModelId) }}</strong></span>
+        </div>
+        <app-ui-button variant="primary" size="md" (click)="close.emit()">Done</app-ui-button>
+      </app-ui-modal-footer>
+    </app-ui-modal-shell>
   `
 })
 export class ModelsModalComponent {
@@ -864,10 +780,20 @@ export class ModelsModalComponent {
   isAddingCustom = signal<boolean>(false);
   probingId = signal<string | null>(null);
   testingCustomId = signal<string | null>(null);
+  confirmDeleteId = signal<string | null>(null);
+  customFormError = signal<string | null>(null);
+  vaultNotice = signal<string | null>(null);
 
   groqKeyInput = signal<string>(this.cryptoService.getActiveKeyForProvider('groq') || '');
   openRouterKeyInput = signal<string>(this.cryptoService.getActiveKeyForProvider('openrouter') || '');
   cerebrasKeyInput = signal<string>(this.cryptoService.getActiveKeyForProvider('cerebras') || '');
+
+  readonly hubTabs = computed<UiSegmentedTab[]>(() => [
+    { id: 'curated', label: 'Curated Free', badge: this.modelService.freeModels.length },
+    { id: 'custom', label: 'Custom & Local', badge: this.modelService.customModels().length },
+    { id: 'assignments', label: 'Task Role Matrix' },
+    { id: 'vault', label: 'Free Key Vault' }
+  ]);
 
   newModel: CustomModel = {
     id: '',
@@ -903,16 +829,22 @@ export class ModelsModalComponent {
     return list;
   });
 
+  setActiveTab(tabId: string) {
+    if (tabId === 'curated' || tabId === 'custom' || tabId === 'assignments' || tabId === 'vault') {
+      this.activeTab.set(tabId);
+    }
+  }
+
   hasKeyForModel(m: CuratedModel): boolean {
     if (m.keyRequirement === 'none') return true;
     if (m.category === 'groq') return !!this.cryptoService.getActiveKeyForProvider('groq');
     if (m.category === 'openrouter') return !!this.cryptoService.getActiveKeyForProvider('openrouter');
     if (m.category === 'cerebras') return !!this.cryptoService.getActiveKeyForProvider('cerebras');
-    if (m.category === 'gemini') return true; // Default server key provides access
+    if (m.category === 'gemini') return true;
     return true;
   }
 
-  openKeyVaultForProvider(category: ModelCategory) {
+  openKeyVaultForProvider() {
     this.activeTab.set('vault');
   }
 
@@ -926,6 +858,7 @@ export class ModelsModalComponent {
       addedAt: Date.now()
     };
     this.cryptoService.saveApiKey(config);
+    this.vaultNotice.set(`${provider.toUpperCase()} key encrypted and stored in your active vault.`);
   }
 
   assignRole(task: 'grammar' | 'drafting' | 'paraphrase' | 'chat', modelId: string) {
@@ -968,15 +901,15 @@ export class ModelsModalComponent {
     }
   }
 
-  deleteModel(id: string) {
-    if (confirm('Delete this custom model endpoint?')) {
-      this.modelService.deleteCustomModel(id);
-    }
+  confirmDeleteModel(id: string) {
+    this.modelService.deleteCustomModel(id);
+    this.confirmDeleteId.set(null);
   }
 
   saveNewCustomModel() {
+    this.customFormError.set(null);
     if (!this.newModel.name.trim()) {
-      alert('Please provide a name or identifier for the custom model.');
+      this.customFormError.set('Please provide a name or identifier for the custom model.');
       return;
     }
     const modelToSave: CustomModel = {

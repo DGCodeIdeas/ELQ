@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { MatIconModule } from '@angular/material/icon';
 
 export type UiInputSize = 'sm' | 'md' | 'lg';
 
@@ -17,7 +18,7 @@ export type UiInputSize = 'sm' | 'md' | 'lg';
   selector: 'app-ui-input',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule],
+  imports: [CommonModule, MatIconModule],
   providers: [
     {
       provide: NG_VALUE_ACCESSOR,
@@ -25,9 +26,102 @@ export type UiInputSize = 'sm' | 'md' | 'lg';
       multi: true
     }
   ],
+  styles: [`
+    .m3-in-wrap {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: var(--ds-radius-md);
+      border: none;
+      background-color: var(--ds-bg-subtle);
+      transition: box-shadow 140ms ease, background-color 140ms ease;
+    }
+    .m3-in-wrap:focus-within {
+      background-color: var(--ds-bg-elevated);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .m3-in-wrap--invalid {
+      background-color: var(--ds-danger-soft);
+    }
+    .m3-in-wrap--invalid:focus-within {
+      background-color: var(--ds-danger-soft);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .m3-in-wrap--readonly {
+      background-color: var(--ds-bg-subtle);
+    }
+    .m3-in-wrap--disabled {
+      background-color: var(--ds-bg-subtle);
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .m3-in-sm { height: 34px; padding: 0 10px; font-size: 0.75rem; }
+    .m3-in-md { height: 40px; padding: 0 12px; font-size: 0.8125rem; }
+    .m3-in-lg { height: 44px; padding: 0 14px; font-size: 0.875rem; }
+
+    .m3-in-slot {
+      flex-shrink: 0;
+      color: var(--ds-text-muted);
+      display: flex;
+      align-items: center;
+    }
+    .m3-in-slot:empty {
+      display: none;
+    }
+    .m3-in-field {
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--ds-text-primary);
+      font-family: var(--eloqui-font-ui);
+    }
+    .m3-in-field::placeholder {
+      color: var(--ds-text-muted);
+    }
+    .m3-in-field:disabled {
+      cursor: not-allowed;
+    }
+    .m3-in-field--mono {
+      font-family: var(--eloqui-font-mono);
+    }
+    .m3-in-field--select-all {
+      user-select: all;
+    }
+    .m3-in-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .m3-in-action-btn {
+      padding: 4px;
+      border-radius: var(--ds-radius-sm);
+      border: none;
+      background: transparent;
+      color: var(--ds-text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .m3-in-action-btn:hover {
+      color: var(--ds-text-primary);
+      background-color: var(--ds-bg-subtle);
+    }
+    .m3-in-action-btn mat-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+      line-height: 16px;
+    }
+  `],
   template: `
     <div [class]="wrapperClasses()">
-      <div class="shrink-0 text-ink-muted flex items-center empty:hidden">
+      <div class="m3-in-slot">
         <ng-content select="[prefix]"></ng-content>
       </div>
 
@@ -47,19 +141,16 @@ export type UiInputSize = 'sm' | 'md' | 'lg';
         (blur)="onBlur()"
       />
 
-      <div class="flex items-center gap-1 shrink-0">
+      <div class="m3-in-actions">
         @if (showClear() && internalValue().length > 0 && !isDisabled() && !readonly()) {
           <button
             type="button"
             (click)="clearValue()"
-            class="ds-focus-ring p-1 rounded-ds-sm text-ink-muted hover:text-ink hover:bg-subtle transition-colors cursor-pointer"
+            class="ds-focus-ring m3-in-action-btn"
             title="Clear value"
             aria-label="Clear value"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
+            <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
           </button>
         }
 
@@ -67,27 +158,17 @@ export type UiInputSize = 'sm' | 'md' | 'lg';
           <button
             type="button"
             (click)="togglePasswordVisibility()"
-            class="ds-focus-ring p-1 rounded-ds-sm text-ink-muted hover:text-ink hover:bg-subtle transition-colors cursor-pointer"
+            class="ds-focus-ring m3-in-action-btn"
             [title]="revealPassword() ? 'Hide secret' : 'Reveal secret'"
             [attr.aria-label]="revealPassword() ? 'Hide secret' : 'Reveal secret'"
           >
-            @if (revealPassword()) {
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
-                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
-                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
-                <line x1="2" x2="22" y1="2" y2="22" />
-              </svg>
-            } @else {
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-            }
+            <mat-icon fontSet="material-symbols-rounded">
+              {{ revealPassword() ? 'visibility_off' : 'visibility' }}
+            </mat-icon>
           </button>
         }
 
-        <div class="shrink-0 text-ink-muted flex items-center empty:hidden">
+        <div class="m3-in-slot">
           <ng-content select="[suffix]"></ng-content>
         </div>
       </div>
@@ -128,36 +209,26 @@ export class InputComponent implements ControlValueAccessor {
     return this.type();
   });
 
-  readonly wrapperClasses = computed(() => {
-    const sizeMap: Record<UiInputSize, string> = {
-      sm: 'h-8 px-2.5 text-xs',
-      md: 'h-10 px-3 text-xs',
-      lg: 'h-11 px-3.5 text-sm'
-    };
+  readonly wrapperClasses = computed(() =>
+    [
+      'm3-in-wrap',
+      `m3-in-${this.size()}`,
+      this.invalid() ? 'm3-in-wrap--invalid' : '',
+      this.isDisabled() ? 'm3-in-wrap--disabled' : this.readonly() ? 'm3-in-wrap--readonly' : ''
+    ]
+      .filter(Boolean)
+      .join(' ')
+  );
 
-    const borderState = this.invalid()
-      ? 'border-status-danger focus-within:border-status-danger focus-within:ring-1 focus-within:ring-status-danger/30'
-      : 'border-hairline-strong focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/25';
-
-    const bgState = this.isDisabled()
-      ? 'bg-subtle opacity-60 cursor-not-allowed'
-      : this.readonly()
-        ? 'bg-subtle'
-        : 'bg-surface';
-
-    return [
-      'w-full flex items-center gap-2 rounded-ds-md border transition-colors duration-150 shadow-ds-xs',
-      sizeMap[this.size()],
-      borderState,
-      bgState
-    ].join(' ');
-  });
-
-  readonly inputClasses = computed(() => {
-    const mono = this.monospace() ? 'font-mono' : 'font-sans';
-    const sel = this.selectAllOnFocus() ? 'select-all' : '';
-    return `w-full h-full bg-transparent text-ink placeholder:text-ink-muted outline-none min-w-0 disabled:cursor-not-allowed ${mono} ${sel}`.trim();
-  });
+  readonly inputClasses = computed(() =>
+    [
+      'm3-in-field',
+      this.monospace() ? 'm3-in-field--mono' : '',
+      this.selectAllOnFocus() ? 'm3-in-field--select-all' : ''
+    ]
+      .filter(Boolean)
+      .join(' ')
+  );
 
   ngOnChanges() {
     const v = this.value();

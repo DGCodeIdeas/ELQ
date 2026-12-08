@@ -1,245 +1,451 @@
 import { Component, ChangeDetectionStrategy, inject, signal, computed, OnInit, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { MatIconModule } from '@angular/material/icon';
 import { HistoryService, DocumentSnapshot, DiffSegment } from '../../services/history.service';
 import { BlockService } from '../../services/block.service';
+import {
+  AlertCalloutComponent,
+  ButtonComponent,
+  ModalHeaderComponent,
+  ModalShellComponent,
+  SegmentedTabsComponent,
+  UiSegmentedTab
+} from '../ui';
 
 @Component({
   selector: 'app-version-history-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    MatIconModule,
+    ModalShellComponent,
+    ModalHeaderComponent,
+    SegmentedTabsComponent,
+    ButtonComponent,
+    AlertCalloutComponent
+  ],
+  styles: [`
+    .vh-root {
+      position: relative;
+      display: flex;
+      height: 76dvh;
+      max-height: 740px;
+      overflow: hidden;
+    }
+    @media (max-width: 820px) {
+      .vh-root {
+        flex-direction: column;
+        height: 78dvh;
+      }
+    }
+    .vh-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .vh-inline-form {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .vh-inline-input {
+      width: 170px;
+      padding: 6px 10px;
+      font-size: 0.78125rem;
+    }
+    .vh-sidebar {
+      width: 340px;
+      border: none;
+      background-color: var(--ds-bg-surface);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    @media (max-width: 820px) {
+      .vh-sidebar {
+        width: 100%;
+        height: 40%;
+        border: none;
+      }
+    }
+    .vh-sidebar-bar {
+      padding: 10px 14px;
+      background-color: var(--ds-bg-elevated);
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+    }
+    .vh-list {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .vh-item {
+      padding: 12px;
+      border-radius: var(--ds-radius-md);
+      border: none;
+      background-color: var(--ds-bg-elevated);
+      cursor: pointer;
+      transition: background-color 140ms ease, box-shadow 140ms ease;
+    }
+    .vh-item:hover {
+      background-color: var(--ds-bg-subtle);
+    }
+    .vh-item--active {
+      background-color: var(--ds-accent-soft);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .vh-item-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .vh-item-name {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--ds-text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .vh-item-sub {
+      margin: 2px 0 0;
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .vh-tag {
+      padding: 2px 7px;
+      border-radius: var(--ds-radius-sm);
+      font-size: 0.625rem;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .vh-tag--manual {
+      background-color: var(--ds-warning-soft);
+      color: var(--ds-warning-text);
+    }
+    .vh-tag--auto {
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-secondary);
+    }
+    .vh-item-foot {
+      margin-top: 8px;
+      padding-top: 6px;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+    }
+    .vh-delta-pos { color: var(--ds-success-text); }
+    .vh-delta-neg { color: var(--ds-danger-text); }
+
+    .vh-main {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--ds-bg-canvas);
+      overflow: hidden;
+      min-width: 0;
+    }
+    .vh-inspect-bar {
+      padding: 12px 18px;
+      background-color: var(--ds-bg-elevated);
+      border: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .vh-content {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 18px;
+    }
+    .vh-empty {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 8px;
+      padding: 28px;
+      color: var(--ds-text-muted);
+    }
+    .vh-empty mat-icon {
+      font-size: 36px;
+      width: 36px;
+      height: 36px;
+      color: var(--ds-accent-text);
+    }
+    .vh-prose-card {
+      padding: 24px;
+      border-radius: var(--ds-radius-lg);
+      background-color: var(--ds-bg-surface);
+      border: none;
+      font-family: var(--eloqui-font-serif);
+      font-size: 0.96875rem;
+      line-height: 1.75;
+      color: var(--ds-text-primary);
+    }
+    .vh-diff-add {
+      background-color: var(--ds-success-soft);
+      color: var(--ds-success-text);
+      padding: 1px 4px;
+      border-radius: var(--ds-radius-sm);
+      font-weight: 500;
+    }
+    .vh-diff-rem {
+      background-color: var(--ds-danger-soft);
+      color: var(--ds-danger-text);
+      text-decoration: line-through;
+      padding: 1px 4px;
+      border-radius: var(--ds-radius-sm);
+    }
+    .vh-legend {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      margin-left: 8px;
+    }
+    .vh-legend-swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      margin-right: 4px;
+    }
+    .vh-toast {
+      position: absolute;
+      bottom: 18px;
+      right: 18px;
+      padding: 10px 14px;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-accent);
+      color: var(--ds-accent-fg);
+      font-size: 0.78125rem;
+      font-weight: 600;
+      box-shadow: var(--ds-shadow-card);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 10;
+    }
+    .vh-btn-icon {
+      font-size: 15px !important;
+      width: 15px !important;
+      height: 15px !important;
+      line-height: 15px !important;
+    }
+  `],
   template: `
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div 
-        class="bg-[#faf8f5] dark:bg-[#1a1917] text-gray-900 dark:text-[#f3efe6] rounded-2xl shadow-2xl border border-gray-200 dark:border-[#363430] w-full max-w-5xl h-[88vh] max-h-[820px] flex flex-col overflow-hidden">
-        
-        <!-- Modal Header -->
-        <div class="px-5 py-3.5 bg-white dark:bg-[#22211e] border-b border-gray-200 dark:border-[#363430] flex items-center justify-between shrink-0">
-          <div class="flex items-center gap-3">
-            <div class="h-9 w-9 rounded-xl bg-purple-600/15 text-purple-600 dark:text-purple-300 flex items-center justify-center text-lg shadow-2xs font-bold">
-              ⏱️
-            </div>
-            <div>
-              <div class="flex items-center gap-2">
-                <h2 class="text-sm sm:text-base font-bold tracking-tight">Version History & Snapshots</h2>
-                <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-purple-100 dark:bg-[#2e2c28] text-purple-700 dark:text-purple-300">
-                  {{ snapshots().length }} versions
-                </span>
-              </div>
-              <p class="text-xs text-gray-500 dark:text-[#d6d0c4] truncate max-w-xs sm:max-w-md">
-                {{ blockService.currentDoc()?.title || 'Untitled Document' }} — {{ blockService.activeChapter()?.title || 'Chapter' }}
-              </p>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <!-- Take Manual Snapshot Form Trigger -->
-            <button 
-              *ngIf="!showNewSnapshotInput()" 
-              (click)="showNewSnapshotInput.set(true)"
-              class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-medium text-xs transition-all shadow-xs flex items-center gap-1.5 cursor-pointer">
-              <span>📸</span>
-              <span class="hidden sm:inline">Take Snapshot</span>
-            </button>
-
-            <!-- New Snapshot Inline Input -->
-            <div *ngIf="showNewSnapshotInput()" class="flex items-center gap-1.5 animate-fade-in">
-              <input 
-                [(ngModel)]="newSnapshotName"
-                placeholder="Snapshot name..."
-                class="px-2.5 py-1.5 rounded-xl text-xs border border-gray-300 dark:border-[#363430] bg-white dark:bg-[#272522] text-gray-900 dark:text-[#f3efe6] focus:outline-hidden focus:ring-2 focus:ring-purple-500 w-36 sm:w-48"
-                (keydown.enter)="saveManualSnapshot()"
-              />
-              <button 
-                (click)="saveManualSnapshot()"
-                [disabled]="!newSnapshotName.trim()"
-                class="px-2.5 py-1.5 rounded-xl bg-purple-600 text-white text-xs font-medium disabled:opacity-50 cursor-pointer">
-                Save
-              </button>
-              <button 
-                (click)="showNewSnapshotInput.set(false)"
-                class="px-2 py-1.5 rounded-xl bg-gray-100 dark:bg-[#2e2c28] text-gray-600 dark:text-[#d6d0c4] text-xs hover:bg-gray-200 dark:hover:bg-[#363430] cursor-pointer">
-                ✕
-              </button>
-            </div>
-
-            <!-- Close Button -->
-            <button 
-              (click)="close.emit()"
-              class="h-8 w-8 rounded-xl flex items-center justify-center text-gray-400 dark:text-[#b5aea2] hover:text-gray-700 dark:hover:text-[#faf8f5] hover:bg-gray-100 dark:hover:bg-[#2e2c28] transition-colors cursor-pointer"
-              title="Close (Esc)">
-              ✕
-            </button>
-          </div>
+    <app-ui-modal-shell maxWidth="5xl" bodyPadding="none" ariaLabel="Version History and Snapshots" (close)="close.emit()">
+      <app-ui-modal-header
+        eyebrow="Snapshot Vault"
+        title="Version History & Snapshots"
+        [subtitle]="(blockService.currentDoc()?.title || 'Untitled Document') + ' — ' + (blockService.activeChapter()?.title || 'Chapter') + ' (' + snapshots().length + ' versions)'"
+        tone="elevated"
+        (close)="close.emit()"
+      >
+        <div modal-icon class="m3-dialog-icon m3-dialog-icon--primary">
+          <mat-icon fontSet="material-symbols-rounded">history</mat-icon>
         </div>
 
-        <!-- Main Body: Two Columns (Timeline on left, Diff/Preview on right) -->
-        <div class="flex-1 flex flex-col md:flex-row overflow-hidden">
-          
-          <!-- Left Column: Timeline List -->
-          <div class="w-full md:w-80 lg:w-96 border-b md:border-b-0 md:border-r border-gray-200 dark:border-[#363430] bg-white dark:bg-[#1f1e1b] flex flex-col shrink-0 overflow-hidden">
-            <div class="p-3 bg-gray-50/70 dark:bg-[#22211e] border-b border-gray-100 dark:border-[#363430] flex items-center justify-between text-xs text-gray-500 dark:text-[#d6d0c4]">
-              <span class="font-semibold uppercase tracking-wider text-[10px]">Snapshots Timeline</span>
-              <span>Sorted newest first</span>
+        <div modal-header-actions class="vh-header-actions">
+          @if (!showNewSnapshotInput()) {
+            <app-ui-button variant="primary" size="sm" (click)="showNewSnapshotInput.set(true)">
+              <mat-icon fontSet="material-symbols-rounded" class="vh-btn-icon">add_a_photo</mat-icon>
+              <span>Take Snapshot</span>
+            </app-ui-button>
+          } @else {
+            <div class="vh-inline-form">
+              <input
+                [(ngModel)]="newSnapshotName"
+                placeholder="Snapshot name..."
+                class="m3-text-input vh-inline-input"
+                (keydown.enter)="saveManualSnapshot()"
+              />
+              <app-ui-button variant="primary" size="xs" [disabled]="!newSnapshotName.trim()" (click)="saveManualSnapshot()">
+                Save
+              </app-ui-button>
+              <app-ui-button variant="ghost" size="xs" [iconOnly]="true" ariaLabel="Cancel new snapshot" (click)="showNewSnapshotInput.set(false)">
+                <mat-icon fontSet="material-symbols-rounded" class="vh-btn-icon">close</mat-icon>
+              </app-ui-button>
             </div>
+          }
+        </div>
+      </app-ui-modal-header>
 
-            <div class="flex-1 overflow-y-auto p-2 space-y-1.5">
-              <div *ngIf="snapshots().length === 0" class="p-8 text-center text-xs text-gray-400 dark:text-[#a8a195] space-y-2">
-                <p class="text-2xl">📸</p>
-                <p class="font-medium text-gray-600 dark:text-[#d6d0c4]">No snapshots saved yet</p>
-                <p>Click "Take Snapshot" above to save your first manual checkpoint, or write 50 words to create an automatic milestone.</p>
+      <div class="vh-root">
+        <!-- Left Timeline Column -->
+        <div class="vh-sidebar">
+          <div class="vh-sidebar-bar">
+            <span style="font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">Snapshots Timeline</span>
+            <span>Newest first</span>
+          </div>
+
+          <div class="vh-list custom-scrollbar">
+            @if (snapshots().length === 0) {
+              <div class="vh-empty">
+                <mat-icon fontSet="material-symbols-rounded">add_a_photo</mat-icon>
+                <div style="font-size: 0.8125rem; font-weight: 600; color: var(--ds-text-primary);">No snapshots saved yet</div>
+                <p class="m3-body-text" style="font-size: 0.75rem;">
+                  Click "Take Snapshot" above to save a manual checkpoint, or write 50 words for an automatic milestone.
+                </p>
               </div>
+            }
 
-              <div 
-                *ngFor="let s of snapshots()" 
+            @for (s of snapshots(); track s.id) {
+              <div
                 (click)="selectedSnapshot.set(s)"
-                [class]="selectedSnapshot()?.id === s.id 
-                  ? 'bg-purple-50 dark:bg-[#272522] border-purple-500/60 dark:border-purple-500/60 ring-1 ring-purple-500/20' 
-                  : 'bg-white dark:bg-[#22211e] border-gray-100 dark:border-[#2e2c28] hover:border-gray-300 dark:hover:border-[#363430]'"
-                class="p-3 rounded-xl border transition-all cursor-pointer relative group text-xs">
-                
-                <div class="flex items-start justify-between gap-1.5">
-                  <div class="space-y-0.5 flex-1 min-w-0">
-                    <div class="flex items-center gap-1.5">
-                      <span class="font-semibold text-gray-900 dark:text-[#f3efe6] truncate">{{ s.name }}</span>
-                    </div>
-                    <p class="text-[11px] text-gray-500 dark:text-[#d6d0c4] truncate">
-                      {{ s.chapterTitle }} • {{ formatTime(s.timestamp) }}
-                    </p>
+                class="vh-item"
+                [class.vh-item--active]="selectedSnapshot()?.id === s.id"
+              >
+                <div class="vh-item-top">
+                  <div style="min-width: 0; flex: 1 1 auto;">
+                    <div class="vh-item-name">{{ s.name }}</div>
+                    <p class="vh-item-sub">{{ s.chapterTitle }} · {{ formatTime(s.timestamp) }}</p>
                   </div>
-
-                  <span 
-                    [class]="s.type === 'manual_named' 
-                      ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300/40' 
-                      : 'bg-gray-100 dark:bg-[#2e2c28] text-gray-600 dark:text-[#a8a195] border-gray-200 dark:border-[#363430]'"
-                    class="text-[9px] px-1.5 py-0.5 rounded-full font-medium border shrink-0">
+                  <span [class]="'vh-tag ' + (s.type === 'manual_named' ? 'vh-tag--manual' : 'vh-tag--auto')">
                     {{ s.type === 'manual_named' ? 'Manual' : 'Milestone' }}
                   </span>
                 </div>
 
-                <div class="mt-2 flex items-center justify-between text-[11px] text-gray-500 dark:text-[#a8a195] pt-1.5 border-t border-gray-100 dark:border-[#2e2c28]">
-                  <span>{{ s.wordCount }} words</span>
-                  <div class="flex items-center gap-1.5">
-                    <span *ngIf="getWordDelta(s) !== 0" 
-                      [class]="getWordDelta(s) > 0 ? 'text-emerald-600 dark:text-emerald-300' : 'text-red-500 dark:text-red-300'"
-                      class="font-mono text-[10px]">
-                      {{ getWordDelta(s) > 0 ? '+' : '' }}{{ getWordDelta(s) }}w
-                    </span>
-                    <button 
+                <div class="vh-item-foot">
+                  <span class="eloqui-tabular">{{ s.wordCount }} words</span>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    @if (getWordDelta(s) !== 0) {
+                      <span [class]="'eloqui-mono ' + (getWordDelta(s) > 0 ? 'vh-delta-pos' : 'vh-delta-neg')">
+                        {{ getWordDelta(s) > 0 ? '+' : '' }}{{ getWordDelta(s) }}w
+                      </span>
+                    }
+                    <button
+                      type="button"
                       (click)="deleteSnapshot(s.id, $event)"
-                      class="opacity-0 group-hover:opacity-100 hover:text-red-500 dark:hover:text-red-300 p-0.5 rounded transition-opacity"
-                      title="Delete snapshot">
-                      🗑️
+                      class="m3-icon-btn"
+                      style="width: 26px; height: 26px;"
+                      title="Delete snapshot"
+                      aria-label="Delete snapshot"
+                    >
+                      <mat-icon fontSet="material-symbols-rounded" class="vh-btn-icon">delete</mat-icon>
                     </button>
                   </div>
                 </div>
               </div>
-            </div>
+            }
           </div>
+        </div>
 
-          <!-- Right Column: Diff / Preview & Actions -->
-          <div class="flex-1 flex flex-col bg-gray-50/40 dark:bg-[#1a1917] overflow-hidden">
-            
-            <!-- Snapshot Inspection Header -->
-            <div *ngIf="selectedSnapshot() as snap" class="px-5 py-3 bg-white dark:bg-[#22211e] border-b border-gray-200 dark:border-[#363430] flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <div class="space-y-0.5">
-                <div class="flex items-center gap-2">
-                  <h3 class="text-sm font-bold text-gray-900 dark:text-[#f3efe6]">{{ snap.name }}</h3>
-                  <span class="text-[11px] font-mono text-gray-500 dark:text-[#d6d0c4]">({{ snap.wordCount }} words)</span>
+        <!-- Right Diff / Preview Column -->
+        <div class="vh-main">
+          @if (selectedSnapshot(); as snap) {
+            <div class="vh-inspect-bar">
+              <div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span style="font-size: 0.875rem; font-weight: 700; color: var(--ds-text-primary);">{{ snap.name }}</span>
+                  <span class="eloqui-mono" style="font-size: 0.71875rem; color: var(--ds-text-muted);">({{ snap.wordCount }} words)</span>
                 </div>
-                <p class="text-xs text-gray-500 dark:text-[#a8a195]">
-                  Recorded on {{ formatFullDate(snap.timestamp) }}
+                <p class="m3-dialog-subtitle" style="margin-top: 2px;">Recorded on {{ formatFullDate(snap.timestamp) }}</p>
+              </div>
+
+              <div class="vh-header-actions">
+                <app-ui-segmented-tabs
+                  [tabs]="viewTabs"
+                  [activeId]="viewMode()"
+                  size="sm"
+                  ariaLabel="Snapshot view mode"
+                  (activeIdChange)="onViewModeChange($event)"
+                ></app-ui-segmented-tabs>
+
+                <app-ui-button variant="success" size="sm" (click)="restoreVersion(snap)">
+                  <mat-icon fontSet="material-symbols-rounded" class="vh-btn-icon">restore</mat-icon>
+                  <span>Restore Version</span>
+                </app-ui-button>
+
+                <app-ui-button variant="secondary" size="sm" (click)="forkVersion(snap)">
+                  <mat-icon fontSet="material-symbols-rounded" class="vh-btn-icon">alt_route</mat-icon>
+                  <span>Fork Copy</span>
+                </app-ui-button>
+              </div>
+            </div>
+          }
+
+          <div class="vh-content custom-scrollbar">
+            @if (!selectedSnapshot()) {
+              <div class="vh-empty">
+                <mat-icon fontSet="material-symbols-rounded">history</mat-icon>
+                <div style="font-size: 0.9375rem; font-weight: 600; color: var(--ds-text-primary);">Select a snapshot from the timeline</div>
+                <p class="m3-body-text" style="max-width: 24rem;">
+                  Compare changes, review word-level additions and removals, or restore any previous point in time.
                 </p>
               </div>
+            }
 
-              <!-- View Mode Switcher -->
-              <div class="flex items-center gap-2">
-                <div class="flex p-0.5 rounded-xl bg-gray-100 dark:bg-[#272522] border border-gray-200 dark:border-[#363430] text-xs">
-                  <button 
-                    (click)="viewMode.set('diff')"
-                    [class]="viewMode() === 'diff' ? 'bg-white dark:bg-[#2e2c28] text-purple-700 dark:text-purple-300 font-semibold shadow-xs' : 'text-gray-500 dark:text-[#a8a195]'"
-                    class="px-2.5 py-1 rounded-lg transition-all cursor-pointer">
-                    Visual Diff
-                  </button>
-                  <button 
-                    (click)="viewMode.set('preview')"
-                    [class]="viewMode() === 'preview' ? 'bg-white dark:bg-[#2e2c28] text-purple-700 dark:text-purple-300 font-semibold shadow-xs' : 'text-gray-500 dark:text-[#a8a195]'"
-                    class="px-2.5 py-1 rounded-lg transition-all cursor-pointer">
-                    Full Preview
-                  </button>
-                </div>
-
-                <!-- Restore Button -->
-                <button 
-                  (click)="restoreVersion(snap)"
-                  class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition-all shadow-xs flex items-center gap-1.5 cursor-pointer">
-                  <span>↩️</span>
-                  <span>Restore Version</span>
-                </button>
-
-                <!-- Fork Button -->
-                <button 
-                  (click)="forkVersion(snap)"
-                  class="px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-[#2e2c28] hover:bg-gray-200 dark:hover:bg-[#363430] text-gray-800 dark:text-[#f3efe6] font-medium text-xs transition-colors cursor-pointer flex items-center gap-1">
-                  <span>🌿</span>
-                  <span>Fork Copy</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Content Area -->
-            <div class="flex-1 overflow-y-auto p-4 sm:p-6">
-              
-              <!-- Empty Selection State -->
-              <div *ngIf="!selectedSnapshot()" class="h-full flex flex-col items-center justify-center text-center p-8 text-gray-400 dark:text-[#a8a195] space-y-2">
-                <span class="text-4xl">⏱️</span>
-                <p class="text-sm font-medium text-gray-600 dark:text-[#d6d0c4]">Select a snapshot from the timeline</p>
-                <p class="text-xs max-w-sm">Compare changes, see word-level additions/deletions, and restore any previous point in time.</p>
-              </div>
-
-              <!-- Mode 1: Visual Diff View -->
-              <div *ngIf="selectedSnapshot() && viewMode() === 'diff'" class="space-y-4">
-                <div class="flex items-center gap-3 text-xs p-2.5 rounded-xl bg-purple-50/70 dark:bg-purple-950/40 border border-purple-100 dark:border-purple-800/70 text-purple-900 dark:text-purple-200">
-                  <span>💡 Comparing snapshot to current editor content:</span>
-                  <span class="flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-medium">
-                    <span class="inline-block w-2.5 h-2.5 rounded bg-emerald-500/30 border border-emerald-500"></span> Added
+            @if (selectedSnapshot() && viewMode() === 'diff') {
+              <div style="display: flex; flex-direction: column; gap: 14px;">
+                <app-ui-alert-callout tone="accent" [compact]="true">
+                  <span>Comparing snapshot to current editor content:</span>
+                  <span class="vh-legend">
+                    <span>
+                      <span class="vh-legend-swatch" style="background-color: var(--ds-success);"></span>
+                      Added
+                    </span>
+                    <span>
+                      <span class="vh-legend-swatch" style="background-color: var(--ds-danger);"></span>
+                      Removed
+                    </span>
                   </span>
-                  <span class="flex items-center gap-1 text-red-600 dark:text-red-300 font-medium">
-                    <span class="inline-block w-2.5 h-2.5 rounded bg-red-500/30 border border-red-500"></span> Removed
-                  </span>
-                </div>
+                </app-ui-alert-callout>
 
-                <div class="p-6 rounded-2xl bg-white dark:bg-[#22211e] border border-gray-200 dark:border-[#363430] font-serif text-sm sm:text-base leading-relaxed text-gray-800 dark:text-[#f3efe6] shadow-xs">
-                  <ng-container *ngFor="let seg of diffSegments()">
-                    <span *ngIf="seg.type === 'unchanged'">{{ seg.text }} </span>
-                    <span *ngIf="seg.type === 'added'" class="bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 px-1 py-0.5 rounded font-medium">{{ seg.text }} </span>
-                    <span *ngIf="seg.type === 'removed'" class="bg-red-500/20 text-red-800 dark:text-red-300 line-through px-1 py-0.5 rounded">{{ seg.text }} </span>
-                  </ng-container>
-                </div>
-              </div>
-
-              <!-- Mode 2: Full Preview View -->
-              <div *ngIf="selectedSnapshot() as snap" [class.hidden]="viewMode() !== 'preview'" class="space-y-4">
-                <div class="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#22211e] border border-gray-200 dark:border-[#363430] font-serif text-sm sm:text-base leading-relaxed text-gray-800 dark:text-[#f3efe6] shadow-xs"
-                  [innerHTML]="snap.content">
+                <div class="vh-prose-card">
+                  @for (seg of diffSegments(); track $index) {
+                    @if (seg.type === 'unchanged') {
+                      <span>{{ seg.text }} </span>
+                    } @else if (seg.type === 'added') {
+                      <span class="vh-diff-add">{{ seg.text }} </span>
+                    } @else if (seg.type === 'removed') {
+                      <span class="vh-diff-rem">{{ seg.text }} </span>
+                    }
+                  }
                 </div>
               </div>
+            }
 
-            </div>
-
+            @if (selectedSnapshot(); as snap) {
+              @if (viewMode() === 'preview') {
+                <div class="vh-prose-card" [innerHTML]="snap.content"></div>
+              }
+            }
           </div>
-
         </div>
 
-        <!-- Notification Toast -->
-        <div *ngIf="toastMessage()" class="absolute bottom-6 right-6 px-4 py-2.5 rounded-xl bg-purple-700 text-white text-xs font-semibold shadow-xl animate-fade-in flex items-center gap-2">
-          <span>✓</span>
-          <span>{{ toastMessage() }}</span>
-        </div>
-
+        @if (toastMessage()) {
+          <div class="vh-toast" role="status" aria-live="polite">
+            <mat-icon fontSet="material-symbols-rounded" class="vh-btn-icon">check_circle</mat-icon>
+            <span>{{ toastMessage() }}</span>
+          </div>
+        }
       </div>
-    </div>
+    </app-ui-modal-shell>
   `
 })
 export class VersionHistoryModalComponent implements OnInit {
@@ -247,6 +453,11 @@ export class VersionHistoryModalComponent implements OnInit {
   blockService = inject(BlockService);
 
   @Output() close = new EventEmitter<void>();
+
+  readonly viewTabs: UiSegmentedTab[] = [
+    { id: 'diff', label: 'Visual Diff' },
+    { id: 'preview', label: 'Full Preview' }
+  ];
 
   snapshots = computed(() => this.historyService.currentSnapshots());
   selectedSnapshot = signal<DocumentSnapshot | null>(null);
@@ -270,6 +481,12 @@ export class VersionHistoryModalComponent implements OnInit {
       if (list.length > 0) {
         this.selectedSnapshot.set(list[0]);
       }
+    }
+  }
+
+  onViewModeChange(mode: string) {
+    if (mode === 'diff' || mode === 'preview') {
+      this.viewMode.set(mode);
     }
   }
 
@@ -316,6 +533,9 @@ export class VersionHistoryModalComponent implements OnInit {
   async deleteSnapshot(id: string, event: Event) {
     event.stopPropagation();
     await this.historyService.deleteSnapshot(id);
+    if (this.selectedSnapshot()?.id === id) {
+      this.selectedSnapshot.set(this.snapshots()[0] || null);
+    }
     this.showToast('Snapshot deleted');
   }
 

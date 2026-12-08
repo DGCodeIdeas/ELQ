@@ -1,32 +1,95 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { MatIconModule } from '@angular/material/icon';
 
 @Component({
   selector: 'app-ui-form-field',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule],
+  imports: [CommonModule, MatIconModule],
+  styles: [`
+    .m3-ff-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+    }
+    .m3-ff-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .m3-ff-label {
+      font-size: 0.78125rem;
+      font-weight: 600;
+      color: var(--ds-text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      user-select: none;
+    }
+    .m3-ff-req {
+      color: var(--ds-danger-text);
+    }
+    .m3-ff-opt {
+      font-size: 0.6875rem;
+      font-weight: 400;
+      color: var(--ds-text-muted);
+    }
+    .m3-ff-meta-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .m3-ff-meta {
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+      font-family: var(--eloqui-font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .m3-ff-error {
+      margin: 0;
+      font-size: 0.71875rem;
+      color: var(--ds-danger-text);
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .m3-ff-error mat-icon {
+      font-size: 14px;
+      width: 14px;
+      height: 14px;
+      line-height: 14px;
+      flex-shrink: 0;
+    }
+    .m3-ff-hint {
+      margin: 0;
+      font-size: 0.71875rem;
+      color: var(--ds-text-muted);
+      line-height: 1.4;
+    }
+  `],
   template: `
-    <div class="flex flex-col gap-1.5 w-full">
+    <div class="m3-ff-wrap">
       @if (label() || optional() || metaText()) {
-        <div class="flex items-center justify-between gap-2">
+        <div class="m3-ff-header">
           @if (label()) {
-            <label
-              [attr.for]="forId() || null"
-              class="text-xs font-semibold text-ink-secondary flex items-center gap-1 select-none"
-            >
+            <label [attr.for]="forId() || null" class="m3-ff-label">
               <span>{{ label() }}</span>
               @if (required()) {
-                <span class="text-status-danger-text" aria-hidden="true">*</span>
+                <span class="m3-ff-req" aria-hidden="true">*</span>
               }
               @if (optional()) {
-                <span class="text-[11px] font-normal text-ink-muted">(Optional)</span>
+                <span class="m3-ff-opt">(Optional)</span>
               }
             </label>
           }
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="m3-ff-meta-group">
             @if (metaText()) {
-              <span class="text-[11px] text-ink-muted font-mono tabular-nums">{{ metaText() }}</span>
+              <span class="m3-ff-meta">{{ metaText() }}</span>
             }
             <ng-content select="[labelAction]"></ng-content>
           </div>
@@ -36,28 +99,12 @@ import { CommonModule } from '@angular/common';
       <ng-content></ng-content>
 
       @if (error()) {
-        <p class="text-[11px] text-status-danger-text font-medium flex items-center gap-1.5" role="alert">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="shrink-0"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="8" x2="12" y2="12" />
-            <line x1="12" y1="16" x2="12.01" y2="16" />
-          </svg>
+        <p class="m3-ff-error" role="alert">
+          <mat-icon fontSet="material-symbols-rounded" aria-hidden="true">error_outline</mat-icon>
           <span>{{ error() }}</span>
         </p>
       } @else if (hint()) {
-        <p class="text-[11px] text-ink-muted leading-snug">{{ hint() }}</p>
+        <p class="m3-ff-hint">{{ hint() }}</p>
       }
     </div>
   `

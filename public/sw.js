@@ -1,8 +1,9 @@
-const CACHE_NAME = 'eloqui-pwa-shell-v4';
-const ASSET_CACHE = 'eloqui-pwa-assets-v4';
+const CACHE_NAME = 'eloqui-pwa-shell-v6';
+const ASSET_CACHE = 'eloqui-pwa-assets-v6';
 const FONT_CACHE = 'eloqui-fonts-cache';
 
 let swLowDataMode = false;
+let swExplicitDownloadUntil = 0;
 
 const STATIC_PRECACHE = [
   '/',
@@ -61,6 +62,12 @@ self.addEventListener('message', (event) => {
     return;
   }
 
+  if (event.data.type === 'ALLOW_EXPLICIT_FONT_DOWNLOAD') {
+    const duration = typeof event.data.durationMs === 'number' ? event.data.durationMs : 20000;
+    swExplicitDownloadUntil = Date.now() + Math.max(1000, Math.min(60000, duration));
+    return;
+  }
+
   if (event.data.type === 'CACHE_URLS' && Array.isArray(event.data.urls)) {
     if (swLowDataMode) return;
     const urls = event.data.urls.filter((u) => typeof u === 'string' && u.length > 0);
@@ -106,7 +113,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  const isSaveDataRequest = swLowDataMode || event.request.headers.get('Save-Data') === 'on';
+  const isExplicitFontDownload = Date.now() <= swExplicitDownloadUntil;
+  const isSaveDataRequest = !isExplicitFontDownload && (swLowDataMode || event.request.headers.get('Save-Data') === 'on');
 
   // 2. Font assets (Google Fonts, Bunny, Fontshare, WOFF2) -> Cache First (skip remote network download under Save-Data)
   if (
@@ -135,6 +143,7 @@ self.addEventListener('fetch', (event) => {
           return networkResponse;
         } catch {
           return cachedResponse || new Response('/* Font offline fallback */', {
+            status: 503,
             headers: { 'Content-Type': 'text/css' }
           });
         }
@@ -188,7 +197,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if ((isSameOrigin && isStaticExt) || url.hostname === 'cdn.tailwindcss.com') {
+  if (isSameOrigin && isStaticExt) {
     event.respondWith(
       caches.open(ASSET_CACHE).then(async (cache) => {
         const cached = await cache.match(event.request);

@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Output, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { MatIconModule } from '@angular/material/icon';
 import {
   AccentPresetId,
   DensityScaleId,
   DesignSystemService,
+  MobileModalStyle,
   RadiusScaleId
 } from '../../services/design-system.service';
 import { ThemeMode, ThemeService } from '../../services/theme.service';
@@ -33,6 +35,7 @@ import {
   imports: [
     CommonModule,
     FormsModule,
+    MatIconModule,
     ModalShellComponent,
     ModalHeaderComponent,
     ModalFooterComponent,
@@ -45,29 +48,220 @@ import {
     SegmentedTabsComponent,
     AlertCalloutComponent
   ],
+  styles: [`
+    .ds-modal-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .ds-mobile-tabs {
+      margin-bottom: 16px;
+    }
+    .ds-desktop-tabs {
+      display: none;
+    }
+    @media (min-width: 1024px) {
+      .ds-mobile-tabs { display: none; }
+      .ds-desktop-tabs { display: block; }
+    }
+    .ds-deck-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      border: none;
+    }
+    .ds-h3 {
+      margin: 0;
+      font-size: 0.9375rem;
+      font-weight: 600;
+      color: var(--ds-text-primary);
+    }
+    .ds-sub {
+      margin: 3px 0 0;
+      font-size: 0.78125rem;
+      color: var(--ds-text-muted);
+      line-height: 1.45;
+    }
+    .ds-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .ds-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .ds-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .ds-grid-3,
+      .ds-grid-4,
+      .ds-grid-2 {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    .ds-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ds-label-upper {
+      display: block;
+      font-size: 0.6875rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ds-text-secondary);
+    }
+    .ds-hint {
+      margin: 0;
+      font-size: 0.71875rem;
+      color: var(--ds-text-muted);
+      line-height: 1.4;
+    }
+    .ds-accent-section {
+      margin-top: 18px;
+      padding-top: 16px;
+      border: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ds-preset-card {
+      padding: 12px;
+      border-radius: var(--ds-radius-md);
+      border: none;
+      background-color: var(--ds-bg-surface);
+      color: var(--ds-text-primary);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      transition: background-color 140ms ease, box-shadow 140ms ease;
+    }
+    .ds-preset-card:hover {
+      background-color: var(--ds-bg-subtle);
+    }
+    .ds-preset-card--selected {
+      background-color: var(--ds-accent-soft);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .ds-swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: var(--ds-radius-sm);
+      border: none;
+      box-shadow: var(--ds-shadow-xs);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .ds-swatch-lg {
+      width: 20px;
+      height: 20px;
+      border-radius: var(--ds-radius-sm);
+      border: none;
+      box-shadow: var(--ds-shadow-xs);
+      flex-shrink: 0;
+    }
+    .ds-panel-head {
+      padding: 12px 16px;
+      background-color: var(--ds-bg-elevated);
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .ds-token-row {
+      padding: 10px 16px;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.78125rem;
+    }
+    .ds-token-row:nth-child(even) {
+      background-color: var(--ds-bg-elevated);
+    }
+    .ds-code-pre {
+      margin: 0;
+      padding: 16px;
+      font-family: var(--eloqui-font-mono);
+      font-size: 0.71875rem;
+      line-height: 1.55;
+      color: var(--ds-text-secondary);
+      background-color: var(--ds-bg-canvas);
+      overflow-x: auto;
+      user-select: all;
+    }
+    .ds-matrix-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .ds-audit-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border: none;
+      border-radius: var(--ds-radius-sm);
+      font-size: 0.78125rem;
+    }
+    .ds-audit-row:nth-child(odd) {
+      background-color: var(--ds-bg-elevated);
+    }
+    .ds-checklist {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.78125rem;
+      color: var(--ds-text-secondary);
+      line-height: 1.5;
+    }
+    .ds-checklist li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .ds-inline-code {
+      font-family: var(--eloqui-font-mono);
+      font-size: 0.71875rem;
+      background-color: var(--ds-bg-subtle);
+      padding: 1px 5px;
+      border-radius: var(--ds-radius-sm);
+    }
+  `],
   template: `
-    <app-ui-modal-shell maxWidth="5xl" bodyPadding="md" ariaLabel="Eloqui Design System Studio" (close)="close.emit()">
+    <app-ui-modal-shell maxWidth="5xl" bodyPadding="md" ariaLabel="Eloqui Material Design 3 Studio" (close)="close.emit()">
       <app-ui-modal-header
-        eyebrow="Design System v1.0"
+        eyebrow="Material Design 3"
         title="Editorial UI Tokens & Component Playground"
-        subtitle="CSS custom properties synced with Tailwind theme utilities across Light Parchment & Warm Charcoal Dark"
+        subtitle="Angular Material M3 system tokens synced in real time across Warm Parchment Light & Warm Charcoal Dark"
         tone="elevated"
         (close)="close.emit()"
       >
-        <div
-          modal-icon
-          class="w-10 h-10 rounded-ds-lg bg-accent-soft text-accent-text border border-accent-border flex items-center justify-center"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
-            <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
-            <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
-            <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
-            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
-          </svg>
+        <div modal-icon class="m3-dialog-icon m3-dialog-icon--primary">
+          <mat-icon fontSet="material-symbols-rounded">palette</mat-icon>
         </div>
 
-        <div modal-header-actions class="hidden lg:block">
+        <div modal-header-actions class="ds-desktop-tabs">
           <app-ui-segmented-tabs
             [tabs]="workspaceTabs"
             [activeId]="activeTab()"
@@ -77,8 +271,7 @@ import {
         </div>
       </app-ui-modal-header>
 
-      <!-- Mobile / Tablet Workspace Switcher -->
-      <div class="lg:hidden mb-4">
+      <div class="ds-mobile-tabs">
         <app-ui-segmented-tabs
           [tabs]="workspaceTabs"
           [activeId]="activeTab()"
@@ -88,16 +281,14 @@ import {
         ></app-ui-segmented-tabs>
       </div>
 
-      <!-- TAB 1: TOKENS & LIVE PLAYGROUND -->
       @if (activeTab() === 'tokens') {
-        <div class="space-y-6">
-          <!-- Live Playground Control Deck -->
+        <div class="ds-modal-stack">
           <app-ui-container surface="elevated" padding="md" radius="lg" border="subtle" shadow="xs">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-hairline">
+            <div class="ds-deck-head">
               <div>
-                <h3 class="text-sm font-semibold text-ink">Live Theme & Token Playground</h3>
-                <p class="text-xs text-ink-muted mt-0.5">
-                  Adjustments update CSS variables on the root document in real time across the entire Eloqui studio.
+                <h3 class="ds-h3">Live M3 Theme & Token Playground</h3>
+                <p class="ds-sub">
+                  Adjustments update --mat-sys-* and --ds-* CSS variables on the root document in real time across the entire Eloqui studio.
                 </p>
               </div>
               @if (designSystem.isModified()) {
@@ -107,10 +298,9 @@ import {
               }
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <!-- Theme Mode -->
-              <div class="space-y-2">
-                <span class="block text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Color Mode</span>
+            <div class="ds-grid-4">
+              <div class="ds-col">
+                <span class="ds-label-upper">Color Mode</span>
                 <app-ui-segmented-tabs
                   [tabs]="themeTabs"
                   [activeId]="themeService.currentTheme()"
@@ -118,14 +308,13 @@ import {
                   size="sm"
                   (activeIdChange)="setThemeMode($event)"
                 ></app-ui-segmented-tabs>
-                <p class="text-[11px] text-ink-muted">
-                  Active surface: <span class="font-medium text-ink">{{ themeService.isDark() ? 'Warm Charcoal (#1a1917)' : 'Parchment (#faf8f5)' }}</span>
+                <p class="ds-hint">
+                  Active surface: <strong>{{ themeService.isDark() ? 'Warm Charcoal (#1a1917)' : 'Parchment (#faf8f5)' }}</strong>
                 </p>
               </div>
 
-              <!-- Radius Scale -->
-              <div class="space-y-2">
-                <span class="block text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Corner Geometry</span>
+              <div class="ds-col">
+                <span class="ds-label-upper">Corner Geometry</span>
                 <app-ui-segmented-tabs
                   [tabs]="radiusTabs"
                   [activeId]="designSystem.config().radiusScale"
@@ -133,14 +322,13 @@ import {
                   size="sm"
                   (activeIdChange)="setRadiusScale($event)"
                 ></app-ui-segmented-tabs>
-                <p class="text-[11px] text-ink-muted font-mono tabular-nums">
+                <p class="ds-hint eloqui-mono">
                   md: {{ designSystem.activeRadius().md }} · lg: {{ designSystem.activeRadius().lg }}
                 </p>
               </div>
 
-              <!-- Density Scale -->
-              <div class="space-y-2">
-                <span class="block text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Interface Density</span>
+              <div class="ds-col">
+                <span class="ds-label-upper">Interface Density</span>
                 <app-ui-segmented-tabs
                   [tabs]="densityTabs"
                   [activeId]="designSystem.config().densityScale"
@@ -148,34 +336,43 @@ import {
                   size="sm"
                   (activeIdChange)="setDensityScale($event)"
                 ></app-ui-segmented-tabs>
-                <p class="text-[11px] text-ink-muted">
+                <p class="ds-hint">
                   {{ designSystem.activeDensity().description }}
+                </p>
+              </div>
+
+              <div class="ds-col">
+                <span class="ds-label-upper">Mobile Dialog Layout</span>
+                <app-ui-segmented-tabs
+                  [tabs]="mobileModalTabs"
+                  [activeId]="designSystem.mobileModalStyle()"
+                  [fullWidth]="true"
+                  size="sm"
+                  (activeIdChange)="setMobileModalStyle($event)"
+                ></app-ui-segmented-tabs>
+                <p class="ds-hint">
+                  {{ designSystem.mobileModalStyle() === 'bottom_sheet' ? 'Thumb-friendly bottom sheet with drag handle' : (designSystem.mobileModalStyle() === 'fullscreen' ? 'Edge-to-edge distraction-free view' : 'Compact centered floating dialog') }}
                 </p>
               </div>
             </div>
 
-            <!-- Accent Preset Swatches -->
-            <div class="mt-5 pt-4 border-t border-hairline space-y-2.5">
-              <span class="block text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">Editorial Accent Palette</span>
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div class="ds-accent-section">
+              <span class="ds-label-upper">Material 3 Editorial Accent Palette</span>
+              <div class="ds-grid-4">
                 @for (preset of designSystem.accentPresets; track preset.id) {
                   <button
                     type="button"
                     (click)="selectAccent(preset.id)"
-                    [class]="'ds-focus-ring p-3 rounded-ds-md border text-left transition-all cursor-pointer flex items-start gap-2.5 ' +
-                      (designSystem.config().accentPreset === preset.id
-                        ? 'bg-accent-soft border-accent ring-1 ring-accent/25'
-                        : 'bg-surface border-hairline hover:border-hairline-strong hover:bg-subtle/60')"
+                    class="ds-preset-card ds-focus-ring"
+                    [class.ds-preset-card--selected]="designSystem.config().accentPreset === preset.id"
                   >
                     <span
-                      class="w-4 h-4 rounded-ds-sm shrink-0 mt-0.5 border border-black/15"
+                      class="ds-swatch"
                       [style.backgroundColor]="themeService.isDark() ? preset.dark.accent : preset.light.accent"
                     ></span>
-                    <div class="min-w-0">
-                      <div class="text-xs font-semibold text-ink flex items-center gap-1.5">
-                        <span class="truncate">{{ preset.label }}</span>
-                      </div>
-                      <p class="text-[11px] text-ink-muted line-clamp-2 mt-0.5">{{ preset.description }}</p>
+                    <div style="min-width:0;">
+                      <div style="font-size:0.78125rem;font-weight:600;color:var(--ds-text-primary);">{{ preset.label }}</div>
+                      <p class="ds-hint" style="margin-top:2px;">{{ preset.description }}</p>
                     </div>
                   </button>
                 }
@@ -183,74 +380,73 @@ import {
             </div>
           </app-ui-container>
 
-          <!-- Surface & Ink Token Tables -->
-          <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            <app-ui-container surface="surface" padding="none" radius="lg" border="subtle" class="overflow-hidden">
-              <div class="px-4 py-3 bg-elevated border-b border-hairline flex items-center justify-between">
-                <h4 class="text-xs font-semibold uppercase tracking-wider text-ink">Surface & Hairline Tokens</h4>
-                <span class="text-[11px] font-mono tabular-nums text-ink-muted">{{ designSystem.surfaceTokens.length }} tokens</span>
+          <div class="ds-grid-2">
+            <app-ui-container surface="surface" padding="none" radius="lg" border="subtle">
+              <div class="ds-panel-head">
+                <span class="ds-label-upper">M3 Surface & Outline Tokens</span>
+                <span class="eloqui-mono" style="font-size:0.71875rem;color:var(--ds-text-muted);">{{ designSystem.surfaceTokens.length }} tokens</span>
               </div>
-              <div class="divide-y divide-hairline">
+              <div>
                 @for (token of designSystem.surfaceTokens; track token.cssVar) {
-                  <div class="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-                    <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="ds-token-row">
+                    <div style="display:flex;align-items:center;gap:10px;min-width:0;">
                       <span
-                        class="w-5 h-5 rounded-ds-sm border border-hairline-strong shrink-0"
+                        class="ds-swatch-lg"
                         [style.backgroundColor]="themeService.isDark() ? token.darkValue : token.lightValue"
                       ></span>
-                      <div class="min-w-0">
-                        <div class="font-medium text-ink truncate">{{ token.name }}</div>
-                        <div class="text-[11px] text-ink-muted truncate">{{ token.usage }}</div>
+                      <div style="min-width:0;">
+                        <div style="font-weight:600;color:var(--ds-text-primary);">{{ token.name }}</div>
+                        <div style="font-size:0.71875rem;color:var(--ds-text-muted);">{{ token.usage }}</div>
                       </div>
                     </div>
-                    <div class="text-right shrink-0">
-                      <div class="font-mono text-[11px] text-accent-text">{{ token.tailwindUtility }}</div>
-                      <div class="font-mono text-[10px] text-ink-muted tabular-nums">{{ token.cssVar }}</div>
+                    <div style="text-align:right;flex-shrink:0;">
+                      <div class="eloqui-mono" style="font-size:0.71875rem;color:var(--ds-accent-text);">{{ token.m3Token }}</div>
+                      <div class="eloqui-mono" style="font-size:0.6875rem;color:var(--ds-text-muted);">{{ token.cssVar }}</div>
                     </div>
                   </div>
                 }
               </div>
             </app-ui-container>
 
-            <app-ui-container surface="surface" padding="none" radius="lg" border="subtle" class="overflow-hidden">
-              <div class="px-4 py-3 bg-elevated border-b border-hairline flex items-center justify-between">
-                <h4 class="text-xs font-semibold uppercase tracking-wider text-ink">Ink & Semantic Status Tokens</h4>
-                <span class="text-[11px] font-mono tabular-nums text-ink-muted">WCAG AA+</span>
+            <app-ui-container surface="surface" padding="none" radius="lg" border="subtle">
+              <div class="ds-panel-head">
+                <span class="ds-label-upper">Ink & Semantic Status Tokens</span>
+                <span class="eloqui-mono" style="font-size:0.71875rem;color:var(--ds-text-muted);">WCAG AA+</span>
               </div>
-              <div class="divide-y divide-hairline">
+              <div>
                 @for (token of designSystem.inkTokens; track token.cssVar) {
-                  <div class="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-                    <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="ds-token-row">
+                    <div style="display:flex;align-items:center;gap:10px;min-width:0;">
                       <span
-                        class="w-5 h-5 rounded-ds-sm border border-hairline-strong shrink-0"
+                        class="ds-swatch-lg"
                         [style.backgroundColor]="themeService.isDark() ? token.darkValue : token.lightValue"
                       ></span>
-                      <div class="min-w-0">
-                        <div class="font-medium text-ink truncate">{{ token.name }}</div>
-                        <div class="text-[11px] text-ink-muted truncate">{{ token.contrastNote }} · {{ token.usage }}</div>
+                      <div style="min-width:0;">
+                        <div style="font-weight:600;color:var(--ds-text-primary);">{{ token.name }}</div>
+                        <div style="font-size:0.71875rem;color:var(--ds-text-muted);">{{ token.contrastNote }} · {{ token.usage }}</div>
                       </div>
                     </div>
-                    <div class="text-right shrink-0">
-                      <div class="font-mono text-[11px] text-accent-text">{{ token.tailwindUtility }}</div>
-                      <div class="font-mono text-[10px] text-ink-muted tabular-nums">{{ themeService.isDark() ? token.darkValue : token.lightValue }}</div>
+                    <div style="text-align:right;flex-shrink:0;">
+                      <div class="eloqui-mono" style="font-size:0.71875rem;color:var(--ds-accent-text);">{{ token.m3Token }}</div>
+                      <div class="eloqui-mono" style="font-size:0.6875rem;color:var(--ds-text-muted);">{{ themeService.isDark() ? token.darkValue : token.lightValue }}</div>
                     </div>
                   </div>
                 }
                 @for (token of designSystem.semanticTokens(); track token.cssVar) {
-                  <div class="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-                    <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="ds-token-row">
+                    <div style="display:flex;align-items:center;gap:10px;min-width:0;">
                       <span
-                        class="w-5 h-5 rounded-ds-sm border border-black/15 shrink-0"
+                        class="ds-swatch-lg"
                         [style.backgroundColor]="themeService.isDark() ? token.darkValue : token.lightValue"
                       ></span>
-                      <div class="min-w-0">
-                        <div class="font-medium text-ink truncate">{{ token.name }}</div>
-                        <div class="text-[11px] text-ink-muted truncate">{{ token.usage }}</div>
+                      <div style="min-width:0;">
+                        <div style="font-weight:600;color:var(--ds-text-primary);">{{ token.name }}</div>
+                        <div style="font-size:0.71875rem;color:var(--ds-text-muted);">{{ token.usage }}</div>
                       </div>
                     </div>
-                    <div class="text-right shrink-0">
-                      <div class="font-mono text-[11px] text-ink-secondary">{{ token.cssVar }}</div>
-                      <div class="font-mono text-[10px] text-ink-muted tabular-nums">{{ themeService.isDark() ? token.darkValue : token.lightValue }}</div>
+                    <div style="text-align:right;flex-shrink:0;">
+                      <div class="eloqui-mono" style="font-size:0.71875rem;color:var(--ds-text-secondary);">{{ token.m3Token }}</div>
+                      <div class="eloqui-mono" style="font-size:0.6875rem;color:var(--ds-text-muted);">{{ themeService.isDark() ? token.darkValue : token.lightValue }}</div>
                     </div>
                   </div>
                 }
@@ -258,11 +454,10 @@ import {
             </app-ui-container>
           </div>
 
-          <!-- Exportable Token Configuration -->
-          <app-ui-container surface="surface" padding="none" radius="lg" border="subtle" class="overflow-hidden">
-            <div class="px-4 py-3 bg-elevated border-b border-hairline flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-3">
-                <h4 class="text-xs font-semibold uppercase tracking-wider text-ink">Token Configuration Export</h4>
+          <app-ui-container surface="surface" padding="none" radius="lg" border="subtle">
+            <div class="ds-panel-head">
+              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <span class="ds-label-upper">Material 3 Configuration Export</span>
                 <app-ui-segmented-tabs
                   [tabs]="snippetTabs"
                   [activeId]="snippetFormat()"
@@ -274,48 +469,36 @@ import {
                 {{ snippetCopied() ? 'Copied Snippet' : 'Copy Code' }}
               </app-ui-button>
             </div>
-            <pre class="p-4 text-[11px] font-mono text-ink-secondary bg-canvas overflow-x-auto leading-relaxed select-all">{{ activeSnippet() }}</pre>
+            <pre class="ds-code-pre">{{ activeSnippet() }}</pre>
           </app-ui-container>
         </div>
       }
 
-      <!-- TAB 2: REUSABLE COMPONENT GALLERY -->
       @if (activeTab() === 'gallery') {
-        <div class="space-y-6">
-          <!-- 1. Buttons Matrix -->
-          <app-ui-container surface="surface" padding="md" radius="lg" border="subtle" class="space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-hairline">
+        <div class="ds-modal-stack">
+          <app-ui-container surface="surface" padding="md" radius="lg" border="subtle">
+            <div class="ds-deck-head">
               <div>
-                <h3 class="text-sm font-semibold text-ink">Action Buttons</h3>
-                <p class="text-xs text-ink-muted">Unified variants, single-line sizing, loading spinners, and keyboard focus rings.</p>
+                <h3 class="ds-h3">Action Buttons</h3>
+                <p class="ds-sub">Unified M3 variants, single-line sizing, loading spinners, and keyboard focus rings.</p>
               </div>
-              <div class="flex items-center gap-2 flex-wrap">
+              <div class="ds-matrix-row">
                 <app-ui-segmented-tabs
                   [tabs]="buttonSizeTabs"
                   [activeId]="demoButtonSize()"
                   size="sm"
                   (activeIdChange)="setDemoButtonSize($event)"
                 ></app-ui-segmented-tabs>
-                <app-ui-button
-                  variant="outline"
-                  size="sm"
-                  [active]="demoLoading()"
-                  (click)="simulateLoading()"
-                >
+                <app-ui-button variant="outline" size="sm" [active]="demoLoading()" (click)="simulateLoading()">
                   {{ demoLoading() ? 'Loading...' : 'Test Loading' }}
                 </app-ui-button>
-                <app-ui-button
-                  variant="ghost"
-                  size="sm"
-                  [active]="demoDisabled()"
-                  (click)="demoDisabled.set(!demoDisabled())"
-                >
+                <app-ui-button variant="ghost" size="sm" [active]="demoDisabled()" (click)="demoDisabled.set(!demoDisabled())">
                   {{ demoDisabled() ? 'Disabled: On' : 'Disabled: Off' }}
                 </app-ui-button>
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2.5">
+            <div class="ds-matrix-row">
               <app-ui-button variant="primary" [size]="demoButtonSize()" [loading]="demoLoading()" [disabled]="demoDisabled()">Primary Action</app-ui-button>
               <app-ui-button variant="secondary" [size]="demoButtonSize()" [disabled]="demoDisabled()">Secondary</app-ui-button>
               <app-ui-button variant="outline" [size]="demoButtonSize()" [disabled]="demoDisabled()">Outline</app-ui-button>
@@ -326,21 +509,18 @@ import {
             </div>
           </app-ui-container>
 
-          <!-- 2. Form Inputs, Select, Textarea & Validation -->
-          <app-ui-container surface="surface" padding="md" radius="lg" border="subtle" class="space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-hairline">
+          <app-ui-container surface="surface" padding="md" radius="lg" border="subtle">
+            <div class="ds-deck-head">
               <div>
-                <h3 class="text-sm font-semibold text-ink">Form Fields, Inputs, Selects & Textareas</h3>
-                <p class="text-xs text-ink-muted">Two-way bound via Angular ControlValueAccessor with inline error and helper states.</p>
+                <h3 class="ds-h3">Form Fields, Inputs, Selects & Textareas</h3>
+                <p class="ds-sub">Two-way bound via Angular ControlValueAccessor with inline error and helper states.</p>
               </div>
-              <div class="flex items-center gap-2">
-                <app-ui-button variant="outline" size="xs" (click)="demoForceErrors.set(!demoForceErrors())">
-                  {{ demoForceErrors() ? 'Clear Validation Errors' : 'Preview Error State' }}
-                </app-ui-button>
-              </div>
+              <app-ui-button variant="outline" size="xs" (click)="demoForceErrors.set(!demoForceErrors())">
+                {{ demoForceErrors() ? 'Clear Validation Errors' : 'Preview Error State' }}
+              </app-ui-button>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="ds-grid-2">
               <app-ui-form-field
                 label="Manuscript Title"
                 forId="ds-demo-title"
@@ -405,45 +585,44 @@ import {
             </div>
           </app-ui-container>
 
-          <!-- 3. Layout Containers & Alert Callouts -->
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <app-ui-container surface="surface" padding="md" radius="lg" border="subtle" class="space-y-3">
-              <div>
-                <h3 class="text-sm font-semibold text-ink">Surface Containers</h3>
-                <p class="text-xs text-ink-muted">Single-elevation surfaces separated by tonal steps and 1px hairlines.</p>
+          <div class="ds-grid-2">
+            <app-ui-container surface="surface" padding="md" radius="lg" border="subtle">
+              <div style="margin-bottom:12px;">
+                <h3 class="ds-h3">Surface Containers</h3>
+                <p class="ds-sub">Single-elevation M3 surfaces separated by tonal steps and 1px hairlines.</p>
               </div>
-              <div class="grid grid-cols-2 gap-2.5">
+              <div class="ds-grid-2">
                 <app-ui-container surface="canvas" padding="sm" radius="md" border="subtle">
-                  <div class="text-xs font-semibold text-ink">Canvas</div>
-                  <div class="text-[11px] text-ink-muted mt-0.5">Root workspace backdrop</div>
+                  <div style="font-size:0.78125rem;font-weight:600;color:var(--ds-text-primary);">Canvas</div>
+                  <div class="ds-hint">Root workspace backdrop</div>
                 </app-ui-container>
                 <app-ui-container surface="elevated" padding="sm" radius="md" border="subtle">
-                  <div class="text-xs font-semibold text-ink">Elevated</div>
-                  <div class="text-[11px] text-ink-muted mt-0.5">Cards & modal headers</div>
+                  <div style="font-size:0.78125rem;font-weight:600;color:var(--ds-text-primary);">Elevated</div>
+                  <div class="ds-hint">Cards & modal headers</div>
                 </app-ui-container>
                 <app-ui-container surface="subtle" padding="sm" radius="md" border="subtle">
-                  <div class="text-xs font-semibold text-ink">Subtle</div>
-                  <div class="text-[11px] text-ink-muted mt-0.5">Recessed wells & tracks</div>
+                  <div style="font-size:0.78125rem;font-weight:600;color:var(--ds-text-primary);">Subtle</div>
+                  <div class="ds-hint">Recessed wells & tracks</div>
                 </app-ui-container>
                 <app-ui-container surface="accent" padding="sm" radius="md" border="accent" [interactive]="true" [selected]="true">
-                  <div class="text-xs font-semibold text-accent-text">Accent Selected</div>
-                  <div class="text-[11px] text-ink-secondary mt-0.5">Active option container</div>
+                  <div style="font-size:0.78125rem;font-weight:600;color:var(--ds-accent-text);">Accent Selected</div>
+                  <div class="ds-hint">Active option container</div>
                 </app-ui-container>
               </div>
             </app-ui-container>
 
-            <app-ui-container surface="surface" padding="md" radius="lg" border="subtle" class="space-y-3">
-              <div class="flex items-center justify-between gap-2">
+            <app-ui-container surface="surface" padding="md" radius="lg" border="subtle">
+              <div class="ds-deck-head" style="margin-bottom:12px;padding-bottom:10px;">
                 <div>
-                  <h3 class="text-sm font-semibold text-ink">Alert Callouts</h3>
-                  <p class="text-xs text-ink-muted">Full-perimeter 1px hairline borders with soft translucent fills.</p>
+                  <h3 class="ds-h3">Alert Callouts</h3>
+                  <p class="ds-sub">Full-perimeter 1px hairline borders with soft translucent fills.</p>
                 </div>
                 @if (dismissedCallout()) {
                   <app-ui-button variant="ghost" size="xs" (click)="dismissedCallout.set(false)">Restore</app-ui-button>
                 }
               </div>
 
-              <div class="space-y-2">
+              <div class="ds-col">
                 <app-ui-alert-callout
                   tone="accent"
                   [compact]="true"
@@ -472,55 +651,54 @@ import {
         </div>
       }
 
-      <!-- TAB 3: ACCESSIBILITY & DESIGN CONSTITUTION -->
       @if (activeTab() === 'audit') {
-        <div class="space-y-5">
+        <div class="ds-modal-stack">
           <app-ui-alert-callout
             tone="info"
-            title="Editorial Design System Principles"
+            title="Material Design 3 Editorial Principles"
             description="Every primitive follows WCAG AA minimum contrast (4.5:1+), 40px+ interactive targets, hairline framing without decorative left stripes, and reduced-motion respect."
           ></app-ui-alert-callout>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <app-ui-container surface="surface" padding="md" radius="lg" border="subtle" class="space-y-3">
-              <h4 class="text-xs font-semibold uppercase tracking-wider text-ink">Contrast & Legibility Targets</h4>
-              <div class="space-y-2 text-xs">
-                <div class="flex items-center justify-between py-1.5 border-b border-hairline">
-                  <span class="text-ink-secondary">Warm Cream (#f3efe6) on Charcoal (#1a1917)</span>
-                  <span class="font-mono tabular-nums font-semibold text-status-success-text">13.8 : 1 AAA</span>
+          <div class="ds-grid-2">
+            <app-ui-container surface="surface" padding="md" radius="lg" border="subtle">
+              <span class="ds-label-upper" style="margin-bottom:10px;">Contrast & Legibility Targets</span>
+              <div>
+                <div class="ds-audit-row">
+                  <span style="color:var(--ds-text-secondary);">Warm Cream (#f3efe6) on Charcoal (#1a1917)</span>
+                  <span class="eloqui-mono" style="font-weight:700;color:var(--ds-success-text);">13.8 : 1 AAA</span>
                 </div>
-                <div class="flex items-center justify-between py-1.5 border-b border-hairline">
-                  <span class="text-ink-secondary">Warm Ink (#2c2824) on Parchment (#faf8f5)</span>
-                  <span class="font-mono tabular-nums font-semibold text-status-success-text">12.6 : 1 AAA</span>
+                <div class="ds-audit-row">
+                  <span style="color:var(--ds-text-secondary);">Warm Ink (#2c2824) on Parchment (#faf8f5)</span>
+                  <span class="eloqui-mono" style="font-weight:700;color:var(--ds-success-text);">12.6 : 1 AAA</span>
                 </div>
-                <div class="flex items-center justify-between py-1.5 border-b border-hairline">
-                  <span class="text-ink-secondary">Secondary Cream (#d6d0c4) on Elevated (#272522)</span>
-                  <span class="font-mono tabular-nums font-semibold text-status-success-text">9.5 : 1 AAA</span>
+                <div class="ds-audit-row">
+                  <span style="color:var(--ds-text-secondary);">Secondary Cream (#d6d0c4) on Elevated (#272522)</span>
+                  <span class="eloqui-mono" style="font-weight:700;color:var(--ds-success-text);">9.5 : 1 AAA</span>
                 </div>
-                <div class="flex items-center justify-between py-1.5">
-                  <span class="text-ink-secondary">Muted Taupe (#a8a195) on Elevated (#272522)</span>
-                  <span class="font-mono tabular-nums font-semibold text-status-success-text">5.8 : 1 AA</span>
+                <div class="ds-audit-row">
+                  <span style="color:var(--ds-text-secondary);">Muted Taupe (#a8a195) on Elevated (#272522)</span>
+                  <span class="eloqui-mono" style="font-weight:700;color:var(--ds-success-text);">5.8 : 1 AA</span>
                 </div>
               </div>
             </app-ui-container>
 
-            <app-ui-container surface="surface" padding="md" radius="lg" border="subtle" class="space-y-3">
-              <h4 class="text-xs font-semibold uppercase tracking-wider text-ink">Component Ergonomics Checklist</h4>
-              <ul class="space-y-2 text-xs text-ink-secondary leading-relaxed">
-                <li class="flex items-start gap-2">
-                  <span class="text-status-success-text font-bold">✓</span>
-                  <span>Single-line <code class="font-mono text-[11px] bg-subtle px-1 rounded-ds-sm">whitespace-nowrap</code> buttons with explicit loading & disabled states.</span>
+            <app-ui-container surface="surface" padding="md" radius="lg" border="subtle">
+              <span class="ds-label-upper" style="margin-bottom:10px;">Component Ergonomics Checklist</span>
+              <ul class="ds-checklist">
+                <li>
+                  <mat-icon fontSet="material-symbols-rounded" style="color:var(--ds-success-text);font-size:16px;width:16px;height:16px;">check_circle</mat-icon>
+                  <span>Single-line <code class="ds-inline-code">whitespace-nowrap</code> buttons with explicit loading & disabled states.</span>
                 </li>
-                <li class="flex items-start gap-2">
-                  <span class="text-status-success-text font-bold">✓</span>
-                  <span>Keyboard <code class="font-mono text-[11px] bg-subtle px-1 rounded-ds-sm">focus-visible</code> violet halo synced with active accent preset.</span>
+                <li>
+                  <mat-icon fontSet="material-symbols-rounded" style="color:var(--ds-success-text);font-size:16px;width:16px;height:16px;">check_circle</mat-icon>
+                  <span>Keyboard <code class="ds-inline-code">focus-visible</code> halo synced with active Material 3 accent preset.</span>
                 </li>
-                <li class="flex items-start gap-2">
-                  <span class="text-status-success-text font-bold">✓</span>
+                <li>
+                  <mat-icon fontSet="material-symbols-rounded" style="color:var(--ds-success-text);font-size:16px;width:16px;height:16px;">check_circle</mat-icon>
                   <span>Modal shell coordinates backdrop dismiss, Escape key handler, and sticky header/footer.</span>
                 </li>
-                <li class="flex items-start gap-2">
-                  <span class="text-status-success-text font-bold">✓</span>
+                <li>
+                  <mat-icon fontSet="material-symbols-rounded" style="color:var(--ds-success-text);font-size:16px;width:16px;height:16px;">check_circle</mat-icon>
                   <span>Zero decorative capsule pills on static metadata; clean tabular-nums readouts instead.</span>
                 </li>
               </ul>
@@ -531,7 +709,7 @@ import {
 
       <app-ui-modal-footer align="between" tone="elevated">
         <div footer-start>
-          <span class="font-mono text-[11px]">
+          <span class="eloqui-mono" style="font-size:0.71875rem;">
             Active: {{ designSystem.activeAccent().label }} · {{ designSystem.config().radiusScale }} · {{ designSystem.config().densityScale }}
           </span>
         </div>
@@ -552,10 +730,9 @@ export class DesignSystemModalComponent {
   @Output() close = new EventEmitter<void>();
 
   readonly activeTab = signal<'tokens' | 'gallery' | 'audit'>('tokens');
-  readonly snippetFormat = signal<'css' | 'tailwind'>('css');
+  readonly snippetFormat = signal<'css' | 'm3'>('css');
   readonly snippetCopied = signal<boolean>(false);
 
-  // Component gallery state
   readonly demoButtonSize = signal<UiButtonSize>('md');
   readonly demoLoading = signal<boolean>(false);
   readonly demoDisabled = signal<boolean>(false);
@@ -590,9 +767,15 @@ export class DesignSystemModalComponent {
     { id: 'comfortable', label: 'Comfortable' }
   ];
 
+  readonly mobileModalTabs: UiSegmentedTab[] = [
+    { id: 'bottom_sheet', label: 'Sheet' },
+    { id: 'fullscreen', label: 'Full' },
+    { id: 'centered', label: 'Center' }
+  ];
+
   readonly snippetTabs: UiSegmentedTab[] = [
     { id: 'css', label: 'CSS Variables' },
-    { id: 'tailwind', label: 'Tailwind Config' }
+    { id: 'm3', label: 'Material 3 Config' }
   ];
 
   readonly buttonSizeTabs: UiSegmentedTab[] = [
@@ -612,7 +795,7 @@ export class DesignSystemModalComponent {
   readonly activeSnippet = computed(() =>
     this.snippetFormat() === 'css'
       ? this.designSystem.exportCssSnippet()
-      : this.designSystem.exportTailwindConfigSnippet()
+      : this.designSystem.exportMaterialThemeSnippet()
   );
 
   setWorkspaceTab(id: string) {
@@ -639,12 +822,18 @@ export class DesignSystemModalComponent {
     }
   }
 
+  setMobileModalStyle(style: string) {
+    if (style === 'bottom_sheet' || style === 'fullscreen' || style === 'centered') {
+      this.designSystem.setMobileModalStyle(style as MobileModalStyle);
+    }
+  }
+
   selectAccent(id: AccentPresetId) {
     this.designSystem.setAccentPreset(id);
   }
 
   setSnippetFormat(fmt: string) {
-    if (fmt === 'css' || fmt === 'tailwind') {
+    if (fmt === 'css' || fmt === 'm3') {
       this.snippetFormat.set(fmt);
     }
   }

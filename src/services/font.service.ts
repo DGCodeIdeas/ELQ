@@ -17,8 +17,34 @@ export interface FontItem {
   isOffline?: boolean;
   offlineSize?: number; // size in bytes
   offlineBlobUrl?: string;
+  offlineBlobUrls?: string[];
   isTempCached?: boolean;
   tempCachedAt?: number;
+}
+
+export interface OfflineFontAsset {
+  placeholder: string;
+  mimeType: string;
+  data: ArrayBuffer;
+}
+
+export interface OfflineFontRecord {
+  id: string;
+  name: string;
+  provider: FontProvider;
+  category?: FontCategory;
+  family?: string;
+  cssUrl?: string;
+  weights?: number[];
+  description?: string;
+  sampleText?: string;
+  cssTemplate?: string;
+  assets?: OfflineFontAsset[];
+  // Legacy v1 fields
+  data?: ArrayBuffer;
+  mimeType?: string;
+  size: number;
+  savedAt: number;
 }
 
 export interface TypographySettings {
@@ -40,6 +66,7 @@ export class FontService {
   private readonly TYPOGRAPHY_KEY = 'eloqui_typography_settings';
   private readonly TEMP_CACHED_KEY = 'eloqui_temp_cached_fonts';
   private readonly OFFLINE_FONTS_DB = 'EloquiFontsDB';
+  private readonly OFFLINE_FONTS_DB_VERSION = 2;
   private readonly OFFLINE_FONTS_STORE = 'fonts';
 
   // Loaded fonts catalog
@@ -48,7 +75,9 @@ export class FontService {
   readonly selectedCategoryFilter = signal<string>('all');
   readonly searchQuery = signal<string>('');
   readonly isDownloading = signal<boolean>(false);
+  readonly downloadingFontId = signal<string | null>(null);
   readonly downloadProgress = signal<string>('');
+  readonly downloadError = signal<string | null>(null);
   readonly remoteFetchStatus = signal<string | null>(null);
 
   // Active typography settings
@@ -67,7 +96,7 @@ export class FontService {
 
   readonly activeFontFamily = computed(() => {
     const font = this.activeBodyFont();
-    if (this.offlineService.isLowDataModeActive() && font && font.provider !== 'system' && !(font.isOffline && font.offlineBlobUrl)) {
+    if (this.offlineService.isLowDataModeActive() && font && font.provider !== 'system' && !font.isOffline) {
       if (font.category === 'monospace') return "ui-monospace, 'Courier New', monospace";
       if (font.category === 'serif' || font.category === 'display') return "Georgia, 'Times New Roman', serif";
       return "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
@@ -77,7 +106,7 @@ export class FontService {
 
   readonly activeHeadingFontFamily = computed(() => {
     const font = this.activeHeadingFont();
-    if (this.offlineService.isLowDataModeActive() && font && font.provider !== 'system' && !(font.isOffline && font.offlineBlobUrl)) {
+    if (this.offlineService.isLowDataModeActive() && font && font.provider !== 'system' && !font.isOffline) {
       if (font.category === 'monospace') return "ui-monospace, 'Courier New', monospace";
       if (font.category === 'serif' || font.category === 'display') return "Georgia, 'Times New Roman', serif";
       return "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
@@ -95,11 +124,11 @@ export class FontService {
     const category = this.selectedCategoryFilter();
 
     return this.fonts().filter(font => {
-      const matchesQuery = !query || 
-        font.name.toLowerCase().includes(query) || 
+      const matchesQuery = !query ||
+        font.name.toLowerCase().includes(query) ||
         font.family.toLowerCase().includes(query) ||
         font.description.toLowerCase().includes(query);
-      
+
       const matchesProvider = provider === 'all' || font.provider === provider;
       const matchesCategory = category === 'all' || font.category === category;
 
@@ -120,21 +149,24 @@ export class FontService {
   });
 
   private db: IDBDatabase | null = null;
+  private dbInitPromise: Promise<void> | null = null;
 
   constructor() {
-    this.initDatabase().then(() => {
-      this.loadSavedOfflineFonts();
-    });
     this.loadTempCachedFonts();
+    this.initDatabase().then(() => {
+      void this.loadSavedOfflineFonts();
+    });
 
     // Ensure active body and heading fonts are loaded into the page (or deferred while Low-Data Mode is active)
     effect(() => {
       const lowData = this.offlineService.isLowDataModeActive();
-      if (!lowData) {
-        this.ensureFontLoaded(this.activeBodyFont());
-        if (this.activeHeadingFont().id !== this.activeBodyFont().id) {
-          this.ensureFontLoaded(this.activeHeadingFont());
-        }
+      const bodyFont = this.activeBodyFont();
+      const headingFont = this.activeHeadingFont();
+      if (!lowData || bodyFont?.isOffline) {
+        this.ensureFontLoaded(bodyFont);
+      }
+      if (headingFont && headingFont.id !== bodyFont?.id && (!lowData || headingFont.isOffline)) {
+        this.ensureFontLoaded(headingFont);
       }
     });
   }
@@ -142,65 +174,116 @@ export class FontService {
   // --- IndexedDB for Permanent Offline Fonts ---
 
   private initDatabase(): Promise<void> {
-    return new Promise((resolve) => {
+    if (this.db) return Promise.resolve();
+    if (this.dbInitPromise) return this.dbInitPromise;
+
+    this.dbInitPromise = new Promise((resolve) => {
       if (typeof window === 'undefined' || !window.indexedDB) {
         resolve();
         return;
       }
       try {
-        const req = indexedDB.open(this.OFFLINE_FONTS_DB, 1);
+        const req = indexedDB.open(this.OFFLINE_FONTS_DB, this.OFFLINE_FONTS_DB_VERSION);
         req.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
+          const db: IDBDatabase = e.target.result;
           if (!db.objectStoreNames.contains(this.OFFLINE_FONTS_STORE)) {
             db.createObjectStore(this.OFFLINE_FONTS_STORE, { keyPath: 'id' });
           }
         };
         req.onsuccess = () => {
           this.db = req.result;
+          this.db.onclose = () => {
+            this.db = null;
+            this.dbInitPromise = null;
+          };
           resolve();
         };
         req.onerror = () => {
           console.warn('Failed to open IndexedDB for offline fonts');
+          this.dbInitPromise = null;
           resolve();
         };
       } catch (err) {
         console.warn('IndexedDB unavailable for offline fonts:', err);
+        this.dbInitPromise = null;
         resolve();
       }
     });
+
+    return this.dbInitPromise;
   }
 
   private async loadSavedOfflineFonts(): Promise<void> {
     if (!this.db) return;
     try {
-      const storedRecords: any[] = await new Promise((resolve, reject) => {
+      const storedRecords: OfflineFontRecord[] = await new Promise((resolve, reject) => {
         const tx = this.db!.transaction([this.OFFLINE_FONTS_STORE], 'readonly');
         const store = tx.objectStore(this.OFFLINE_FONTS_STORE);
         const req = store.getAll();
-        req.onsuccess = () => resolve(req.result || []);
+        req.onsuccess = () => resolve((req.result || []) as OfflineFontRecord[]);
         req.onerror = () => reject(req.error);
       });
 
-      if (storedRecords.length > 0) {
-        const offlineMap = new Map(storedRecords.map(r => [r.id, r]));
-        this.fonts.update(currentFonts => {
-          return currentFonts.map(f => {
-            const saved = offlineMap.get(f.id);
-            if (saved) {
-              // Inject @font-face with blob url
-              const blobUrl = URL.createObjectURL(new Blob([saved.data], { type: saved.mimeType || 'font/woff2' }));
-              this.injectCustomFontFace(f.name, blobUrl, f.weights);
-              return {
-                ...f,
-                isOffline: true,
-                offlineSize: saved.size,
-                offlineBlobUrl: blobUrl
-              };
-            }
-            return f;
-          });
+      if (storedRecords.length === 0) return;
+
+      const offlineMap = new Map<string, OfflineFontRecord>(storedRecords.map(r => [r.id, r]));
+      const existingIds = new Set<string>();
+      const appliedState = new Map<string, { blobUrl: string; blobUrls: string[]; size: number }>();
+
+      const applyRecord = (record: OfflineFontRecord, familyCss: string, weights: number[]) => {
+        const materialized = this.materializeOfflineRecord(record, familyCss, weights);
+        if (materialized) {
+          appliedState.set(record.id, materialized);
+          const remoteLink = document.getElementById(`font-link-${record.id}`);
+          if (remoteLink) remoteLink.remove();
+        }
+      };
+
+      this.fonts.update(currentFonts => {
+        const updated = currentFonts.map(f => {
+          existingIds.add(f.id);
+          const saved = offlineMap.get(f.id);
+          if (!saved) return f;
+          applyRecord(saved, f.family, f.weights);
+          const info = appliedState.get(f.id);
+          if (!info) return f;
+          return {
+            ...f,
+            isOffline: true,
+            offlineSize: info.size,
+            offlineBlobUrl: info.blobUrl,
+            offlineBlobUrls: info.blobUrls
+          };
         });
-      }
+
+        // Also restore extended, searched, or custom fonts that were saved offline
+        const extraRestored: FontItem[] = [];
+        for (const saved of storedRecords) {
+          if (existingIds.has(saved.id)) continue;
+          const familyCss = saved.family || `'${this.extractPrimaryFamilyName('', saved.name)}', serif`;
+          const weights = Array.isArray(saved.weights) && saved.weights.length > 0 ? saved.weights : [400, 700];
+          applyRecord(saved, familyCss, weights);
+          const info = appliedState.get(saved.id);
+          if (!info) continue;
+          extraRestored.push({
+            id: saved.id,
+            name: saved.name,
+            provider: saved.provider || 'custom',
+            category: saved.category || 'serif',
+            family: familyCss,
+            cssUrl: saved.cssUrl,
+            weights,
+            description: saved.description || 'Saved offline typeface from IndexedDB.',
+            sampleText: saved.sampleText || 'The quiet lantern flickered against the damp stone of the harbor.',
+            isOffline: true,
+            offlineSize: info.size,
+            offlineBlobUrl: info.blobUrl,
+            offlineBlobUrls: info.blobUrls
+          });
+        }
+
+        return extraRestored.length > 0 ? [...extraRestored, ...updated] : updated;
+      });
     } catch (err) {
       console.warn('Error loading offline fonts from IndexedDB', err);
     }
@@ -312,13 +395,17 @@ export class FontService {
 
   setBodyFont(font: FontItem) {
     this.ensureFontLoaded(font);
-    this.saveFontTemporaryCache(font);
+    if (!font.isOffline) {
+      this.saveFontTemporaryCache(font);
+    }
     this.updateTypographySettings({ bodyFontId: font.id });
   }
 
   setHeadingFont(font: FontItem) {
     this.ensureFontLoaded(font);
-    this.saveFontTemporaryCache(font);
+    if (!font.isOffline) {
+      this.saveFontTemporaryCache(font);
+    }
     this.updateTypographySettings({ headingFontId: font.id });
   }
 
@@ -334,9 +421,11 @@ export class FontService {
 
   ensureFontLoaded(font: FontItem): void {
     if (!font || font.provider === 'system') return;
-    
-    // If already offline-injected, no network needed
-    if (font.isOffline && font.offlineBlobUrl) return;
+
+    // If already offline-injected in IndexedDB, no remote <link> is needed
+    if (font.isOffline && (font.offlineBlobUrl || (font.offlineBlobUrls && font.offlineBlobUrls.length > 0))) {
+      return;
+    }
 
     // Skip remote font CSS network fetch when Low-Data Mode / Opera Data Saving is active
     if (this.offlineService.isLowDataModeActive()) return;
@@ -354,12 +443,40 @@ export class FontService {
     }
   }
 
-  private injectCustomFontFace(fontFamily: string, fontUrl: string, weights: number[] = [400, 700]) {
-    const styleId = `font-face-${fontFamily.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
-    if (document.getElementById(styleId)) return;
+  private extractPrimaryFamilyName(familyCss: string, fallbackName: string): string {
+    const first = (familyCss || '').split(',')[0]?.trim() || '';
+    const stripped = first.replace(/^['"]|['"]$/g, '').trim();
+    return stripped || fallbackName.replace(/\s*\([^)]*\)\s*$/, '').trim();
+  }
 
+  private removeOfflineStyleTags(fontId: string, familyName?: string) {
+    if (typeof document === 'undefined') return;
+    const styleEl = document.getElementById(`font-offline-${fontId}`);
+    if (styleEl) styleEl.remove();
+    if (familyName) {
+      const legacyId = `font-face-${familyName.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+      const legacyEl = document.getElementById(legacyId);
+      if (legacyEl) legacyEl.remove();
+    }
+  }
+
+  private injectOfflineCss(fontId: string, cssText: string) {
+    if (typeof document === 'undefined') return;
+    this.removeOfflineStyleTags(fontId);
     const style = document.createElement('style');
-    style.id = styleId;
+    style.id = `font-offline-${fontId}`;
+    style.textContent = cssText;
+    document.head.appendChild(style);
+  }
+
+  private injectLegacySingleFontFace(
+    fontId: string,
+    fontFamily: string,
+    fontUrl: string,
+    weights: number[] = [400, 700],
+    mimeType = 'font/woff2'
+  ) {
+    const fmt = this.mimeTypeToCssFormat(mimeType);
     let css = '';
     for (const w of weights) {
       css += `
@@ -368,70 +485,296 @@ export class FontService {
           font-style: normal;
           font-weight: ${w};
           font-display: swap;
-          src: url('${fontUrl}') format('woff2');
+          src: url('${fontUrl}') format('${fmt}');
         }
       `;
     }
-    style.textContent = css;
-    document.head.appendChild(style);
+    this.injectOfflineCss(fontId, css);
+  }
+
+  private materializeOfflineRecord(
+    record: OfflineFontRecord,
+    familyCss: string,
+    weights: number[]
+  ): { blobUrl: string; blobUrls: string[]; size: number } | null {
+    if (record.cssTemplate && Array.isArray(record.assets) && record.assets.length > 0) {
+      let resolvedCss = record.cssTemplate;
+      const blobUrls: string[] = [];
+      let totalSize = 0;
+
+      for (const asset of record.assets) {
+        if (!asset?.data) continue;
+        totalSize += asset.data.byteLength;
+        const blobUrl = URL.createObjectURL(new Blob([asset.data], { type: asset.mimeType || 'font/woff2' }));
+        blobUrls.push(blobUrl);
+        resolvedCss = resolvedCss.split(asset.placeholder).join(blobUrl);
+      }
+
+      if (blobUrls.length === 0) return null;
+      this.injectOfflineCss(record.id, resolvedCss);
+      return {
+        blobUrl: blobUrls[0],
+        blobUrls,
+        size: record.size || totalSize
+      };
+    }
+
+    if (record.data && record.data.byteLength > 0) {
+      const mimeType = record.mimeType || 'font/woff2';
+      const blobUrl = URL.createObjectURL(new Blob([record.data], { type: mimeType }));
+      if (mimeType === 'text/css') {
+        const cssText = new TextDecoder().decode(record.data);
+        this.injectOfflineCss(record.id, cssText);
+      } else {
+        const primaryFamily = this.extractPrimaryFamilyName(familyCss, record.name);
+        this.injectLegacySingleFontFace(record.id, primaryFamily, blobUrl, weights, mimeType);
+      }
+      return {
+        blobUrl,
+        blobUrls: [blobUrl],
+        size: record.size || record.data.byteLength
+      };
+    }
+
+    return null;
+  }
+
+  private mimeTypeToCssFormat(mimeType: string, url = ''): string {
+    const lower = `${mimeType} ${url}`.toLowerCase();
+    if (lower.includes('woff2')) return 'woff2';
+    if (lower.includes('woff')) return 'woff';
+    if (lower.includes('ttf') || lower.includes('truetype')) return 'truetype';
+    if (lower.includes('otf') || lower.includes('opentype')) return 'opentype';
+    return 'woff2';
+  }
+
+  private inferMimeTypeFromUrl(url: string, contentType?: string | null): string {
+    const cleanCt = (contentType || '').split(';')[0].trim().toLowerCase();
+    if (cleanCt && cleanCt !== 'application/octet-stream' && cleanCt !== 'binary/octet-stream') {
+      return cleanCt;
+    }
+    const cleanUrl = url.split('?')[0].split('#')[0].toLowerCase();
+    if (cleanUrl.endsWith('.woff2')) return 'font/woff2';
+    if (cleanUrl.endsWith('.woff')) return 'font/woff';
+    if (cleanUrl.endsWith('.ttf')) return 'font/ttf';
+    if (cleanUrl.endsWith('.otf')) return 'font/otf';
+    return 'font/woff2';
+  }
+
+  private notifySwExplicitDownload(): void {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) {
+        navigator.serviceWorker.controller.postMessage({
+          type: 'ALLOW_EXPLICIT_FONT_DOWNLOAD',
+          durationMs: 25000
+        });
+      }
+    } catch {}
   }
 
   // --- Permanent Offline Font Download Engine ---
+
+  clearDownloadError(): void {
+    this.downloadError.set(null);
+  }
 
   async saveFontOffline(font: FontItem): Promise<void> {
     if (font.provider === 'system') {
       return;
     }
 
+    this.downloadError.set(null);
     this.isDownloading.set(true);
+    this.downloadingFontId.set(font.id);
     this.downloadProgress.set(`Downloading ${font.name} for permanent offline use...`);
 
     try {
-      let fontBinary: ArrayBuffer | null = null;
-      let mimeType = 'font/woff2';
+      if (!font.cssUrl) {
+        throw new Error(`No stylesheet URL configured for ${font.name}.`);
+      }
 
-      // 1. Fetch the CSS from provider
-      if (font.cssUrl) {
-        const cssRes = await fetch(font.cssUrl, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('Your device appears to be offline. Reconnect briefly to download this typeface.');
+      }
+
+      this.notifySwExplicitDownload();
+
+      const primaryFamily = this.extractPrimaryFamilyName(font.family, font.name);
+      const isDirectBinary = /\.(woff2?|ttf|otf)(\?.*)?$/i.test(font.cssUrl);
+
+      let cssTemplate = '';
+      const assets: OfflineFontAsset[] = [];
+      let totalBinaryBytes = 0;
+
+      if (isDirectBinary) {
+        const fontRes = await fetch(font.cssUrl);
+        if (!fontRes.ok) throw new Error(`HTTP ${fontRes.status} fetching font file`);
+        const buf = await fontRes.arrayBuffer();
+        if (!buf.byteLength) throw new Error('Downloaded font binary was empty');
+        const mimeType = this.inferMimeTypeFromUrl(font.cssUrl, fontRes.headers.get('content-type'));
+        const fmt = this.mimeTypeToCssFormat(mimeType, font.cssUrl);
+        const placeholder = '__ELOQUI_FONT_0__';
+        assets.push({ placeholder, mimeType, data: buf });
+        totalBinaryBytes = buf.byteLength;
+        cssTemplate = this.fontsToSingleFamilyTemplate(primaryFamily, placeholder, fmt, font.weights);
+      } else {
+        let cssRes = await fetch(font.cssUrl);
+        if (!cssRes.ok) throw new Error(`HTTP ${cssRes.status} fetching font stylesheet`);
+        let cssText = await cssRes.text();
+
+        if (
+          cssText.includes('Skipped remote font fetch') ||
+          cssText.includes('Font offline fallback')
+        ) {
+          throw new Error('Low-Data Mode or offline cache blocked stylesheet download. Please retry.');
+        }
+
+        // Follow single @import url(...) if stylesheet delegates to another CSS file
+        if (!/@font-face\s*\{/i.test(cssText)) {
+          const importMatch = cssText.match(/@import\s+url\(\s*['"]?([^'")]+)['"]?\s*\)/i);
+          if (importMatch?.[1]) {
+            const resolvedImport = new URL(importMatch[1], font.cssUrl).href;
+            cssRes = await fetch(resolvedImport);
+            if (!cssRes.ok) throw new Error(`HTTP ${cssRes.status} fetching imported font CSS`);
+            cssText = await cssRes.text();
           }
+        }
+
+        const blockRegex = /(?:\/\*\s*([^*]+?)\s*\*\/\s*)?@font-face\s*\{([^}]+)\}/gi;
+        const parsedBlocks: Array<{ comment: string; body: string }> = [];
+        let match: RegExpExecArray | null;
+        while ((match = blockRegex.exec(cssText)) !== null) {
+          parsedBlocks.push({
+            comment: (match[1] || '').trim(),
+            body: match[2]
+          });
+        }
+
+        if (parsedBlocks.length === 0) {
+          throw new Error(`No @font-face rules found for ${font.name}.`);
+        }
+
+        // Keep Latin/default blocks (avoid downloading 25+ unused Cyrillic/Greek/Vietnamese subsets when Latin exists)
+        const latinCompatible = parsedBlocks.filter(b => {
+          if (!b.comment) return true;
+          if (/^latin(-ext)?$/i.test(b.comment)) return true;
+          return /unicode-range\s*:[^;]*(U\+0000|U\+0020|U\+0100)/i.test(b.body);
         });
-        if (!cssRes.ok) throw new Error(`HTTP ${cssRes.status} fetching font CSS`);
-        const cssText = await cssRes.text();
+        const selectedBlocks = latinCompatible.length > 0 ? latinCompatible : parsedBlocks;
 
-        // Extract first WOFF2 binary URL from @font-face url(...)
-        const urlMatch = cssText.match(/url\((https:\/\/[^)]+\.woff2[^)]*)\)/i) || 
-                         cssText.match(/url\(['"]?(https:\/\/[^'")]+\.woff2[^'")]*)['"]?\)/i) ||
-                         cssText.match(/url\(['"]?([^'")]+\.(?:woff2|woff|ttf))['"]?\)/i);
+        const urlToPlaceholder = new Map<string, { placeholder: string; format: string }>();
+        const rewrittenBlocks: string[] = [];
 
-        if (urlMatch && urlMatch[1]) {
-          const fontBinaryUrl = urlMatch[1];
-          this.downloadProgress.set(`Fetching WOFF2 font binary from CDN...`);
-          const fontRes = await fetch(fontBinaryUrl);
-          if (!fontRes.ok) throw new Error(`HTTP ${fontRes.status} fetching font binary`);
-          fontBinary = await fontRes.arrayBuffer();
-        } else {
-          // If pure CSS with data: URIs or direct font URL, store the CSS text
-          fontBinary = new TextEncoder().encode(cssText).buffer;
-          mimeType = 'text/css';
+        for (const block of selectedBlocks) {
+          let newBody = block.body;
+          const srcMatch = newBody.match(/src\s*:([^;]+);/i);
+          if (!srcMatch) continue;
+
+          const srcVal = srcMatch[1];
+          const urlEntryRegex = /url\(\s*['"]?([^'")]+)['"]?\s*\)(?:\s*format\(\s*['"]?([^'")]+)['"]?\s*\))?/gi;
+          const candidates: Array<{ rawUrl: string; resolvedUrl: string; format: string; isData: boolean }> = [];
+          let uMatch: RegExpExecArray | null;
+          while ((uMatch = urlEntryRegex.exec(srcVal)) !== null) {
+            const rawUrl = uMatch[1].trim();
+            const fmtHint = (uMatch[2] || '').trim().toLowerCase();
+            if (rawUrl.startsWith('data:')) {
+              candidates.push({ rawUrl, resolvedUrl: rawUrl, format: fmtHint || 'woff2', isData: true });
+            } else {
+              const resolvedUrl = new URL(rawUrl, font.cssUrl).href;
+              const inferredFmt = fmtHint || this.mimeTypeToCssFormat('', resolvedUrl);
+              candidates.push({ rawUrl, resolvedUrl, format: inferredFmt, isData: false });
+            }
+          }
+
+          if (candidates.length === 0) continue;
+
+          // Prefer modern compact WOFF2 over redundant WOFF/TTF fallbacks when present in the same src list
+          const woff2Only = candidates.filter(c => c.format === 'woff2' || /\.woff2(\?|$)/i.test(c.resolvedUrl));
+          const chosen = woff2Only.length > 0 ? woff2Only : [candidates[0]];
+
+          const rewrittenSrcParts: string[] = [];
+          for (const entry of chosen) {
+            if (entry.isData) {
+              rewrittenSrcParts.push(`url('${entry.rawUrl}') format('${entry.format}')`);
+            } else {
+              let ref = urlToPlaceholder.get(entry.resolvedUrl);
+              if (!ref) {
+                const placeholder = `__ELOQUI_FONT_${urlToPlaceholder.size}__`;
+                ref = { placeholder, format: entry.format };
+                urlToPlaceholder.set(entry.resolvedUrl, ref);
+              }
+              rewrittenSrcParts.push(`url('${ref.placeholder}') format('${ref.format}')`);
+            }
+          }
+
+          newBody = newBody.replace(srcMatch[0], `src: ${rewrittenSrcParts.join(', ')};`);
+          rewrittenBlocks.push(`@font-face {\n${newBody.trim()}\n}`);
+        }
+
+        if (rewrittenBlocks.length === 0) {
+          throw new Error(`Could not extract downloadable font files for ${font.name}.`);
+        }
+
+        cssTemplate = rewrittenBlocks.join('\n');
+
+        const urlEntries = Array.from(urlToPlaceholder.entries());
+        let completed = 0;
+        const batchSize = 4;
+
+        for (let i = 0; i < urlEntries.length; i += batchSize) {
+          const batch = urlEntries.slice(i, i + batchSize);
+          const downloadedBatch = await Promise.all(
+            batch.map(async ([assetUrl, ref]) => {
+              const fontRes = await fetch(assetUrl);
+              if (!fontRes.ok) {
+                throw new Error(`HTTP ${fontRes.status} fetching font binary`);
+              }
+              const data = await fontRes.arrayBuffer();
+              if (!data || data.byteLength === 0) {
+                throw new Error('Downloaded font binary was empty');
+              }
+              const mimeType = this.inferMimeTypeFromUrl(assetUrl, fontRes.headers.get('content-type'));
+              completed += 1;
+              this.downloadProgress.set(
+                `Downloading ${font.name} (${completed}/${urlEntries.length} files)...`
+              );
+              return {
+                placeholder: ref.placeholder,
+                mimeType,
+                data
+              } as OfflineFontAsset;
+            })
+          );
+          for (const item of downloadedBatch) {
+            totalBinaryBytes += item.data.byteLength;
+            assets.push(item);
+          }
         }
       }
 
-      if (!fontBinary || fontBinary.byteLength === 0) {
+      if (assets.length === 0 && !cssTemplate.includes('data:')) {
         throw new Error('Could not parse font binary for offline caching');
       }
 
-      // 2. Save binary in IndexedDB
-      if (!this.db) await this.initDatabase();
+      // 2. Save complete offline font bundle in IndexedDB
+      await this.initDatabase();
+      if (!this.db) {
+        throw new Error('Browser IndexedDB storage is unavailable (check Private Browsing or storage permissions).');
+      }
 
-      const record = {
+      const record: OfflineFontRecord = {
         id: font.id,
         name: font.name,
         provider: font.provider,
-        data: fontBinary,
-        size: fontBinary.byteLength,
-        mimeType,
+        category: font.category,
+        family: font.family,
+        cssUrl: font.cssUrl,
+        weights: font.weights,
+        description: font.description,
+        sampleText: font.sampleText,
+        cssTemplate,
+        assets,
+        size: totalBinaryBytes,
         savedAt: Date.now()
       };
 
@@ -440,13 +783,23 @@ export class FontService {
         const store = tx.objectStore(this.OFFLINE_FONTS_STORE);
         const req = store.put(record);
         req.onsuccess = () => resolve();
-        req.onerror = () => reject(req.error);
+        req.onerror = () => reject(req.error || new Error('IndexedDB write failed'));
       });
 
-      // 3. Create blob URL and inject
-      const blob = new Blob([fontBinary], { type: mimeType });
-      const blobUrl = URL.createObjectURL(blob);
-      this.injectCustomFontFace(font.name, blobUrl, font.weights);
+      // 3. Revoke any old blob URLs for this font, remove remote CDN <link>, and inject complete offline @font-face CSS
+      for (const oldUrl of font.offlineBlobUrls || []) {
+        URL.revokeObjectURL(oldUrl);
+      }
+      if (font.offlineBlobUrl && !font.offlineBlobUrls?.includes(font.offlineBlobUrl)) {
+        URL.revokeObjectURL(font.offlineBlobUrl);
+      }
+      const remoteLink = document.getElementById(`font-link-${font.id}`);
+      if (remoteLink) remoteLink.remove();
+
+      const materialized = this.materializeOfflineRecord(record, font.family, font.weights);
+      if (!materialized) {
+        throw new Error('Failed to inject downloaded font stylesheet');
+      }
 
       // 4. Update font state
       this.fonts.update(all => all.map(f => {
@@ -454,43 +807,87 @@ export class FontService {
           return {
             ...f,
             isOffline: true,
-            offlineSize: fontBinary!.byteLength,
-            offlineBlobUrl: blobUrl
+            offlineSize: totalBinaryBytes,
+            offlineBlobUrl: materialized.blobUrl,
+            offlineBlobUrls: materialized.blobUrls
           };
         }
         return f;
       }));
 
-      this.downloadProgress.set(`Saved ${font.name} permanently (${(fontBinary.byteLength / 1024).toFixed(1)} KB)!`);
-      setTimeout(() => this.isDownloading.set(false), 1200);
-
+      const summary = `Saved ${font.name} permanently (${(totalBinaryBytes / 1024).toFixed(1)} KB, ${assets.length} file${assets.length === 1 ? '' : 's'})!`;
+      this.downloadProgress.set(summary);
+      this.remoteFetchStatus.set(summary);
+      setTimeout(() => {
+        if (this.remoteFetchStatus() === summary) {
+          this.remoteFetchStatus.set(null);
+        }
+      }, 3500);
+      this.isDownloading.set(false);
+      this.downloadingFontId.set(null);
     } catch (err: any) {
+      const msg = err?.message || 'Unable to download font for offline use';
       console.error('Failed to download font offline', err);
-      this.downloadProgress.set(`Failed: ${err.message}`);
-      setTimeout(() => this.isDownloading.set(false), 3000);
+      this.downloadError.set(`${font.name}: ${msg}`);
+      this.downloadProgress.set(`Failed: ${msg}`);
+      this.isDownloading.set(false);
+      this.downloadingFontId.set(null);
       throw err;
     }
   }
 
+  private fontsToSingleFamilyTemplate(
+    fontFamily: string,
+    placeholder: string,
+    fmt: string,
+    weights: number[]
+  ): string {
+    return weights
+      .map(
+        w => `
+        @font-face {
+          font-family: '${fontFamily}';
+          font-style: normal;
+          font-weight: ${w};
+          font-display: swap;
+          src: url('${placeholder}') format('${fmt}');
+        }
+      `
+      )
+      .join('\n');
+  }
+
   async removeFontOffline(fontId: string): Promise<void> {
-    if (!this.db) await this.initDatabase();
+    await this.initDatabase();
     try {
-      await new Promise<void>((resolve, reject) => {
-        const tx = this.db!.transaction([this.OFFLINE_FONTS_STORE], 'readwrite');
-        const store = tx.objectStore(this.OFFLINE_FONTS_STORE);
-        const req = store.delete(fontId);
-        req.onsuccess = () => resolve();
-        req.onerror = () => reject(req.error);
-      });
+      if (this.db) {
+        await new Promise<void>((resolve, reject) => {
+          const tx = this.db!.transaction([this.OFFLINE_FONTS_STORE], 'readwrite');
+          const store = tx.objectStore(this.OFFLINE_FONTS_STORE);
+          const req = store.delete(fontId);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      const target = this.fonts().find(f => f.id === fontId);
+      const primaryFamily = target ? this.extractPrimaryFamilyName(target.family, target.name) : undefined;
+      this.removeOfflineStyleTags(fontId, primaryFamily);
 
       this.fonts.update(all => all.map(f => {
         if (f.id === fontId) {
-          if (f.offlineBlobUrl) URL.revokeObjectURL(f.offlineBlobUrl);
+          for (const url of f.offlineBlobUrls || []) {
+            URL.revokeObjectURL(url);
+          }
+          if (f.offlineBlobUrl && !f.offlineBlobUrls?.includes(f.offlineBlobUrl)) {
+            URL.revokeObjectURL(f.offlineBlobUrl);
+          }
           return {
             ...f,
             isOffline: false,
             offlineSize: undefined,
-            offlineBlobUrl: undefined
+            offlineBlobUrl: undefined,
+            offlineBlobUrls: undefined
           };
         }
         return f;

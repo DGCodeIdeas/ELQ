@@ -1,577 +1,867 @@
 import { Component, ChangeDetectionStrategy, inject, Output, EventEmitter, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FontService, FontItem, FontProvider, FontCategory } from '../../services/font.service';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { FontService, FontProvider, FontCategory, FontItem } from '../../services/font.service';
+import {
+  AlertCalloutComponent,
+  ButtonComponent,
+  ContainerComponent,
+  FormFieldComponent,
+  ModalFooterComponent,
+  ModalHeaderComponent,
+  ModalShellComponent,
+  SegmentedTabsComponent,
+  UiSegmentedTab
+} from '../ui';
 
 @Component({
   selector: 'app-font-picker-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule],
-  template: `
-    <div class="fixed inset-0 z-[100] flex items-center justify-center p-2.5 sm:p-4">
-      <!-- Backdrop -->
-      <div class="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity" (click)="close.emit()"></div>
+  imports: [
+    CommonModule,
+    MatIconModule,
+    MatProgressSpinnerModule,
+    ModalShellComponent,
+    ModalHeaderComponent,
+    ModalFooterComponent,
+    SegmentedTabsComponent,
+    ContainerComponent,
+    ButtonComponent,
+    FormFieldComponent,
+    AlertCalloutComponent
+  ],
+  styles: [`
+    .fp-nav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 22px;
+      border: none;
+      background-color: var(--ds-bg-elevated);
+    }
+    .fp-active-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: var(--ds-text-muted);
+    }
+    .fp-active-name {
+      padding: 3px 9px;
+      border-radius: var(--ds-radius-sm);
+      background-color: var(--ds-accent-soft);
+      border: none;
+      color: var(--ds-accent-text);
+      font-weight: 600;
+      max-width: 160px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fp-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .fp-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .fp-search-wrap {
+      position: relative;
+      flex: 1 1 260px;
+      min-width: 0;
+    }
+    .fp-search-icon {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 16px !important;
+      width: 16px !important;
+      height: 16px !important;
+      line-height: 16px !important;
+      color: var(--ds-text-muted);
+      pointer-events: none;
+    }
+    .fp-search-input {
+      width: 100%;
+      padding: 8px 96px 8px 34px;
+      border-radius: var(--ds-radius-md);
+      border: none;
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-primary);
+      font-size: 0.8125rem;
+      transition: background-color 140ms ease, box-shadow 140ms ease;
+    }
+    .fp-search-input::placeholder {
+      color: var(--ds-text-muted);
+    }
+    .fp-search-input:focus {
+      outline: none;
+      background-color: var(--ds-bg-elevated);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .fp-search-fetch {
+      position: absolute;
+      right: 5px;
+      top: 50%;
+      transform: translateY(-50%);
+    }
+    .fp-chip-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+    .fp-filter-btn {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: var(--ds-radius-md);
+      border: none;
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-secondary);
+      font-size: 0.75rem;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .fp-filter-btn:hover {
+      background-color: var(--ds-bg-hover);
+      color: var(--ds-text-primary);
+    }
+    .fp-filter-btn--active {
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+      font-weight: 600;
+    }
+    .fp-remote-bar {
+      padding: 12px 14px;
+      border-radius: var(--ds-radius-lg);
+      background-color: var(--ds-accent-soft);
+      border: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.75rem;
+    }
+    .fp-remote-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--ds-accent-text);
+      font-weight: 600;
+    }
+    .fp-remote-sub {
+      color: var(--ds-text-secondary);
+      font-weight: 400;
+    }
+    .fp-remote-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .fp-font-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 760px) {
+      .fp-font-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    .fp-font-card {
+      padding: 14px;
+      border-radius: var(--ds-radius-lg);
+      border: none;
+      background-color: var(--ds-bg-elevated);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      transition: background-color 140ms ease, box-shadow 140ms ease;
+    }
+    .fp-font-card:hover {
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .fp-font-card--active {
+      background-color: var(--ds-accent-soft);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .fp-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .fp-card-identity {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .fp-font-name {
+      font-size: 0.9375rem;
+      font-weight: 700;
+      color: var(--ds-text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fp-tag {
+      padding: 2px 6px;
+      border-radius: var(--ds-radius-sm);
+      font-size: 0.625rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .fp-tag--google { background-color: var(--ds-danger-soft); color: var(--ds-danger-text); }
+    .fp-tag--bunny { background-color: var(--ds-success-soft); color: var(--ds-success-text); }
+    .fp-tag--fontshare { background-color: var(--ds-info-soft); color: var(--ds-info-text); }
+    .fp-tag--fontsource { background-color: var(--ds-warning-soft); color: var(--ds-warning-text); }
+    .fp-tag--system { background-color: var(--ds-bg-subtle); color: var(--ds-text-secondary); }
+    .fp-tag--custom { background-color: var(--ds-accent-soft); color: var(--ds-accent-text); }
 
-      <!-- Modal Container -->
-      <div class="relative w-full max-w-4xl bg-white dark:bg-[#1f1e1b] text-gray-800 dark:text-[#f3efe6] rounded-2xl shadow-2xl border border-gray-200 dark:border-[#363430] overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
-        
-        <!-- Header -->
-        <div class="px-5 py-3.5 border-b border-gray-100 dark:border-[#363430] flex items-center justify-between bg-gradient-to-r from-[#22211e] via-[#2b2436] to-[#22211e] text-[#faf8f5] shrink-0">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center border border-purple-400/30 shadow-inner font-serif text-lg font-bold">
-              Aa
+    .fp-cat-label {
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+      text-transform: capitalize;
+    }
+    .fp-status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: var(--ds-radius-sm);
+      font-size: 0.625rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .fp-status-chip--offline { background-color: var(--ds-success-soft); color: var(--ds-success-text); }
+    .fp-status-chip--temp { background-color: var(--ds-info-soft); color: var(--ds-info-text); }
+    .fp-status-chip--system { background-color: var(--ds-bg-subtle); color: var(--ds-text-secondary); }
+    .fp-status-text { font-size: 0.625rem; color: var(--ds-text-muted); }
+
+    .fp-card-desc {
+      margin: 4px 0 8px;
+      font-size: 0.71875rem;
+      color: var(--ds-text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fp-sample-box {
+      padding: 10px 12px;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-bg-surface);
+      border: none;
+      color: var(--ds-text-primary);
+      font-size: 0.875rem;
+      line-height: 1.55;
+      user-select: text;
+    }
+    .fp-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border: none;
+      flex-wrap: wrap;
+    }
+    .fp-btn-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .fp-tuner-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 680px) {
+      .fp-tuner-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    .fp-slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 8px 0;
+    }
+    .fp-range {
+      flex: 1 1 auto;
+      accent-color: var(--ds-accent);
+      cursor: pointer;
+    }
+    .fp-preset-links {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 4px;
+    }
+    .fp-preset-link {
+      border: none;
+      background: transparent;
+      color: var(--ds-text-secondary);
+      font-size: 0.71875rem;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    .fp-preset-link:hover {
+      color: var(--ds-accent-text);
+    }
+    .fp-sandbox-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .fp-bundle-card {
+      padding: 14px 16px;
+      border-radius: var(--ds-radius-lg);
+      background-color: var(--ds-accent-soft);
+      border: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .fp-bundle-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .fp-offline-row {
+      padding: 12px 14px;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-bg-elevated);
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .fp-btn-icon {
+      font-size: 15px !important;
+      width: 15px !important;
+      height: 15px !important;
+      line-height: 15px !important;
+    }
+    .fp-custom-wrap {
+      max-width: 34rem;
+      margin-inline: auto;
+      width: 100%;
+    }
+  `],
+  template: `
+    <app-ui-modal-shell maxWidth="4xl" bodyPadding="none" ariaLabel="Typography and Font Studio" (close)="close.emit()">
+      <app-ui-modal-header
+        eyebrow="Multi-Source & Offline"
+        title="Typography & Font Studio"
+        subtitle="Google Fonts, Bunny, Fontshare, Fontsource & permanent offline font storage"
+        tone="elevated"
+        (close)="close.emit()"
+      >
+        <div modal-icon class="m3-dialog-icon m3-dialog-icon--primary eloqui-display" style="font-size: 1.125rem; font-weight: 700;">
+          Aa
+        </div>
+      </app-ui-modal-header>
+
+      <div class="fp-nav-bar">
+        <app-ui-segmented-tabs
+          [tabs]="tabItems()"
+          [activeId]="activeTab()"
+          size="sm"
+          ariaLabel="Typography Studio Sections"
+          (activeIdChange)="onTabChange($event)"
+        ></app-ui-segmented-tabs>
+
+        <div class="fp-active-pill">
+          <span>Active:</span>
+          <span class="fp-active-name">{{ fontService.activeBodyFont().name }}</span>
+        </div>
+      </div>
+
+      <div class="m3-dialog-body custom-scrollbar">
+        <!-- ================= TAB 1: FONT CATALOG ================= -->
+        @if (activeTab() === 'catalog') {
+          <div class="fp-stack">
+            <div class="fp-toolbar">
+              <div class="fp-search-wrap">
+                <mat-icon fontSet="material-symbols-rounded" class="fp-search-icon">search</mat-icon>
+                <input
+                  type="text"
+                  [value]="fontService.searchQuery()"
+                  (input)="fontService.searchQuery.set($any($event.target).value)"
+                  placeholder="Search by font name (e.g. Spectral, Caveat, Roboto, Oswald)..."
+                  class="fp-search-input"
+                />
+                @if (fontService.searchQuery().trim().length > 2) {
+                  <div class="fp-search-fetch">
+                    <app-ui-button variant="primary" size="xs" (click)="loadSearchedFontFromRemote()">
+                      Fetch Font
+                    </app-ui-button>
+                  </div>
+                }
+              </div>
+
+              <div class="fp-chip-strip no-scrollbar">
+                @for (prov of providers; track prov.id) {
+                  <button
+                    type="button"
+                    (click)="fontService.selectedProviderFilter.set(prov.id)"
+                    class="ds-focus-ring fp-filter-btn"
+                    [class.fp-filter-btn--active]="fontService.selectedProviderFilter() === prov.id"
+                  >
+                    {{ prov.label }}
+                  </button>
+                }
+              </div>
             </div>
-            <div>
-              <div class="flex items-center gap-2">
-                <h2 class="text-base font-bold text-[#faf8f5] tracking-tight">Typography & Font Studio</h2>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-500/30 text-purple-200 border border-purple-400/30">
-                  Multi-Source & Offline
+
+            <div class="fp-remote-bar">
+              <div class="fp-remote-info">
+                <mat-icon fontSet="material-symbols-rounded" class="fp-btn-icon">cloud_download</mat-icon>
+                <span>Remote Registries:</span>
+                <span class="fp-remote-sub">Google Fonts, Bunny Fonts, Fontshare &amp; Fontsource</span>
+              </div>
+
+              <div class="fp-remote-actions">
+                <app-ui-button
+                  variant="primary"
+                  size="xs"
+                  title="Load more fonts from the active remote site into your local catalog"
+                  (click)="triggerRemoteFetch(fontService.selectedProviderFilter())"
+                >
+                  <mat-icon fontSet="material-symbols-rounded" class="fp-btn-icon">download</mat-icon>
+                  <span>Load Remote List</span>
+                </app-ui-button>
+
+                <app-ui-button
+                  variant="secondary"
+                  size="xs"
+                  title="Scan fonts installed directly on your Mac, Windows, or Linux system"
+                  (click)="fontService.queryLocalSystemFonts()"
+                >
+                  <mat-icon fontSet="material-symbols-rounded" class="fp-btn-icon">desktop_windows</mat-icon>
+                  <span>Scan OS Fonts</span>
+                </app-ui-button>
+              </div>
+            </div>
+
+            @if (fontService.remoteFetchStatus()) {
+              <app-ui-alert-callout tone="success" [compact]="true" [description]="fontService.remoteFetchStatus() || ''"></app-ui-alert-callout>
+            }
+
+            @if (fontService.isDownloading()) {
+              <app-ui-alert-callout tone="accent" [compact]="true" [hasCustomIcon]="true" [description]="fontService.downloadProgress() || 'Downloading font assets...'">
+                <mat-spinner callout-icon diameter="16" strokeWidth="2.5"></mat-spinner>
+              </app-ui-alert-callout>
+            }
+
+            @if (fontService.downloadError()) {
+              <app-ui-alert-callout
+                tone="danger"
+                [compact]="true"
+                title="Offline Font Download Failed"
+                [description]="fontService.downloadError()!"
+              >
+                <div callout-actions>
+                  <app-ui-button variant="ghost" size="xs" (click)="fontService.clearDownloadError()">
+                    Dismiss
+                  </app-ui-button>
+                </div>
+              </app-ui-alert-callout>
+            }
+
+            <div class="fp-chip-strip no-scrollbar">
+              <span class="m3-section-label" style="margin: 0 4px 0 0;">Style:</span>
+              @for (cat of categories; track cat.id) {
+                <button
+                  type="button"
+                  (click)="fontService.selectedCategoryFilter.set(cat.id)"
+                  class="ds-focus-ring fp-filter-btn"
+                  [class.fp-filter-btn--active]="fontService.selectedCategoryFilter() === cat.id"
+                >
+                  {{ cat.label }}
+                </button>
+              }
+            </div>
+
+            <div class="fp-font-grid">
+              @for (font of fontService.filteredFonts(); track font.id) {
+                <div
+                  class="fp-font-card"
+                  [class.fp-font-card--active]="font.id === fontService.settings().bodyFontId"
+                >
+                  <div>
+                    <div class="fp-card-head">
+                      <div class="fp-card-identity">
+                        <span class="fp-font-name" [style.fontFamily]="font.family">{{ font.name }}</span>
+                        <span [class]="'fp-tag ' + getProviderBadgeClass(font.provider)">{{ font.provider }}</span>
+                        <span class="fp-cat-label">{{ font.category }}</span>
+                      </div>
+
+                      <div>
+                        @if (font.provider === 'system') {
+                          <span class="fp-status-chip fp-status-chip--system">System (0 KB)</span>
+                        } @else if (font.isOffline) {
+                          <span class="fp-status-chip fp-status-chip--offline" title="Stored in IndexedDB for offline writing">
+                            <mat-icon fontSet="material-symbols-rounded" style="font-size: 12px; width: 12px; height: 12px; line-height: 12px;">check</mat-icon>
+                            <span>Offline ({{ (font.offlineSize || 0) / 1024 | number:'1.0-0' }} KB)</span>
+                          </span>
+                        } @else if (font.isTempCached) {
+                          <span class="fp-status-chip fp-status-chip--temp" title="Cached in browser session memory">Temp Cached</span>
+                        } @else {
+                          <span class="fp-status-text">Remote CDN</span>
+                        }
+                      </div>
+                    </div>
+
+                    <p class="fp-card-desc">{{ font.description }}</p>
+
+                    <div class="fp-sample-box" [style.fontFamily]="font.family">
+                      {{ font.sampleText || 'The quiet lantern flickered against the damp stone of the harbor.' }}
+                    </div>
+                  </div>
+
+                  <div class="fp-card-foot">
+                    <div class="fp-btn-group">
+                      <app-ui-button
+                        [variant]="font.id === fontService.settings().bodyFontId ? 'primary' : 'secondary'"
+                        size="xs"
+                        (click)="fontService.setBodyFont(font)"
+                      >
+                        {{ font.id === fontService.settings().bodyFontId ? 'Body Active' : 'Use as Body' }}
+                      </app-ui-button>
+
+                      <app-ui-button
+                        [variant]="font.id === fontService.settings().headingFontId ? 'primary' : 'ghost'"
+                        size="xs"
+                        (click)="fontService.setHeadingFont(font)"
+                      >
+                        {{ font.id === fontService.settings().headingFontId ? 'Headings Active' : 'Heading' }}
+                      </app-ui-button>
+                    </div>
+
+                    @if (font.provider !== 'system') {
+                      <div class="fp-btn-group">
+                        @if (!font.isOffline && !font.isTempCached) {
+                          <app-ui-button
+                            variant="outline"
+                            size="xs"
+                            title="Temporarily cache stylesheet in browser session"
+                            (click)="fontService.saveFontTemporaryCache(font)"
+                          >
+                            Temp Cache
+                          </app-ui-button>
+                        }
+
+                        @if (font.isOffline) {
+                          <app-ui-button
+                            variant="danger"
+                            size="xs"
+                            [iconOnly]="true"
+                            ariaLabel="Delete from offline storage"
+                            title="Delete from offline storage"
+                            (click)="fontService.removeFontOffline(font.id)"
+                          >
+                            <mat-icon fontSet="material-symbols-rounded" class="fp-btn-icon">delete</mat-icon>
+                          </app-ui-button>
+                        } @else {
+                          <app-ui-button
+                            variant="subtle"
+                            size="xs"
+                            [loading]="fontService.downloadingFontId() === font.id"
+                            [disabled]="fontService.isDownloading()"
+                            title="Download WOFF2 font files to IndexedDB for offline writing"
+                            (click)="downloadFontOffline(font)"
+                          >
+                            @if (fontService.downloadingFontId() !== font.id) {
+                              <mat-icon fontSet="material-symbols-rounded" class="fp-btn-icon">download</mat-icon>
+                            }
+                            <span>{{ fontService.downloadingFontId() === font.id ? 'Downloading...' : 'Download Offline' }}</span>
+                          </app-ui-button>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+
+            @if (fontService.filteredFonts().length === 0) {
+              <app-ui-container surface="elevated" padding="lg" radius="lg" border="subtle">
+                <div style="text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px;">
+                  <p class="m3-body-text">No fonts match "{{ fontService.searchQuery() }}" in the current catalog filter.</p>
+                  <app-ui-button variant="primary" size="sm" (click)="loadSearchedFontFromRemote()">
+                    Query &amp; Add "{{ fontService.searchQuery() }}" from Google Fonts
+                  </app-ui-button>
+                </div>
+              </app-ui-container>
+            }
+          </div>
+        }
+
+        <!-- ================= TAB 2: TYPOGRAPHY TUNER ================= -->
+        @if (activeTab() === 'tuner') {
+          <div class="fp-stack">
+            <div class="fp-tuner-grid">
+              <app-ui-container surface="elevated" padding="md" radius="lg" border="subtle">
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                  <span class="m3-field-label">Editor Font Size</span>
+                  <span class="eloqui-mono" style="font-size: 0.78125rem; font-weight: 700; color: var(--ds-accent-text);">
+                    {{ fontService.settings().fontSize }}px
+                  </span>
+                </div>
+                <div class="fp-slider-row">
+                  <span class="eloqui-mono" style="font-size: 0.75rem; color: var(--ds-text-muted);">14</span>
+                  <input
+                    type="range"
+                    min="14"
+                    max="24"
+                    step="1"
+                    [value]="fontService.settings().fontSize"
+                    (input)="fontService.setFontSize(+$any($event.target).value)"
+                    class="fp-range"
+                    aria-label="Editor font size"
+                  />
+                  <span class="eloqui-mono" style="font-size: 0.75rem; color: var(--ds-text-muted);">24</span>
+                </div>
+                <div class="fp-preset-links">
+                  <button type="button" (click)="fontService.setFontSize(15)" class="fp-preset-link">Compact (15px)</button>
+                  <button type="button" (click)="fontService.setFontSize(17)" class="fp-preset-link" style="font-weight: 600;">Standard (17px)</button>
+                  <button type="button" (click)="fontService.setFontSize(20)" class="fp-preset-link">Spacious (20px)</button>
+                </div>
+              </app-ui-container>
+
+              <app-ui-container surface="elevated" padding="md" radius="lg" border="subtle">
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                  <span class="m3-field-label">Line Height (Leading)</span>
+                  <span class="eloqui-mono" style="font-size: 0.78125rem; font-weight: 700; color: var(--ds-accent-text);">
+                    {{ fontService.settings().lineHeight }}
+                  </span>
+                </div>
+                <div class="fp-slider-row">
+                  <span class="eloqui-mono" style="font-size: 0.75rem; color: var(--ds-text-muted);">1.4</span>
+                  <input
+                    type="range"
+                    min="1.4"
+                    max="2.3"
+                    step="0.05"
+                    [value]="fontService.settings().lineHeight"
+                    (input)="fontService.setLineHeight(+$any($event.target).value)"
+                    class="fp-range"
+                    aria-label="Line height"
+                  />
+                  <span class="eloqui-mono" style="font-size: 0.75rem; color: var(--ds-text-muted);">2.3</span>
+                </div>
+                <div class="fp-preset-links">
+                  <button type="button" (click)="fontService.setLineHeight(1.5)" class="fp-preset-link">Tight (1.5)</button>
+                  <button type="button" (click)="fontService.setLineHeight(1.75)" class="fp-preset-link" style="font-weight: 600;">Literary (1.75)</button>
+                  <button type="button" (click)="fontService.setLineHeight(2.0)" class="fp-preset-link">Double (2.0)</button>
+                </div>
+              </app-ui-container>
+            </div>
+
+            <app-ui-container surface="surface" padding="md" radius="lg" border="subtle">
+              <div class="fp-sandbox-head">
+                <span class="m3-section-label" style="margin: 0;">Live Reading Sandbox</span>
+                <span style="font-size: 0.75rem; color: var(--ds-text-secondary);">
+                  Body: <strong style="color: var(--ds-accent-text);">{{ fontService.activeBodyFont().name }}</strong> ·
+                  Heading: <strong style="color: var(--ds-info-text);">{{ fontService.activeHeadingFont().name }}</strong>
                 </span>
               </div>
-              <p class="text-xs text-purple-200/90">Google Fonts, Bunny, Fontshare, Fontsource & 100% permanent offline downloads</p>
-            </div>
+
+              <h3
+                style="margin: 0 0 10px; font-size: 1.375rem; font-weight: 700; color: var(--ds-text-primary);"
+                [style.fontFamily]="fontService.activeHeadingFontFamily()"
+              >
+                Chapter VII: The Obsidian Scriptorium
+              </h3>
+              <p
+                style="margin: 0; color: var(--ds-text-primary);"
+                [style.fontFamily]="fontService.activeFontFamily()"
+                [style.fontSize]="fontService.activeFontSize()"
+                [style.lineHeight]="fontService.activeLineHeight()"
+              >
+                The ancient parchment felt cool beneath her fingertips. Across the high vault of the reading hall, rain tapped gently against leaded glass, casting ripples of shadow over rows of vellum folios. Every word written in solitude became a sovereign sanctuary against the clamor of the outside world.
+              </p>
+            </app-ui-container>
           </div>
-          
-          <button 
-            (click)="close.emit()" 
-            class="p-2 text-white/75 hover:text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
-            title="Close modal (Esc)"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"/>
-              <line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
-        </div>
+        }
 
-        <!-- Navigation Tabs -->
-        <div class="px-4 sm:px-6 pt-3 pb-1.5 border-b border-gray-200 dark:border-[#363430] bg-gray-50/80 dark:bg-[#22211e] flex items-center justify-between overflow-x-auto custom-scrollbar shrink-0 gap-2">
-          <div class="flex items-center gap-2">
-            <button 
-              (click)="activeTab.set('catalog')"
-              [class]="'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer border ' + 
-                (activeTab() === 'catalog' 
-                  ? 'bg-purple-600 text-white border-purple-600 shadow-xs' 
-                  : 'bg-white dark:bg-[#272522] text-gray-700 dark:text-[#d6d0c4] border-gray-200 dark:border-[#423f38] hover:bg-gray-100 dark:hover:bg-[#2e2c28]')"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
-              <span>Font Catalog ({{ fontService.fonts().length }})</span>
-            </button>
-
-            <button 
-              (click)="activeTab.set('tuner')"
-              [class]="'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer border ' + 
-                (activeTab() === 'tuner' 
-                  ? 'bg-purple-600 text-white border-purple-600 shadow-xs' 
-                  : 'bg-white dark:bg-[#272522] text-gray-700 dark:text-[#d6d0c4] border-gray-200 dark:border-[#423f38] hover:bg-gray-100 dark:hover:bg-[#2e2c28]')"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></svg>
-              <span>Typography Tuner</span>
-            </button>
-
-            <button 
-              (click)="activeTab.set('offline')"
-              [class]="'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer border ' + 
-                (activeTab() === 'offline' 
-                  ? 'bg-purple-600 text-white border-purple-600 shadow-xs' 
-                  : 'bg-white dark:bg-[#272522] text-gray-700 dark:text-[#d6d0c4] border-gray-200 dark:border-[#423f38] hover:bg-gray-100 dark:hover:bg-[#2e2c28]')"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span>Offline Fonts ({{ fontService.offlineFontsList().length }})</span>
-            </button>
-
-            <button 
-              (click)="activeTab.set('custom')"
-              [class]="'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer border ' + 
-                (activeTab() === 'custom' 
-                  ? 'bg-purple-600 text-white border-purple-600 shadow-xs' 
-                  : 'bg-white dark:bg-[#272522] text-gray-700 dark:text-[#d6d0c4] border-gray-200 dark:border-[#423f38] hover:bg-gray-100 dark:hover:bg-[#2e2c28]')"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              <span>Add Custom Font</span>
-            </button>
-          </div>
-
-          <!-- Active font badge -->
-          <div class="hidden md:flex items-center gap-2 text-xs shrink-0">
-            <span class="text-gray-500 dark:text-[#b5aea2] font-medium">Active:</span>
-            <span class="px-2 py-0.5 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-bold border border-purple-200 dark:border-purple-800/70 truncate max-w-[140px]">
-              {{ fontService.activeBodyFont().name }}
-            </span>
-          </div>
-        </div>
-
-        <!-- Tab Content Body -->
-        <div class="overflow-y-auto p-4 sm:p-6 space-y-4 flex-1 bg-[#fcfcfb] dark:bg-[#1a1917] custom-scrollbar">
-
-          <!-- ================= TAB 1: FONT CATALOG & REMOTE EXPLORER ================= -->
-          @if (activeTab() === 'catalog') {
-            <div class="space-y-3.5 animate-in fade-in duration-150">
-              
-              <!-- Search & Filters Toolbar -->
-              <div class="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center justify-between">
-                
-                <!-- Search input with dynamic Google Font adder -->
-                <div class="relative flex-1">
-                  <input 
-                    type="text" 
-                    [value]="fontService.searchQuery()" 
-                    (input)="fontService.searchQuery.set($any($event.target).value)" 
-                    placeholder="Search by font name (e.g. Spectral, Caveat, Roboto, Oswald)..."
-                    class="w-full pl-9 pr-24 py-2 text-xs bg-white dark:bg-[#272522] border border-gray-200 dark:border-[#423f38] rounded-xl outline-none focus:border-purple-500 text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] shadow-2xs"
-                  />
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="absolute left-3 top-2.5 text-gray-400 dark:text-[#a8a195]">
-                    <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-                  </svg>
-                  
-                  @if (fontService.searchQuery().trim().length > 2) {
-                    <button 
-                      (click)="loadSearchedFontFromRemote()"
-                      class="absolute right-1.5 top-1 px-2 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-[10px] font-bold shadow-2xs cursor-pointer flex items-center gap-1"
-                      title="Fetch and inject this font directly from Google Fonts"
-                    >
-                      <span>Fetch Font</span>
-                    </button>
-                  }
-                </div>
-
-                <!-- Provider Filter -->
-                <div class="flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
-                  @for (prov of providers; track prov.id) {
-                    <button 
-                      (click)="fontService.selectedProviderFilter.set(prov.id)"
-                      [class]="'px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer ' + 
-                        (fontService.selectedProviderFilter() === prov.id 
-                          ? 'bg-purple-100 dark:bg-purple-950/70 border-purple-300 dark:border-purple-700 text-purple-800 dark:text-purple-200' 
-                          : 'bg-white dark:bg-[#22211e] border-gray-200 dark:border-[#363430] text-gray-600 dark:text-[#d6d0c4] hover:bg-gray-50 dark:hover:bg-[#2e2c28]')"
-                    >
-                      {{ prov.label }}
-                    </button>
-                  }
-                </div>
-              </div>
-
-              <!-- Remote Loader Action Bar -->
-              <div class="p-3 bg-gradient-to-r from-purple-50/70 dark:from-purple-950/40 via-indigo-50/50 dark:via-indigo-950/30 to-purple-50/70 dark:to-purple-950/40 rounded-xl border border-purple-200/80 dark:border-purple-800/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div class="flex items-center gap-2">
-                  <span class="w-2 h-2 rounded-full bg-purple-500 animate-pulse"></span>
-                  <span class="text-purple-900 dark:text-purple-200 font-semibold text-[11px]">
-                    Remote Registry Integrations:
-                  </span>
-                  <span class="text-purple-700 dark:text-purple-300 text-[11px] hidden sm:inline">
-                    Google Fonts, Bunny Fonts, Fontshare & Fontsource
-                  </span>
-                </div>
-
-                <div class="flex items-center gap-1.5">
-                  <button 
-                    (click)="triggerRemoteFetch(fontService.selectedProviderFilter())"
-                    class="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-[11px] font-bold shadow-2xs flex items-center gap-1 cursor-pointer transition-all"
-                    title="Load more fonts from the active remote site into your local catalog"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    <span>Load Remote List</span>
-                  </button>
-
-                  <button 
-                    (click)="fontService.queryLocalSystemFonts()"
-                    class="px-2.5 py-1 bg-white dark:bg-[#272522] border border-purple-200 dark:border-purple-700 hover:bg-purple-50 dark:hover:bg-[#2e2c28] text-purple-900 dark:text-purple-200 rounded-lg text-[11px] font-semibold shadow-2xs flex items-center gap-1 cursor-pointer transition-all"
-                    title="Scan fonts installed directly on your Mac, Windows, or Linux system"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
-                    <span>Scan OS Fonts</span>
-                  </button>
-                </div>
-              </div>
-
-              <!-- Remote Fetch or Download progress feedback -->
-              @if (fontService.remoteFetchStatus()) {
-                <div class="p-2.5 bg-emerald-50 dark:bg-emerald-950/60 rounded-xl border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2 animate-in fade-in">
-                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                  <span>{{ fontService.remoteFetchStatus() }}</span>
-                </div>
-              }
-
-              @if (fontService.isDownloading()) {
-                <div class="p-2.5 bg-purple-50 dark:bg-purple-950/60 rounded-xl border border-purple-200 dark:border-purple-800 text-xs font-medium text-purple-900 dark:text-purple-200 flex items-center gap-2.5 animate-in fade-in">
-                  <span class="animate-spin text-purple-600">⚙</span>
-                  <span>{{ fontService.downloadProgress() }}</span>
-                </div>
-              }
-
-              <!-- Category Chips -->
-              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                <span class="text-[11px] font-bold text-gray-500 dark:text-[#b5aea2] uppercase tracking-wider mr-1">Style:</span>
-                @for (cat of categories; track cat.id) {
-                  <button 
-                    (click)="fontService.selectedCategoryFilter.set(cat.id)"
-                    [class]="'px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-all cursor-pointer ' + 
-                      (fontService.selectedCategoryFilter() === cat.id 
-                        ? 'bg-slate-900 dark:bg-[#f3efe6] text-white dark:text-[#1a1917] font-bold' 
-                        : 'bg-gray-100 dark:bg-[#272522] text-gray-600 dark:text-[#d6d0c4] hover:bg-gray-200 dark:hover:bg-[#2e2c28]')"
-                  >
-                    {{ cat.label }}
-                  </button>
-                }
-              </div>
-
-              <!-- Fonts Grid -->
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                @for (font of fontService.filteredFonts(); track font.id) {
-                  <div 
-                    class="p-3.5 rounded-2xl border transition-all bg-white dark:bg-[#22211e] border-gray-200 dark:border-[#363430] hover:border-purple-300 dark:hover:border-purple-700 shadow-2xs flex flex-col justify-between gap-2.5"
-                    [class.ring-2]="font.id === fontService.settings().bodyFontId"
-                    [class.ring-purple-600]="font.id === fontService.settings().bodyFontId"
-                  >
-                    <div>
-                      <!-- Card Header -->
-                      <div class="flex items-center justify-between gap-2 mb-1">
-                        <div class="flex items-center gap-2 min-w-0">
-                          <span class="text-sm font-bold text-gray-900 dark:text-[#faf8f5] truncate" [style.fontFamily]="font.family">
-                            {{ font.name }}
-                          </span>
-                          <span [class]="'text-[9px] font-bold px-1.5 py-0.2 rounded uppercase ' + getProviderBadgeClass(font.provider)">
-                            {{ font.provider }}
-                          </span>
-                          <span class="text-[10px] text-gray-400 dark:text-[#a8a195] capitalize">
-                            {{ font.category }}
-                          </span>
-                        </div>
-
-                        <!-- Offline / Cache status badge -->
-                        <div class="flex items-center gap-1.5 shrink-0">
-                          @if (font.provider === 'system') {
-                            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#2e2c28] text-slate-700 dark:text-[#d6d0c4]">
-                              System (0 KB)
-                            </span>
-                          } @else if (font.isOffline) {
-                            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 flex items-center gap-1" title="Stored in IndexedDB for 100% offline writing">
-                              <svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-                              Offline ({{ (font.offlineSize || 0) / 1024 | number:'1.0-0' }} KB)
-                            </span>
-                          } @else if (font.isTempCached) {
-                            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300" title="Cached in browser memory session">
-                              Temp Cached
-                            </span>
-                          } @else {
-                            <span class="text-[9px] text-gray-400 dark:text-[#a8a195]">
-                              Remote CDN
-                            </span>
-                          }
-                        </div>
-                      </div>
-
-                      <p class="text-[11px] text-gray-500 dark:text-[#b5aea2] line-clamp-1 mb-1.5">
-                        {{ font.description }}
-                      </p>
-
-                      <!-- Live Editable / Preview Canvas -->
-                      <div 
-                        class="p-2.5 bg-gray-50 dark:bg-[#1a1917] rounded-xl text-gray-900 dark:text-[#f3efe6] text-sm leading-relaxed border border-gray-100 dark:border-[#363430] transition-all select-text"
-                        [style.fontFamily]="font.family"
-                      >
-                        {{ font.sampleText || 'The quiet lantern flickered against the damp stone of the harbor.' }}
-                      </div>
-                    </div>
-
-                    <!-- Actions Bar -->
-                    <div class="flex items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-[#363430] text-xs">
-                      
-                      <!-- Set as Body / Heading -->
-                      <div class="flex items-center gap-1.5">
-                        <button 
-                          (click)="fontService.setBodyFont(font)"
-                          [class]="'px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ' + 
-                            (font.id === fontService.settings().bodyFontId 
-                              ? 'bg-purple-600 text-white shadow-xs' 
-                              : 'bg-gray-100 dark:bg-[#272522] text-gray-700 dark:text-[#f3efe6] hover:bg-gray-200 dark:hover:bg-[#2e2c28]')"
-                        >
-                          {{ font.id === fontService.settings().bodyFontId ? '✓ Body Font' : 'Use as Body' }}
-                        </button>
-
-                        <button 
-                          (click)="fontService.setHeadingFont(font)"
-                          [class]="'px-2 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer ' + 
-                            (font.id === fontService.settings().headingFontId 
-                              ? 'bg-indigo-600 text-white shadow-xs font-bold' 
-                              : 'text-gray-600 dark:text-[#d6d0c4] hover:bg-gray-100 dark:hover:bg-[#2e2c28]')"
-                        >
-                          {{ font.id === fontService.settings().headingFontId ? '✓ Headings' : 'Heading' }}
-                        </button>
-                      </div>
-
-                      <!-- Cache & Offline download buttons -->
-                      @if (font.provider !== 'system') {
-                        <div class="flex items-center gap-1">
-                          @if (!font.isOffline && !font.isTempCached) {
-                            <button 
-                              (click)="fontService.saveFontTemporaryCache(font)"
-                              class="px-2 py-1 rounded-lg bg-gray-50 dark:bg-[#272522] hover:bg-gray-100 dark:hover:bg-[#2e2c28] text-gray-700 dark:text-[#d6d0c4] text-[11px] font-medium border border-gray-200 dark:border-[#423f38] cursor-pointer"
-                              title="Temporarily cache stylesheet in browser session"
-                            >
-                              Temp Cache
-                            </button>
-                          }
-
-                          @if (font.isOffline) {
-                            <button 
-                              (click)="fontService.removeFontOffline(font.id)"
-                              class="p-1.5 text-gray-400 dark:text-[#a8a195] hover:text-red-500 dark:hover:text-red-300 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
-                              title="Delete from offline storage"
-                            >
-                              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                            </button>
-                          } @else {
-                            <button 
-                              (click)="fontService.saveFontOffline(font)"
-                              class="px-2 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/70 text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                              title="Download WOFF2 binary to IndexedDB for 100% offline writing"
-                            >
-                              <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                              <span>Download Offline</span>
-                            </button>
-                          }
-                        </div>
-                      }
-
-                    </div>
-                  </div>
-                }
-              </div>
-
-              @if (fontService.filteredFonts().length === 0) {
-                <div class="p-8 text-center text-xs text-gray-500 dark:text-[#b5aea2] space-y-2">
-                  <p>No fonts match "{{ fontService.searchQuery() }}" in the current catalog filter.</p>
-                  <button 
-                    (click)="loadSearchedFontFromRemote()" 
-                    class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer"
-                  >
-                    Query & Add "{{ fontService.searchQuery() }}" from Google Fonts
-                  </button>
-                </div>
-              }
-
-            </div>
-          }
-
-          <!-- ================= TAB 2: TYPOGRAPHY TUNER ================= -->
-          @if (activeTab() === 'tuner') {
-            <div class="space-y-5 animate-in fade-in duration-150">
-              
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                
-                <!-- Font Size -->
-                <div class="p-4 bg-white dark:bg-[#22211e] rounded-2xl border border-gray-200 dark:border-[#363430] space-y-2">
-                  <div class="flex items-center justify-between">
-                    <label class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">Editor Font Size</label>
-                    <span class="text-xs font-mono font-bold text-purple-600 dark:text-purple-300">
-                      {{ fontService.settings().fontSize }}px
-                    </span>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <span class="text-xs text-gray-500 dark:text-[#b5aea2]">14</span>
-                    <input 
-                      type="range" 
-                      min="14" 
-                      max="24" 
-                      step="1"
-                      [value]="fontService.settings().fontSize" 
-                      (input)="fontService.setFontSize(+$any($event.target).value)" 
-                      class="flex-1 accent-purple-500 cursor-pointer"
-                    />
-                    <span class="text-xs text-gray-500 dark:text-[#b5aea2]">24</span>
-                  </div>
-                  <div class="flex justify-between text-[11px] pt-1">
-                    <button (click)="fontService.setFontSize(15)" class="text-gray-500 dark:text-[#d6d0c4] hover:text-purple-600 dark:hover:text-purple-300 cursor-pointer">Compact (15px)</button>
-                    <button (click)="fontService.setFontSize(17)" class="text-gray-500 dark:text-[#d6d0c4] hover:text-purple-600 dark:hover:text-purple-300 font-bold cursor-pointer">Standard (17px)</button>
-                    <button (click)="fontService.setFontSize(20)" class="text-gray-500 dark:text-[#d6d0c4] hover:text-purple-600 dark:hover:text-purple-300 cursor-pointer">Spacious (20px)</button>
-                  </div>
-                </div>
-
-                <!-- Line Height -->
-                <div class="p-4 bg-white dark:bg-[#22211e] rounded-2xl border border-gray-200 dark:border-[#363430] space-y-2">
-                  <div class="flex items-center justify-between">
-                    <label class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">Line Height (Leading)</label>
-                    <span class="text-xs font-mono font-bold text-purple-600 dark:text-purple-300">
-                      {{ fontService.settings().lineHeight }}
-                    </span>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <span class="text-xs text-gray-500 dark:text-[#b5aea2]">1.4</span>
-                    <input 
-                      type="range" 
-                      min="1.4" 
-                      max="2.3" 
-                      step="0.05"
-                      [value]="fontService.settings().lineHeight" 
-                      (input)="fontService.setLineHeight(+$any($event.target).value)" 
-                      class="flex-1 accent-purple-500 cursor-pointer"
-                    />
-                    <span class="text-xs text-gray-500 dark:text-[#b5aea2]">2.3</span>
-                  </div>
-                  <div class="flex justify-between text-[11px] pt-1">
-                    <button (click)="fontService.setLineHeight(1.5)" class="text-gray-500 dark:text-[#d6d0c4] hover:text-purple-600 dark:hover:text-purple-300 cursor-pointer">Tight (1.5)</button>
-                    <button (click)="fontService.setLineHeight(1.75)" class="text-gray-500 dark:text-[#d6d0c4] hover:text-purple-600 dark:hover:text-purple-300 font-bold cursor-pointer">Literary (1.75)</button>
-                    <button (click)="fontService.setLineHeight(2.0)" class="text-gray-500 dark:text-[#d6d0c4] hover:text-purple-600 dark:hover:text-purple-300 cursor-pointer">Double-spaced (2.0)</button>
-                  </div>
-                </div>
-
-              </div>
-
-              <!-- Live Typography Preview Sandbox -->
-              <div class="p-5 bg-white dark:bg-[#22211e] rounded-2xl border border-gray-200 dark:border-[#363430] shadow-sm space-y-3">
-                <div class="flex items-center justify-between">
-                  <div class="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-[#b5aea2]">Live Reading Sandbox</div>
-                  <div class="text-[11px] text-gray-500 dark:text-[#d6d0c4]">
-                    Body: <span class="font-bold text-purple-600 dark:text-purple-300">{{ fontService.activeBodyFont().name }}</span> | 
-                    Heading: <span class="font-bold text-indigo-600 dark:text-indigo-300">{{ fontService.activeHeadingFont().name }}</span>
-                  </div>
-                </div>
-
-                <h3 
-                  class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-[#faf8f5]"
-                  [style.fontFamily]="fontService.activeHeadingFontFamily()"
-                >
-                  Chapter VII: The Obsidian Scriptorium
-                </h3>
-                <p 
-                  class="text-gray-800 dark:text-[#f3efe6] leading-relaxed"
-                  [style.fontFamily]="fontService.activeFontFamily()"
-                  [style.fontSize]="fontService.activeFontSize()"
-                  [style.lineHeight]="fontService.activeLineHeight()"
-                >
-                  The ancient parchment felt cool beneath her fingertips. Across the high vault of the reading hall, rain tapped gently against leaded glass, casting ripples of shadow over rows of vellum folios. Every word written in solitude became a sovereign sanctuary against the clamor of the outside world.
-                </p>
-              </div>
-
-            </div>
-          }
-
-          <!-- ================= TAB 3: OFFLINE STORAGE ================= -->
-          @if (activeTab() === 'offline') {
-            <div class="space-y-4 animate-in fade-in duration-150">
-              
-              <div class="p-4 bg-white dark:bg-[#22211e] rounded-2xl border border-gray-200 dark:border-[#363430] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <!-- ================= TAB 3: OFFLINE STORAGE ================= -->
+        @if (activeTab() === 'offline') {
+          <div class="fp-stack">
+            <app-ui-container surface="elevated" padding="md" radius="lg" border="subtle">
+              <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
                 <div>
-                  <h3 class="text-xs font-bold text-gray-900 dark:text-[#faf8f5] uppercase tracking-wider">Permanent Offline Font Storage</h3>
-                  <p class="text-[11px] text-gray-500 dark:text-[#b5aea2]">
-                    Fonts stored locally in IndexedDB are available 100% offline without network requests or external CDN dependencies.
+                  <div class="m3-field-label">Permanent Offline Font Storage</div>
+                  <p class="m3-body-text" style="font-size: 0.75rem;">
+                    Fonts stored locally in IndexedDB remain available offline without external CDN requests.
                   </p>
                 </div>
-                <div class="flex items-center gap-2">
-                  <span class="text-xs font-mono font-bold px-2 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/70">
-                    {{ (fontService.totalOfflineStorageBytes() / 1024) | number:'1.0-1' }} KB used
-                  </span>
+                <span class="fp-active-name eloqui-mono">
+                  {{ (fontService.totalOfflineStorageBytes() / 1024) | number:'1.0-1' }} KB used
+                </span>
+              </div>
+            </app-ui-container>
+
+            <div class="fp-bundle-card">
+              <div class="fp-bundle-left">
+                <div class="m3-dialog-icon m3-dialog-icon--primary">
+                  <mat-icon fontSet="material-symbols-rounded">bolt</mat-icon>
+                </div>
+                <div>
+                  <div style="font-size: 0.8125rem; font-weight: 600; color: var(--ds-text-primary);">Top Literary Fonts Offline Bundle</div>
+                  <div style="font-size: 0.75rem; color: var(--ds-text-secondary);">Save Merriweather, EB Garamond, Lora, and Alegreya for offline use in one click</div>
                 </div>
               </div>
-
-              <!-- Quick action to download top literary suite -->
-              <div class="p-4 bg-purple-50/70 dark:bg-purple-950/40 rounded-2xl border border-purple-200 dark:border-purple-800/70 flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div class="flex items-center gap-3">
-                  <div class="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold shrink-0">
-                    ⚡
-                  </div>
-                  <div>
-                    <div class="text-xs font-bold text-purple-950 dark:text-purple-100">Top Literary Fonts Offline Bundle</div>
-                    <div class="text-[11px] text-purple-700 dark:text-purple-300">Save Merriweather, EB Garamond, Lora, and Alegreya for offline use in 1 click</div>
-                  </div>
-                </div>
-                <button 
-                  (click)="downloadTopLiterarySuite()"
-                  [disabled]="fontService.isDownloading()"
-                  class="px-4 py-2 bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs shrink-0 cursor-pointer disabled:opacity-50"
-                >
-                  Download Offline Suite
-                </button>
-              </div>
-
-              <!-- List of offline fonts -->
-              <div class="space-y-2">
-                <div class="flex items-center justify-between text-[11px] font-bold text-gray-500 dark:text-[#b5aea2] uppercase tracking-wider px-1">
-                  <span>Saved Offline Fonts ({{ fontService.offlineFontsList().length }})</span>
-                  @if (fontService.tempCachedFontsList().length > 0) {
-                    <button (click)="fontService.clearAllTemporaryCaches()" class="text-purple-600 dark:text-purple-300 hover:underline cursor-pointer lowercase">
-                      Clear {{ fontService.tempCachedFontsList().length }} temp caches
-                    </button>
-                  }
-                </div>
-
-                @for (font of fontService.offlineFontsList(); track font.id) {
-                  <div class="p-3 bg-white dark:bg-[#22211e] rounded-xl border border-gray-200 dark:border-[#363430] flex items-center justify-between text-xs">
-                    <div class="flex items-center gap-2.5">
-                      <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                      <div>
-                        <span class="font-bold text-gray-900 dark:text-[#faf8f5]" [style.fontFamily]="font.family">{{ font.name }}</span>
-                        <span class="text-[10px] text-gray-500 dark:text-[#a8a195] ml-2">
-                          {{ (font.offlineSize || 0) / 1024 | number:'1.0-1' }} KB stored
-                        </span>
-                      </div>
-                    </div>
-                    <div class="flex items-center gap-2">
-                      <button 
-                        (click)="fontService.setBodyFont(font)"
-                        class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-[#272522] hover:bg-purple-100 dark:hover:bg-purple-950/60 text-gray-700 dark:text-[#f3efe6] dark:hover:text-purple-200 cursor-pointer"
-                      >
-                        Apply
-                      </button>
-                      <button 
-                        (click)="fontService.removeFontOffline(font.id)"
-                        class="p-1 text-gray-400 dark:text-[#a8a195] hover:text-red-500 dark:hover:text-red-300 rounded-lg cursor-pointer"
-                        title="Remove offline copy"
-                      >
-                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                      </button>
-                    </div>
-                  </div>
-                }
-
-                @if (fontService.offlineFontsList().length === 0) {
-                  <div class="p-8 text-center text-xs text-gray-500 dark:text-[#b5aea2]">
-                    No fonts downloaded for offline use yet. Click "Download Offline" on any font card in the catalog!
-                  </div>
-                }
-              </div>
-
+              <app-ui-button
+                variant="primary"
+                size="sm"
+                [loading]="fontService.isDownloading()"
+                [disabled]="fontService.isDownloading()"
+                (click)="downloadTopLiterarySuite()"
+              >
+                {{ fontService.isDownloading() ? 'Downloading...' : 'Download Offline Suite' }}
+              </app-ui-button>
             </div>
-          }
 
-          <!-- ================= TAB 4: ADD CUSTOM FONT ================= -->
-          @if (activeTab() === 'custom') {
-            <div class="space-y-4 max-w-lg mx-auto py-2 animate-in fade-in duration-150">
-              <div class="p-5 bg-white dark:bg-[#22211e] rounded-2xl border border-gray-200 dark:border-[#363430] space-y-3.5">
-                <h3 class="text-sm font-bold text-gray-900 dark:text-[#faf8f5]">Add External Web Font</h3>
-                <p class="text-xs text-gray-500 dark:text-[#b5aea2]">
-                  Input any CSS link from Google Fonts, Bunny Fonts, Typekit, Adobe Fonts, or a direct font CSS link.
-                </p>
+            @if (fontService.isDownloading()) {
+              <app-ui-alert-callout tone="accent" [compact]="true" [hasCustomIcon]="true" [description]="fontService.downloadProgress() || 'Downloading font assets...'">
+                <mat-spinner callout-icon diameter="16" strokeWidth="2.5"></mat-spinner>
+              </app-ui-alert-callout>
+            }
 
-                <div class="space-y-1">
-                  <label class="text-xs font-bold text-gray-700 dark:text-[#d6d0c4]">Font Name</label>
-                  <input 
-                    type="text" 
-                    [value]="customFontName()" 
-                    (input)="customFontName.set($any($event.target).value)" 
-                    placeholder="e.g. Spectral or Vollkorn" 
-                    class="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#423f38] text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] rounded-xl outline-none focus:border-purple-500"
-                  />
+            @if (fontService.downloadError()) {
+              <app-ui-alert-callout
+                tone="danger"
+                [compact]="true"
+                title="Offline Font Download Failed"
+                [description]="fontService.downloadError()!"
+              >
+                <div callout-actions>
+                  <app-ui-button variant="ghost" size="xs" (click)="fontService.clearDownloadError()">
+                    Dismiss
+                  </app-ui-button>
+                </div>
+              </app-ui-alert-callout>
+            }
+
+            <div class="fp-stack" style="gap: 8px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <span class="m3-section-label" style="margin: 0;">Saved Offline Fonts ({{ fontService.offlineFontsList().length }})</span>
+                @if (fontService.tempCachedFontsList().length > 0) {
+                  <app-ui-button variant="ghost" size="xs" (click)="fontService.clearAllTemporaryCaches()">
+                    Clear {{ fontService.tempCachedFontsList().length }} temp caches
+                  </app-ui-button>
+                }
+              </div>
+
+              @for (font of fontService.offlineFontsList(); track font.id) {
+                <div class="fp-offline-row">
+                  <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                    <mat-icon fontSet="material-symbols-rounded" style="color: var(--ds-success-text); font-size: 18px; width: 18px; height: 18px;">offline_pin</mat-icon>
+                    <div>
+                      <span style="font-weight: 600; color: var(--ds-text-primary);" [style.fontFamily]="font.family">{{ font.name }}</span>
+                      <span class="eloqui-mono" style="font-size: 0.6875rem; color: var(--ds-text-muted); margin-left: 8px;">
+                        {{ (font.offlineSize || 0) / 1024 | number:'1.0-1' }} KB stored
+                      </span>
+                    </div>
+                  </div>
+                  <div class="fp-btn-group">
+                    <app-ui-button variant="secondary" size="xs" (click)="fontService.setBodyFont(font)">
+                      Apply
+                    </app-ui-button>
+                    <app-ui-button
+                      variant="danger"
+                      size="xs"
+                      [iconOnly]="true"
+                      ariaLabel="Remove offline copy"
+                      title="Remove offline copy"
+                      (click)="fontService.removeFontOffline(font.id)"
+                    >
+                      <mat-icon fontSet="material-symbols-rounded" class="fp-btn-icon">delete</mat-icon>
+                    </app-ui-button>
+                  </div>
+                </div>
+              }
+
+              @if (fontService.offlineFontsList().length === 0) {
+                <app-ui-container surface="elevated" padding="lg" radius="lg" border="subtle">
+                  <p class="m3-body-text" style="text-align: center;">
+                    No fonts downloaded for offline use yet. Click "Download Offline" on any font card in the catalog.
+                  </p>
+                </app-ui-container>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- ================= TAB 4: ADD CUSTOM FONT ================= -->
+        @if (activeTab() === 'custom') {
+          <div class="fp-custom-wrap">
+            <app-ui-container surface="elevated" padding="lg" radius="lg" border="subtle">
+              <div class="fp-stack">
+                <div>
+                  <h3 class="m3-dialog-title">Add External Web Font</h3>
+                  <p class="m3-dialog-subtitle">
+                    Input any CSS link from Google Fonts, Bunny Fonts, Typekit, Adobe Fonts, or a direct font CSS URL.
+                  </p>
                 </div>
 
-                <div class="space-y-1">
-                  <label class="text-xs font-bold text-gray-700 dark:text-[#d6d0c4]">CSS or Google Fonts URL</label>
-                  <input 
-                    type="url" 
-                    [value]="customFontUrl()" 
-                    (input)="customFontUrl.set($any($event.target).value)" 
-                    placeholder="https://fonts.googleapis.com/css2?family=Spectral..." 
-                    class="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#423f38] text-gray-900 dark:text-[#f3efe6] placeholder:text-gray-400 dark:placeholder:text-[#a8a195] rounded-xl outline-none focus:border-purple-500 font-mono"
+                <app-ui-form-field label="Font Name" forId="customFontNameInput">
+                  <input
+                    id="customFontNameInput"
+                    type="text"
+                    [value]="customFontName()"
+                    (input)="customFontName.set($any($event.target).value)"
+                    placeholder="e.g. Spectral or Vollkorn"
+                    class="m3-text-input"
                   />
-                </div>
+                </app-ui-form-field>
 
-                <div class="space-y-1">
-                  <label class="text-xs font-bold text-gray-700 dark:text-[#d6d0c4]">Category</label>
-                  <select 
-                    [value]="customFontCategory()" 
+                <app-ui-form-field label="CSS or Google Fonts URL" forId="customFontUrlInput">
+                  <input
+                    id="customFontUrlInput"
+                    type="url"
+                    [value]="customFontUrl()"
+                    (input)="customFontUrl.set($any($event.target).value)"
+                    placeholder="https://fonts.googleapis.com/css2?family=Spectral..."
+                    class="m3-text-input m3-mono-input"
+                  />
+                </app-ui-form-field>
+
+                <app-ui-form-field label="Category" forId="customFontCategorySelect">
+                  <select
+                    id="customFontCategorySelect"
+                    [value]="customFontCategory()"
                     (change)="customFontCategory.set($any($event.target).value)"
-                    class="w-full px-3 py-2 text-xs bg-gray-50 dark:bg-[#272522] border border-gray-200 dark:border-[#423f38] text-gray-900 dark:text-[#f3efe6] rounded-xl outline-none focus:border-purple-500 font-medium"
+                    class="m3-select-input"
                   >
                     <option value="serif">Serif (Literary, Book)</option>
                     <option value="sans-serif">Sans-Serif (Modern, Clean)</option>
@@ -579,25 +869,29 @@ import { FontService, FontItem, FontProvider, FontCategory } from '../../service
                     <option value="display">Display (Headlines, Titles)</option>
                     <option value="handwriting">Handwriting (Journal, Script)</option>
                   </select>
-                </div>
+                </app-ui-form-field>
 
-                <div class="pt-2 flex justify-end">
-                  <button 
-                    (click)="submitCustomFont()"
+                <div style="display: flex; justify-content: flex-end;">
+                  <app-ui-button
+                    variant="primary"
+                    size="md"
                     [disabled]="!customFontName().trim() || !customFontUrl().trim()"
-                    class="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+                    (click)="submitCustomFont()"
                   >
                     Add and Apply Font
-                  </button>
+                  </app-ui-button>
                 </div>
               </div>
-            </div>
-          }
-
-        </div>
-
+            </app-ui-container>
+          </div>
+        }
       </div>
-    </div>
+
+      <app-ui-modal-footer align="between" tone="elevated">
+        <span footer-start>Typography applies immediately to the active reading canvas</span>
+        <app-ui-button variant="primary" size="md" (click)="close.emit()">Done</app-ui-button>
+      </app-ui-modal-footer>
+    </app-ui-modal-shell>
   `
 })
 export class FontPickerModalComponent {
@@ -610,6 +904,13 @@ export class FontPickerModalComponent {
   customFontName = signal<string>('');
   customFontUrl = signal<string>('');
   customFontCategory = signal<FontCategory>('serif');
+
+  readonly tabItems = computed<UiSegmentedTab[]>(() => [
+    { id: 'catalog', label: 'Font Catalog', badge: this.fontService.fonts().length },
+    { id: 'tuner', label: 'Typography Tuner' },
+    { id: 'offline', label: 'Offline Fonts', badge: this.fontService.offlineFontsList().length },
+    { id: 'custom', label: 'Add Custom Font' }
+  ]);
 
   readonly providers = [
     { id: 'all', label: 'All Providers' },
@@ -629,14 +930,26 @@ export class FontPickerModalComponent {
     { id: 'handwriting', label: 'Handwriting' }
   ];
 
+  onTabChange(tabId: string) {
+    if (tabId === 'catalog' || tabId === 'tuner' || tabId === 'offline' || tabId === 'custom') {
+      this.activeTab.set(tabId);
+    }
+  }
+
   getProviderBadgeClass(provider: FontProvider): string {
     switch (provider) {
-      case 'google': return 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300';
-      case 'bunny': return 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300';
-      case 'fontshare': return 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300';
-      case 'fontsource': return 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300';
-      case 'system': return 'bg-slate-100 dark:bg-[#2e2c28] text-slate-700 dark:text-[#d6d0c4]';
-      default: return 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300';
+      case 'google':
+        return 'fp-tag--google';
+      case 'bunny':
+        return 'fp-tag--bunny';
+      case 'fontshare':
+        return 'fp-tag--fontshare';
+      case 'fontsource':
+        return 'fp-tag--fontsource';
+      case 'system':
+        return 'fp-tag--system';
+      default:
+        return 'fp-tag--custom';
     }
   }
 
@@ -652,10 +965,18 @@ export class FontPickerModalComponent {
     this.fontService.setBodyFont(added);
   }
 
+  async downloadFontOffline(font: FontItem) {
+    try {
+      await this.fontService.saveFontOffline(font);
+    } catch {
+      // Error surfaced cleanly via fontService.downloadError signal
+    }
+  }
+
   async downloadTopLiterarySuite() {
     const topIds = ['merriweather', 'eb-garamond', 'lora', 'bunny-alegreya', 'fontshare-satoshi'];
     for (const id of topIds) {
-      const font = this.fontService.fonts().find(f => f.id === id);
+      const font = this.fontService.fonts().find((f) => f.id === id);
       if (font && !font.isOffline) {
         try {
           await this.fontService.saveFontOffline(font);

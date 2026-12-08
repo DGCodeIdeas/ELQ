@@ -1,156 +1,119 @@
 <!-- Focus Mode Background Overlay -->
 @if (isFocusMode()) {
-  <div class="fixed inset-0 bg-[#faf8f5] dark:bg-[#1a1917] z-10 transition-opacity duration-300"></div>
+  <div class="editor-focus-backdrop"></div>
 }
 
-<div class="min-h-full transition-all relative flex flex-col items-center pt-4 sm:pt-6 pb-32 w-full px-2 sm:px-4" [class.z-20]="isFocusMode()">
-  
+<div class="editor-stage" [class.editor-stage--focus]="isFocusMode()">
   @if (blockService.isLoading()) {
-    <div class="w-full max-w-[816px] animate-pulse mt-8 space-y-8 bg-white dark:bg-[#22211e] p-8 sm:p-20 shadow-sm rounded-2xl border border-gray-100 dark:border-[#363430]">
-      <div class="h-10 w-3/4 bg-gray-100 dark:bg-[#272522] rounded-xl"></div>
-      <div class="space-y-4">
-        <div class="h-4 bg-gray-100 dark:bg-[#272522] rounded w-full"></div>
-        <div class="h-4 bg-gray-100 dark:bg-[#272522] rounded w-full"></div>
-        <div class="h-4 bg-gray-100 dark:bg-[#272522] rounded w-5/6"></div>
-      </div>
+    <div class="editor-skeleton">
+      <div class="editor-skel-bar editor-skel-bar--title"></div>
+      <div class="editor-skel-bar"></div>
+      <div class="editor-skel-bar"></div>
+      <div class="editor-skel-bar" style="width: 82%;"></div>
     </div>
   } @else {
-    <!-- Floating Toolbar -->
-    <div class="sticky top-2 sm:top-3 z-40 flex items-center justify-start 2xl:justify-center gap-1.5 sm:gap-2 mb-3 sm:mb-4 w-full max-w-full px-2 overflow-x-auto no-scrollbar py-1">
-      <!-- Formatting Tools -->
-      <div class="flex items-center gap-0.5 sm:gap-1 bg-white/95 dark:bg-[#272522]/95 backdrop-blur-md border border-gray-200/80 dark:border-[#363430] p-1 sm:p-1.5 rounded-full shadow-lg ring-1 ring-black/5 dark:ring-white/10 shrink-0">
-        <button (click)="exec('formatBlock', 'h1')" (mousedown)="$event.preventDefault()" class="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-[#363430] rounded-full text-gray-700 dark:text-[#f3efe6] font-bold text-xs transition-colors" title="Heading 1">H1</button>
-        <button (click)="exec('formatBlock', 'h2')" (mousedown)="$event.preventDefault()" class="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-[#363430] rounded-full text-gray-700 dark:text-[#f3efe6] font-bold text-xs transition-colors" title="Heading 2">H2</button>
-        <div class="w-px h-4 bg-gray-200 dark:bg-[#363430] mx-0.5"></div>
-        <button (click)="exec('bold')" (mousedown)="$event.preventDefault()" class="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-[#363430] rounded-full text-gray-700 dark:text-[#f3efe6] font-bold text-xs transition-colors" title="Bold">B</button>
-        <button (click)="exec('italic')" (mousedown)="$event.preventDefault()" class="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-[#363430] rounded-full text-gray-700 dark:text-[#f3efe6] italic font-serif text-xs transition-colors" title="Italic">I</button>
-        <button (click)="exec('underline')" (mousedown)="$event.preventDefault()" class="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-[#363430] rounded-full text-gray-700 dark:text-[#f3efe6] underline text-xs transition-colors" title="Underline">U</button>
-        <div class="w-px h-4 bg-gray-200 dark:bg-[#363430] mx-0.5"></div>
-        <button 
-          (click)="requestFontPicker.emit()" 
-          (mousedown)="$event.preventDefault()" 
-          class="flex items-center gap-1 px-2 h-7 sm:h-8 hover:bg-gray-100 dark:hover:bg-[#363430] rounded-full text-gray-700 dark:text-[#f3efe6] font-semibold text-xs transition-colors cursor-pointer" 
+    <!-- Sticky Formatting & Assistant Toolbar -->
+    <div class="editor-toolbar-rail no-scrollbar">
+      <div class="editor-format-group">
+        <button type="button" (click)="exec('formatBlock', 'h1')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" title="Heading 1">H1</button>
+        <button type="button" (click)="exec('formatBlock', 'h2')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" title="Heading 2">H2</button>
+        <span class="editor-fmt-vr"></span>
+        <button type="button" (click)="exec('bold')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" title="Bold">B</button>
+        <button type="button" (click)="exec('italic')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" style="font-style: italic; font-family: var(--eloqui-font-serif);" title="Italic">I</button>
+        <button type="button" (click)="exec('underline')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" style="text-decoration: underline;" title="Underline">U</button>
+        <span class="editor-fmt-vr"></span>
+        <button
+          type="button"
+          (click)="requestFontPicker.emit()"
+          (mousedown)="$event.preventDefault()"
+          class="editor-fmt-btn"
           title="Typography & Fonts"
         >
-          <span class="font-serif font-bold">Aa</span>
-          <span class="text-[10px] hidden sm:inline max-w-[70px] truncate text-purple-700 dark:text-purple-300 font-sans">
-            {{ fontService.activeBodyFont().name }}
-          </span>
+          <span style="font-family: var(--eloqui-font-serif); font-weight: 700;">Aa</span>
+          <span class="editor-fmt-font-name editor-hide-sm">{{ fontService.activeBodyFont().name }}</span>
         </button>
       </div>
 
-      <!-- AI Content Assistant Button -->
-      <button 
-        (click)="openAiBubble()" 
-        class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full shadow-lg ring-1 ring-black/5 dark:ring-white/10 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold transition-all shrink-0 cursor-pointer"
+      <button
+        type="button"
+        (click)="openAiBubble()"
+        class="ds-focus-ring editor-chip-btn editor-chip-btn--primary"
         title="AI Content Assist: Grammar, Style & Prompts"
       >
-        <span>✨</span>
-        <span class="hidden sm:inline">AI Assist</span>
-        <span class="sm:hidden">Assist</span>
+        <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
+        <span class="editor-hide-sm">AI Assist</span>
       </button>
 
-      <!-- Paraphrase & Alternatives Button -->
-      <button 
-        (click)="openParaphraseModal()" 
-        class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full shadow-lg ring-1 ring-black/5 dark:ring-white/10 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white text-xs font-semibold transition-all shrink-0 cursor-pointer"
+      <button
+        type="button"
+        (click)="openParaphraseModal()"
+        class="ds-focus-ring editor-chip-btn editor-chip-btn--tonal"
         title="AI Paraphrase & Style Transformer (Ctrl+Shift+P)"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>
-        </svg>
-        <span class="hidden sm:inline">Paraphrase</span>
-        <span class="sm:hidden">Rewrite</span>
+        <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
+        <span>Paraphrase</span>
         @if (selectionWordCount() > 0) {
-          <span class="px-1.5 py-0.2 rounded-full bg-white dark:bg-[#1a1917] text-purple-800 dark:text-purple-300 text-[10px] font-bold">
-            {{ selectionWordCount() }}w
-          </span>
+          <span class="editor-chip-count">({{ selectionWordCount() }}w)</span>
         }
       </button>
 
-      <!-- Linguix Quality Check Button -->
-      <button 
-        (click)="runLinguixScan()" 
+      <button
+        type="button"
+        (click)="runLinguixScan()"
         [disabled]="isScanning()"
-        class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full shadow-lg ring-1 ring-black/5 dark:ring-white/10 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-semibold transition-all shrink-0"
+        class="ds-focus-ring editor-chip-btn"
         title="Linguix AI Grammar & Quality Inspector"
       >
         @if (isScanning()) {
-          <svg class="animate-spin h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-          </svg>
+          <mat-spinner [diameter]="14" strokeWidth="2"></mat-spinner>
           <span>Scanning...</span>
         } @else {
-          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="20 6 9 17 4 12"/>
-          </svg>
-          <span class="hidden sm:inline">Linguix Check</span>
-          <span class="sm:hidden">Linguix</span>
+          <mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon>
+          <span>Linguix</span>
           @if (scanResults().length > 0) {
-            <span class="w-4 h-4 rounded-full bg-white dark:bg-[#1a1917] text-emerald-800 dark:text-emerald-300 text-[10px] font-bold flex items-center justify-center">
-              {{ scanResults().length }}
-            </span>
+            <span class="editor-chip-count">({{ scanResults().length }})</span>
           }
         }
       </button>
 
-      <!-- Processing Mode Toggle Button (Neutral Parity) -->
-      <button 
-        (click)="blockService.toggleProcessingMode()" 
-        [class]="'flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full shadow-lg ring-1 ring-black/5 dark:ring-white/10 text-xs font-semibold transition-all shrink-0 ' + 
-          (blockService.isUnfiltered() 
-            ? 'bg-slate-900 dark:bg-[#2e2c28] hover:bg-slate-800 dark:hover:bg-[#363430] text-white dark:text-[#faf8f5] border border-slate-700 dark:border-[#423f38]' 
-            : 'bg-white dark:bg-[#272522] hover:bg-slate-50 dark:hover:bg-[#2e2c28] text-slate-800 dark:text-[#f3efe6] border border-slate-200 dark:border-[#423f38]')"
-        [title]="blockService.isUnfiltered() ? 'Mode: Unfiltered (Impartial & Direct). Click to switch to Filtered.' : 'Mode: Filtered (Moderated & Redacted). Click to switch to Unfiltered.'"
+      <button
+        type="button"
+        (click)="blockService.toggleProcessingMode()"
+        class="ds-focus-ring editor-chip-btn"
+        [class.editor-chip-btn--active]="blockService.isUnfiltered()"
+        [title]="blockService.isUnfiltered() ? 'Mode: Unfiltered. Click to switch to Filtered.' : 'Mode: Filtered. Click to switch to Unfiltered.'"
       >
-        @if (blockService.isUnfiltered()) {
-          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>
-          </svg>
-          <span class="hidden sm:inline">Unfiltered</span>
-          <span class="sm:hidden">Unfiltered</span>
-        } @else {
-          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="4" x2="20" y1="21" y2="21"/><line x1="4" x2="20" y1="3" y2="3"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="9" x2="9" y1="8" y2="16"/><line x1="15" x2="15" y1="8" y2="16"/>
-          </svg>
-          <span class="hidden sm:inline">Filtered</span>
-          <span class="sm:hidden">Filtered</span>
-          @if (blockService.sensitiveTermsCount() > 0) {
-            <span class="w-4 h-4 rounded-full bg-slate-200 dark:bg-[#363430] text-slate-800 dark:text-[#f3efe6] text-[10px] font-bold flex items-center justify-center">
-              {{ blockService.sensitiveTermsCount() }}
-            </span>
-          }
+        <mat-icon fontSet="material-symbols-rounded">
+          {{ blockService.isUnfiltered() ? 'all_inclusive' : 'tune' }}
+        </mat-icon>
+        <span>{{ blockService.isUnfiltered() ? 'Unfiltered' : 'Filtered' }}</span>
+        @if (!blockService.isUnfiltered() && blockService.sensitiveTermsCount() > 0) {
+          <span class="editor-chip-count">({{ blockService.sensitiveTermsCount() }})</span>
         }
       </button>
 
-      <!-- Focus Mode Toggle -->
-      <button 
-        (click)="toggleFocusMode()" 
-        [class]="'flex items-center gap-1.5 px-2.5 sm:px-4 py-1.5 rounded-full shadow-lg ring-1 ring-black/5 dark:ring-white/10 transition-all text-xs font-medium shrink-0 cursor-pointer ' + 
-          (isFocusMode() 
-            ? 'bg-gray-900 dark:bg-[#f3efe6] text-white dark:text-[#1a1917] hover:bg-black dark:hover:bg-[#faf8f5]' 
-            : 'bg-white dark:bg-[#272522] text-gray-700 dark:text-[#f3efe6] hover:bg-gray-50 dark:hover:bg-[#2e2c28] border border-gray-200 dark:border-[#423f38]')"
+      <button
+        type="button"
+        (click)="toggleFocusMode()"
+        class="ds-focus-ring editor-chip-btn"
+        [class.editor-chip-btn--active]="isFocusMode()"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/>
-        </svg>
-        <span class="hidden sm:inline">{{ isFocusMode() ? 'Exit Focus' : 'Focus Mode' }}</span>
-        <span class="sm:hidden">{{ isFocusMode() ? 'Exit' : 'Focus' }}</span>
+        <mat-icon fontSet="material-symbols-rounded">
+          {{ isFocusMode() ? 'fullscreen_exit' : 'center_focus_strong' }}
+        </mat-icon>
+        <span class="editor-hide-sm">{{ isFocusMode() ? 'Exit Focus' : 'Focus Mode' }}</span>
       </button>
     </div>
 
-    <!-- The "Paper" Container -->
-    <div class="w-full max-w-[816px] bg-white dark:bg-[#22211e] min-h-[750px] shadow-xl ring-1 ring-gray-900/5 dark:ring-[#363430] px-6 sm:px-16 md:px-24 py-10 sm:py-16 relative transition-all rounded-2xl flex flex-col text-gray-900 dark:text-[#f3efe6]">
-      
-      <!-- Document Register & Type Indicator -->
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100/80 dark:border-[#363430] text-xs">
-        <div class="flex items-center gap-2">
-          <span class="text-gray-400 dark:text-[#a8a195] font-medium">Document Register:</span>
-          <select 
+    <!-- Manuscript Paper Container -->
+    <div class="editor-paper">
+      <div class="editor-register-bar">
+        <div class="editor-register-left">
+          <span class="editor-register-label">Document Register:</span>
+          <select
             [ngModel]="blockService.documentType()"
             (ngModelChange)="blockService.setDocumentType($event)"
-            class="bg-purple-50/70 dark:bg-purple-950/40 hover:bg-purple-100/70 dark:hover:bg-purple-900/40 border border-purple-200/80 dark:border-purple-800/80 text-purple-900 dark:text-purple-200 font-semibold text-xs rounded-lg px-2.5 py-1 outline-none cursor-pointer transition-colors shadow-2xs"
+            class="editor-register-select"
             title="Sets the writing register and tone tuning for AI paraphrasing and suggestions"
           >
             <optgroup label="Fiction & Creative">
@@ -188,75 +151,84 @@
           </select>
 
           @if (blockService.documentType() === 'novel_nsfw') {
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800">
-              Mature 18+ Uncensored
-            </span>
+            <span class="editor-mature-note">· Mature 18+ Uncensored</span>
           }
         </div>
 
-        <button 
+        <button
+          type="button"
           (click)="openParaphraseModal()"
-          class="text-purple-700 dark:text-purple-300 hover:text-purple-900 dark:hover:text-purple-200 font-semibold flex items-center gap-1.5 transition-colors"
+          class="ds-focus-ring editor-paraphrase-link"
           title="Open AI Paraphraser for selection or text"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>
-          </svg>
+          <mat-icon fontSet="material-symbols-rounded">auto_fix_high</mat-icon>
           <span>Open Paraphraser</span>
         </button>
       </div>
 
       <!-- Book Title -->
-      <div class="mb-6 border-b border-gray-100 dark:border-[#363430] pb-5">
+      <div class="editor-book-title-wrap">
         <input
           [ngModel]="blockService.docTitle()"
           (ngModelChange)="blockService.updateTitle($event)"
           placeholder="Document Title"
-          class="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-[#faf8f5] placeholder-gray-300 dark:placeholder-[#a8a195] border-none outline-none w-full bg-transparent text-center"
+          class="editor-book-title-input"
           [style.fontFamily]="fontService.activeHeadingFontFamily()"
         />
       </div>
 
-      <!-- Chapter Title Input -->
+      <!-- Chapter Title -->
       <input
         [ngModel]="blockService.activeChapterTitle()"
         (ngModelChange)="blockService.updateActiveChapterTitle($event)"
         placeholder="Chapter Title"
-        class="text-xl sm:text-2xl font-semibold text-gray-800 dark:text-[#f3efe6] placeholder-gray-300 dark:placeholder-[#a8a195] border-none outline-none w-full bg-transparent mb-6"
+        class="editor-chapter-title-input"
         [style.fontFamily]="fontService.activeHeadingFontFamily()"
       />
 
-      <!-- Active Chapter Content (Opera Mini Extreme Fallback, Redacted View, or Live Rich Editor) -->
+      <!-- Active Chapter Content -->
       @if (offlineService.isExtremeModeActive()) {
-        <div class="space-y-5 font-sans" data-testid="opera-mini-extreme-workspace">
-          <!-- 1. Guidance Banner explaining Extreme proxy limits & High/Off upgrade -->
-          <div class="p-4 rounded-ds-lg bg-status-warning-soft border border-status-warning-border text-status-warning-text space-y-2">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="space-y-1">
-                <div class="text-xs font-bold">Opera Mini Extreme / Lightweight Mode Active</div>
-                <p class="text-[11px] leading-relaxed">
-                  Opera Mini's Extreme Data Saving proxy restricts live rich-text DOM editing and persistent browser databases. Switch <span class="font-semibold">Opera O Menu &gt; Data Savings</span> to <span class="font-semibold">High</span> or <span class="font-semibold">Off</span> for live formatting, AI tools, and AES-256 IndexedDB sync.
-                </p>
+        <div class="extreme-stack" data-testid="opera-mini-extreme-workspace">
+          <div class="m3-callout m3-callout--warning">
+            <mat-icon fontSet="material-symbols-rounded">data_saver_on</mat-icon>
+            <div style="flex: 1 1 auto;">
+              <div class="extreme-row-head">
+                <strong>Opera Mini Extreme / Lightweight Mode Active</strong>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button
+                    matButton="tonal"
+                    type="button"
+                    (click)="offlineService.openObmlServerView()"
+                  >
+                    Open OBML Server View
+                  </button>
+                  <button
+                    matButton="tonal"
+                    type="button"
+                    (click)="exitExtremeFallbackMode()"
+                  >
+                    Use Full Rich Editor
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                (click)="exitExtremeFallbackMode()"
-                class="ds-focus-ring min-h-[44px] px-3 py-2 rounded-ds-md bg-surface border border-hairline-strong hover:bg-subtle text-ink text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Use Full Rich Editor
-              </button>
+              <p class="m3-body-text" style="margin-top: 6px;">
+                Opera Mini Extreme Data Saving restricts live rich-text DOM editing and browser databases. Switch Opera O Menu &gt; Data Savings to High or Off for live formatting and AES-256 IndexedDB sync.
+              </p>
             </div>
           </div>
 
-          <!-- 2. Lightweight Native Textarea Composer + Direct Download Controls -->
-          <div class="p-4 rounded-ds-lg bg-elevated border border-hairline space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="m3-card m3-card--elevated extreme-stack">
+            <div class="extreme-row-head">
               <div>
-                <div class="text-xs font-bold text-ink">Lightweight Draft Composer</div>
-                <div class="text-[11px] text-ink-secondary">Works without rich-text scripts · Save locally before closing</div>
+                <strong style="font-size: 0.875rem;">Lightweight Draft Composer</strong>
+                <div class="m3-body-text" style="font-size: 0.75rem;">
+                  Works without rich-text scripts · Save locally before closing
+                </div>
               </div>
               @if (extremeActionNotice()) {
-                <span class="text-[11px] font-semibold text-status-success-text">{{ extremeActionNotice() }}</span>
+                <span style="font-size: 0.75rem; font-weight: 600; color: var(--ds-success-text);">
+                  {{ extremeActionNotice() }}
+                </span>
               }
             </div>
 
@@ -266,57 +238,39 @@
               rows="10"
               placeholder="Write or edit chapter prose cleanly in lightweight mode..."
               aria-label="Lightweight plain-text draft composer"
-              class="w-full min-h-[220px] p-3.5 rounded-ds-md bg-surface border border-hairline-strong text-sm leading-relaxed text-ink focus:outline-none focus:border-accent resize-y"
+              class="extreme-textarea"
               [style.fontFamily]="fontService.activeFontFamily()"
             ></textarea>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                (click)="saveExtremeDraftToChapter()"
-                class="ds-focus-ring min-h-[44px] px-4 py-2 rounded-ds-md bg-accent hover:bg-accent-hover text-accent-fg text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
+            <div class="extreme-actions">
+              <button mat-flat-button color="primary" type="button" (click)="saveExtremeDraftToChapter()">
                 Apply to Chapter
               </button>
-              <button
-                type="button"
-                (click)="downloadExtremeDraft('md')"
-                class="ds-focus-ring min-h-[44px] px-3.5 py-2 rounded-ds-md bg-surface border border-hairline-strong hover:bg-subtle text-ink text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
+              <button matButton="tonal" type="button" (click)="downloadExtremeDraft('md')">
                 Download .md
               </button>
-              <button
-                type="button"
-                (click)="downloadExtremeDraft('txt')"
-                class="ds-focus-ring min-h-[44px] px-3.5 py-2 rounded-ds-md bg-surface border border-hairline-strong hover:bg-subtle text-ink text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
+              <button matButton="tonal" type="button" (click)="downloadExtremeDraft('txt')">
                 Download .txt
               </button>
-              <button
-                type="button"
-                (click)="copyExtremeDraft()"
-                class="ds-focus-ring min-h-[44px] px-3.5 py-2 rounded-ds-md bg-surface border border-hairline-strong hover:bg-subtle text-ink text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
+              <button matButton="tonal" type="button" (click)="copyExtremeDraft()">
                 Copy Text
               </button>
             </div>
           </div>
 
-          <!-- 3. Clean Read-Only Chapter Preview -->
-          <div class="pt-4 border-t border-hairline space-y-2">
-            <div class="text-[11px] font-semibold text-ink-muted">Read-Only Chapter View</div>
-            <div
-              class="prose prose-slate dark:prose-invert max-w-none text-gray-800 dark:text-[#f3efe6] leading-relaxed text-base select-text"
-              [style.fontFamily]="fontService.activeFontFamily()"
-              [style.fontSize]="fontService.activeFontSize()"
-              [style.lineHeight]="fontService.activeLineHeight()"
-              [innerHTML]="safeContent()"
-            ></div>
-          </div>
+          <hr class="m3-divider" />
+          <div class="m3-section-label">Read-Only Chapter View</div>
+          <div
+            class="eloqui-prose"
+            [style.fontFamily]="fontService.activeFontFamily()"
+            [style.fontSize]="fontService.activeFontSize()"
+            [style.lineHeight]="fontService.activeLineHeight()"
+            [innerHTML]="safeContent()"
+          ></div>
         </div>
       } @else if (showRedactedPreview() && !blockService.isUncensored()) {
-        <div 
-          class="prose prose-slate dark:prose-invert max-w-none focus:outline-none min-h-[50vh] text-gray-800 dark:text-[#f3efe6] leading-relaxed flex-1 text-base sm:text-lg select-text"
+        <div
+          class="eloqui-prose editor-canvas-prose"
           [style.fontFamily]="fontService.activeFontFamily()"
           [style.fontSize]="fontService.activeFontSize()"
           [style.lineHeight]="fontService.activeLineHeight()"
@@ -324,10 +278,10 @@
           [innerHTML]="redactedSafeContent()"
         ></div>
       } @else {
-        <div 
+        <div
           #editor
           contenteditable="true"
-          class="prose prose-slate dark:prose-invert max-w-none focus:outline-none min-h-[50vh] text-gray-800 dark:text-[#f3efe6] leading-relaxed flex-1 text-base sm:text-lg"
+          class="eloqui-prose editor-canvas-prose"
           [style.fontFamily]="fontService.activeFontFamily()"
           [style.fontSize]="fontService.activeFontSize()"
           [style.lineHeight]="fontService.activeLineHeight()"
@@ -344,131 +298,117 @@
           placeholder="Start writing freely. Use formatting tools or type '/' for structure..."
         ></div>
       }
-      
+
       <!-- Chapter Navigation Footer -->
-      <div class="mt-12 pt-6 border-t border-gray-100 dark:border-[#363430] flex justify-between items-center text-xs text-gray-400 dark:text-[#a8a195] font-sans">
-        <button (click)="prevChapter()" class="hover:text-gray-900 dark:hover:text-[#faf8f5] flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-[#272522] transition-colors">
-          ← Previous
+      <div class="editor-chapter-footer">
+        <button type="button" (click)="prevChapter()" class="ds-focus-ring editor-nav-btn">
+          <mat-icon fontSet="material-symbols-rounded">arrow_back</mat-icon>
+          <span>Previous</span>
         </button>
-        <span class="font-medium">Chapter {{ (blockService.activeChapterIndex() + 1) }} of {{ blockService.chapters().length }}</span>
-        <button (click)="nextChapter()" class="hover:text-gray-900 dark:hover:text-[#faf8f5] flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-[#272522] transition-colors">
-          Next →
+        <span class="eloqui-tabular">
+          Chapter {{ blockService.activeChapterIndex() + 1 }} of {{ blockService.chapters().length }}
+        </span>
+        <button type="button" (click)="nextChapter()" class="ds-focus-ring editor-nav-btn">
+          <span>Next</span>
+          <mat-icon fontSet="material-symbols-rounded">arrow_forward</mat-icon>
         </button>
       </div>
     </div>
   }
 </div>
 
-<!-- Linguix Review Slide-over Panel -->
+<!-- Linguix Review Panel -->
 @if (showReviewDrawer()) {
-  <div class="fixed bottom-4 right-4 z-50 w-96 max-w-[calc(100vw-2rem)] bg-white dark:bg-[#1f1e1b] rounded-2xl shadow-2xl border border-gray-200 dark:border-[#363430] overflow-hidden flex flex-col max-h-[80vh] animate-in slide-in-from-bottom-5 duration-200 text-gray-900 dark:text-[#f3efe6]">
-    
-    <!-- Drawer Header -->
-    <div class="px-4 py-3 bg-gradient-to-r from-emerald-50 dark:from-emerald-950/50 to-teal-50 dark:to-teal-950/50 border-b border-emerald-100 dark:border-emerald-900/50 flex items-center justify-between">
-      <div class="flex items-center gap-2">
-        <div class="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-xs shadow-sm">
-          ✓
+  <div class="linguix-panel" role="dialog" aria-label="Linguix Quality Review">
+    <div class="linguix-header">
+      <div class="linguix-title-wrap">
+        <div class="linguix-badge-icon">
+          <mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon>
         </div>
         <div>
-          <h3 class="text-xs font-bold text-gray-900 dark:text-[#faf8f5]">Linguix Quality Score</h3>
-          <p class="text-[10px] text-gray-500 dark:text-[#d6d0c4]">Intelligent grammar & clarity analysis</p>
+          <h3 class="linguix-title">Linguix Quality Score</h3>
+          <p class="linguix-sub">Grammar & clarity analysis</p>
         </div>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div style="display: flex; align-items: center; gap: 6px;">
         @if (linguixScore() !== null) {
-          <span class="px-2 py-0.5 rounded-full text-xs font-black bg-white dark:bg-[#272522] text-emerald-700 dark:text-emerald-300 shadow-sm border border-emerald-200 dark:border-emerald-800">
-            {{ linguixScore() }}/100
-          </span>
+          <span class="linguix-score">{{ linguixScore() }}/100</span>
         }
-        <button (click)="showReviewDrawer.set(false)" class="text-gray-400 dark:text-[#b5aea2] hover:text-gray-600 dark:hover:text-[#faf8f5] p-1 rounded-md">
-          ✕
+        <button mat-icon-button type="button" (click)="showReviewDrawer.set(false)" aria-label="Close Linguix review">
+          <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
         </button>
       </div>
     </div>
 
-    <!-- Drawer Body -->
-    <div class="p-4 overflow-y-auto space-y-3 flex-1">
+    <div class="linguix-body custom-scrollbar">
       @if (scanResults().length > 0) {
-        <div class="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-[#363430]">
-          <span class="text-xs font-semibold text-gray-700 dark:text-[#f3efe6]">{{ scanResults().length }} improvements found</span>
-          <button (click)="applyAllSuggestions()" class="text-xs text-emerald-600 dark:text-emerald-300 hover:text-emerald-700 dark:hover:text-emerald-200 font-bold hover:underline">
+        <div class="linguix-summary-row">
+          <span>{{ scanResults().length }} improvements found</span>
+          <button type="button" (click)="applyAllSuggestions()" class="linguix-accept-all">
             Accept All
           </button>
         </div>
 
-        <div class="space-y-2.5">
-          @for (s of scanResults(); track $index) {
-            <div class="p-3 rounded-xl border border-gray-200 dark:border-[#423f38] bg-gray-50/50 dark:bg-[#272522] hover:bg-gray-50 dark:hover:bg-[#2e2c28] space-y-1.5 transition-colors">
-              <div class="flex items-center justify-between">
-                <span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white dark:bg-[#363430] text-gray-600 dark:text-[#f3efe6] border border-gray-200 dark:border-[#423f38]">
-                  {{ s.type }}
-                </span>
-                <span class="text-[10px] text-gray-400 dark:text-[#d6d0c4]">{{ s.explanation }}</span>
-              </div>
-
-              <div class="text-xs">
-                <span class="line-through text-red-500 bg-red-50 dark:bg-red-950/50 dark:text-red-300 px-1 py-0.5 rounded mr-1.5">{{ s.original }}</span>
-                <span class="text-emerald-700 dark:text-emerald-300 font-semibold bg-emerald-50 dark:bg-emerald-950/50 px-1 py-0.5 rounded">→ {{ s.suggestion }}</span>
-              </div>
-
-              <div class="flex items-center justify-end gap-2 pt-1">
-                <button (click)="dismissSuggestion(s)" class="text-[11px] text-gray-400 dark:text-[#b5aea2] hover:text-gray-600 dark:hover:text-[#faf8f5] px-2 py-0.5 rounded hover:bg-gray-200/50 dark:hover:bg-[#363430]">
-                  Dismiss
-                </button>
-                <button (click)="acceptSuggestion(s)" class="text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 rounded-md shadow-xs">
-                  Apply Fix
-                </button>
-              </div>
+        @for (s of scanResults(); track $index) {
+          <div class="linguix-item">
+            <div class="linguix-item-head">
+              <span class="linguix-item-type">{{ s.type }}</span>
+              <span class="linguix-item-exp">{{ s.explanation }}</span>
             </div>
-          }
-        </div>
+
+            <div class="linguix-diff">
+              <span class="linguix-old">{{ s.original }}</span>
+              <span class="linguix-new">→ {{ s.suggestion }}</span>
+            </div>
+
+            <div class="linguix-item-actions">
+              <button mat-button type="button" (click)="dismissSuggestion(s)">
+                Dismiss
+              </button>
+              <button mat-flat-button color="primary" type="button" (click)="acceptSuggestion(s)">
+                Apply Fix
+              </button>
+            </div>
+          </div>
+        }
       } @else if (scanMessage()) {
-        <div class="py-8 text-center text-xs text-amber-800 dark:text-amber-200 space-y-2 bg-amber-50/70 dark:bg-amber-950/40 p-4 rounded-xl border border-amber-200 dark:border-amber-800">
-          <p class="font-semibold">{{ scanMessage() }}</p>
+        <div class="m3-callout m3-callout--warning">
+          <mat-icon fontSet="material-symbols-rounded">info</mat-icon>
+          <span>{{ scanMessage() }}</span>
         </div>
       } @else if (isScanning()) {
-        <div class="py-12 text-center text-xs text-gray-400 dark:text-[#b5aea2] space-y-2">
-          <div class="animate-spin text-lg">⚙</div>
-          <p>Analyzing document for grammar, syntax, and tone enhancements...</p>
+        <div class="linguix-empty">
+          <mat-spinner [diameter]="28" strokeWidth="3"></mat-spinner>
+          <p>Analyzing chapter for grammar, syntax, and clarity enhancements...</p>
         </div>
       } @else {
-        <div class="py-8 text-center text-xs text-gray-500 dark:text-[#d6d0c4] space-y-2">
-          <div class="w-10 h-10 mx-auto rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold">
-            ✓
-          </div>
-          <p class="font-semibold text-gray-800 dark:text-[#faf8f5]">Your text is looking sharp!</p>
-          <p class="text-gray-400 dark:text-[#a8a195] text-[11px]">No grammatical, spelling, or clarity errors detected.</p>
+        <div class="linguix-empty">
+          <mat-icon fontSet="material-symbols-rounded" style="color: var(--ds-success-text);">check_circle</mat-icon>
+          <strong>Your text is looking sharp</strong>
+          <span>No grammatical, spelling, or clarity issues detected.</span>
         </div>
       }
     </div>
-
   </div>
 }
 
-<!-- Floating Selection Quick Action Pill -->
+<!-- Floating Selection Quick Action Bar -->
 @if (showFloatingPill()) {
-  <div 
-    class="fixed z-50 -translate-x-1/2 flex items-center gap-1 bg-gray-900/95 dark:bg-[#272522] backdrop-blur-md text-white dark:text-[#f3efe6] p-1 rounded-full shadow-2xl ring-1 ring-white/20 dark:ring-[#363430] text-xs font-medium animate-in fade-in zoom-in-95 duration-150"
+  <div
+    class="selection-float-bar"
     [style.top.px]="floatingPillTop()"
     [style.left.px]="floatingPillLeft()"
     (mousedown)="$event.preventDefault()"
   >
-    <button 
-      (click)="openAiBubble()"
-      class="flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs transition-colors cursor-pointer">
-      <span>✨</span>
+    <button type="button" (click)="openAiBubble()" class="selection-float-btn selection-float-btn--primary">
+      <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
       <span>AI Assist</span>
     </button>
-    <button 
-      (click)="openParaphraseModal()"
-      class="flex items-center gap-1 px-2.5 py-1 rounded-full hover:bg-white/10 dark:hover:bg-[#363430] text-gray-200 dark:text-[#d6d0c4] transition-colors cursor-pointer">
-      <span>Aa</span>
+    <button type="button" (click)="openParaphraseModal()" class="selection-float-btn">
       <span>Paraphrase</span>
     </button>
-    <span class="px-2 py-0.5 text-[10px] text-gray-400 dark:text-[#a8a195] font-mono">
-      {{ selectionWordCount() }}w
-    </span>
+    <span class="selection-float-words">{{ selectionWordCount() }}w</span>
   </div>
 }
 
@@ -482,8 +422,8 @@
     [left]="aiBubbleLeft()"
     (close)="closeAiBubble()"
     (applyText)="applyAiText($event)"
-    (insertBelowText)="insertBelowAiText($event)">
-  </app-editor-ai-bubble>
+    (insertBelowText)="insertBelowAiText($event)"
+  ></app-editor-ai-bubble>
 }
 
 <!-- Paraphrase Modal -->
@@ -498,3 +438,155 @@
     (replace)="applyParaphraseReplacement($event)"
   ></app-paraphrase-modal>
 }
+
+<!-- HugeRTE-Inspired Mobile Formatting Dock (Optimized for Small Mobile Screens) -->
+<div class="hugerte-mobile-root">
+  @if (!showMobileFormatBar()) {
+    <div class="hugerte-mobile-fab-wrap">
+      <button
+        type="button"
+        (click)="toggleMobileFormatBar()"
+        (mousedown)="$event.preventDefault()"
+        class="ds-focus-ring hugerte-mobile-fab"
+        title="Open Formatting Tools"
+        aria-label="Open Formatting Toolbar"
+      >
+        <mat-icon fontSet="material-symbols-rounded">format_paint</mat-icon>
+        <span>Format</span>
+      </button>
+    </div>
+  } @else {
+    <div class="hugerte-mobile-dock custom-scrollbar" (mousedown)="$event.preventDefault()">
+      <!-- Category Strip -->
+      <div class="hugerte-dock-header">
+        <div class="hugerte-dock-tabs">
+          <button
+            type="button"
+            (click)="setMobileFormatCategory('styles')"
+            class="hugerte-dock-tab"
+            [class.hugerte-dock-tab--active]="mobileFormatCategory() === 'styles'"
+          >
+            Styles
+          </button>
+          <button
+            type="button"
+            (click)="setMobileFormatCategory('inline')"
+            class="hugerte-dock-tab"
+            [class.hugerte-dock-tab--active]="mobileFormatCategory() === 'inline'"
+          >
+            Format
+          </button>
+          <button
+            type="button"
+            (click)="setMobileFormatCategory('lists')"
+            class="hugerte-dock-tab"
+            [class.hugerte-dock-tab--active]="mobileFormatCategory() === 'lists'"
+          >
+            Lists
+          </button>
+          <button
+            type="button"
+            (click)="setMobileFormatCategory('ai')"
+            class="hugerte-dock-tab"
+            [class.hugerte-dock-tab--active]="mobileFormatCategory() === 'ai'"
+          >
+            AI Assist
+          </button>
+        </div>
+
+        <button
+          type="button"
+          (click)="toggleMobileFormatBar()"
+          class="hugerte-dock-close"
+          title="Minimize formatting tools"
+          aria-label="Minimize formatting tools"
+        >
+          <mat-icon fontSet="material-symbols-rounded">expand_more</mat-icon>
+        </button>
+      </div>
+
+      <!-- Action Row (44px Minimum Touch Hitbox) -->
+      <div class="hugerte-dock-actions custom-scrollbar">
+        @if (mobileFormatCategory() === 'styles') {
+          <button type="button" (click)="exec('formatBlock', 'p')" class="hugerte-action-btn">
+            <span class="hugerte-badge">¶</span>
+            <span>Paragraph</span>
+          </button>
+          <button type="button" (click)="exec('formatBlock', 'h1')" class="hugerte-action-btn">
+            <span class="hugerte-badge">H1</span>
+            <span>Heading 1</span>
+          </button>
+          <button type="button" (click)="exec('formatBlock', 'h2')" class="hugerte-action-btn">
+            <span class="hugerte-badge">H2</span>
+            <span>Heading 2</span>
+          </button>
+          <button type="button" (click)="exec('formatBlock', 'h3')" class="hugerte-action-btn">
+            <span class="hugerte-badge">H3</span>
+            <span>Heading 3</span>
+          </button>
+          <button type="button" (click)="exec('formatBlock', 'blockquote')" class="hugerte-action-btn">
+            <mat-icon fontSet="material-symbols-rounded">format_quote</mat-icon>
+            <span>Quote</span>
+          </button>
+        }
+
+        @if (mobileFormatCategory() === 'inline') {
+          <button type="button" (click)="exec('bold')" class="hugerte-action-btn">
+            <strong style="font-size: 1.1rem;">B</strong>
+            <span>Bold</span>
+          </button>
+          <button type="button" (click)="exec('italic')" class="hugerte-action-btn">
+            <span style="font-style: italic; font-family: var(--eloqui-font-serif); font-size: 1.1rem;">I</span>
+            <span>Italic</span>
+          </button>
+          <button type="button" (click)="exec('underline')" class="hugerte-action-btn">
+            <span style="text-decoration: underline; font-size: 1.1rem;">U</span>
+            <span>Underline</span>
+          </button>
+          <button type="button" (click)="exec('strikeThrough')" class="hugerte-action-btn">
+            <span style="text-decoration: line-through; font-size: 1.1rem;">S</span>
+            <span>Strike</span>
+          </button>
+          <button type="button" (click)="exec('formatBlock', 'pre')" class="hugerte-action-btn">
+            <mat-icon fontSet="material-symbols-rounded">code</mat-icon>
+            <span>Code</span>
+          </button>
+        }
+
+        @if (mobileFormatCategory() === 'lists') {
+          <button type="button" (click)="exec('insertUnorderedList')" class="hugerte-action-btn">
+            <mat-icon fontSet="material-symbols-rounded">format_list_bulleted</mat-icon>
+            <span>Bullet List</span>
+          </button>
+          <button type="button" (click)="exec('insertOrderedList')" class="hugerte-action-btn">
+            <mat-icon fontSet="material-symbols-rounded">format_list_numbered</mat-icon>
+            <span>Numbered List</span>
+          </button>
+          <button type="button" (click)="exec('insertHorizontalRule')" class="hugerte-action-btn">
+            <mat-icon fontSet="material-symbols-rounded">horizontal_rule</mat-icon>
+            <span>Divider</span>
+          </button>
+          <button type="button" (click)="requestFontPicker.emit()" class="hugerte-action-btn">
+            <mat-icon fontSet="material-symbols-rounded">text_fields</mat-icon>
+            <span>Fonts</span>
+          </button>
+        }
+
+        @if (mobileFormatCategory() === 'ai') {
+          <button type="button" (click)="openAiBubble()" class="hugerte-action-btn hugerte-action-btn--primary">
+            <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
+            <span>AI Assist</span>
+          </button>
+          <button type="button" (click)="openParaphraseModal()" class="hugerte-action-btn">
+            <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
+            <span>Paraphrase</span>
+          </button>
+          <button type="button" (click)="runLinguixScan()" [disabled]="isScanning()" class="hugerte-action-btn">
+            <mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon>
+            <span>Linguix Scan</span>
+          </button>
+        }
+      </div>
+    </div>
+  }
+</div>

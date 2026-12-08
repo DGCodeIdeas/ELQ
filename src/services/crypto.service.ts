@@ -1,4 +1,5 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { VaultContextService } from './vault-context.service';
 
 export interface ApiKeyConfig {
   provider: 'gemini' | 'openai' | 'groq' | 'anthropic' | 'openrouter' | 'custom';
@@ -21,38 +22,73 @@ export interface SecurityStatus {
   providedIn: 'root'
 })
 export class CryptoService {
-  private readonly MASTER_KEY_STORAGE = 'eloqui_master_key_raw';
-  private readonly BYOK_API_KEYS_STORAGE = 'eloqui_byok_api_keys';
-  private readonly ENCRYPTION_ENABLED_KEY = 'eloqui_encryption_enabled';
+  private vaultContext = inject(VaultContextService);
+
+  private readonly MASTER_KEY_BASE = 'eloqui_master_key_raw';
+  private readonly BYOK_API_KEYS_BASE = 'eloqui_byok_api_keys';
+  private readonly ENCRYPTION_ENABLED_BASE = 'eloqui_encryption_enabled';
 
   // Signals for reactive UI
-  readonly isAtRestEncryptionEnabled = signal<boolean>(this.loadEncryptionPreference());
+  readonly isAtRestEncryptionEnabled = signal<boolean>(true);
   readonly activeKeyFingerprint = signal<string>('');
   readonly isVaultUnlocked = signal<boolean>(true);
-  readonly apiKeys = signal<ApiKeyConfig[]>(this.loadApiKeys());
+  readonly apiKeys = signal<ApiKeyConfig[]>([]);
 
   private cryptoKey: CryptoKey | null = null;
   private rawKeyString: string = '';
+  private initReadyPromise: Promise<void> = Promise.resolve();
 
   constructor() {
-    this.initMasterKey();
+    this.initReadyPromise = this.reloadForNamespace(this.vaultContext.activeNamespace());
   }
 
-  private loadEncryptionPreference(): boolean {
+  private keyName(base: string, namespace?: string): string {
+    const ns = namespace ? this.vaultContext.normalizeNamespace(namespace) : this.vaultContext.activeNamespace();
+    return this.vaultContext.scopedKey(ns, base);
+  }
+
+  async reloadForNamespace(namespace: string): Promise<void> {
+    const ns = this.vaultContext.normalizeNamespace(namespace);
+    this.cryptoKey = null;
+    this.rawKeyString = '';
+    this.activeKeyFingerprint.set('');
+    this.isAtRestEncryptionEnabled.set(this.loadEncryptionPreference(ns));
+    this.apiKeys.set(this.loadApiKeys(ns));
+    const ready = this.initMasterKey(ns);
+    this.initReadyPromise = ready;
+    await ready;
+  }
+
+  async ensureReady(): Promise<void> {
+    await this.initReadyPromise;
+  }
+
+  clearNamespaceSecrets(namespace: string) {
+    const ns = this.vaultContext.normalizeNamespace(namespace);
     try {
-      const stored = localStorage.getItem(this.ENCRYPTION_ENABLED_KEY);
+      localStorage.removeItem(this.keyName(this.MASTER_KEY_BASE, ns));
+      localStorage.removeItem(this.keyName(this.BYOK_API_KEYS_BASE, ns));
+      localStorage.removeItem(this.keyName(this.ENCRYPTION_ENABLED_BASE, ns));
+    } catch {}
+    if (ns === this.vaultContext.activeNamespace()) {
+      void this.reloadForNamespace(ns);
+    }
+  }
+
+  private loadEncryptionPreference(namespace: string): boolean {
+    try {
+      const stored = localStorage.getItem(this.keyName(this.ENCRYPTION_ENABLED_BASE, namespace));
       return stored ? JSON.parse(stored) : true;
     } catch {
       return true;
     }
   }
 
-  private loadApiKeys(): ApiKeyConfig[] {
+  private loadApiKeys(namespace: string): ApiKeyConfig[] {
     try {
-      const stored = localStorage.getItem(this.BYOK_API_KEYS_STORAGE);
+      const stored = localStorage.getItem(this.keyName(this.BYOK_API_KEYS_BASE, namespace));
       if (stored) return JSON.parse(stored);
     } catch {}
-    // Seed default Gemini key configuration if environment provides one
     return [
       {
         provider: 'gemini',
@@ -64,17 +100,55 @@ export class CryptoService {
     ];
   }
 
-  private async initMasterKey() {
+  private async deriveAesKey(hexString: string): Promise<{ cryptoKey: CryptoKey; fingerprint: string; raw: string }> {
+    const raw = hexString.trim();
+    const encoder = new TextEncoder();
+    const hashBuffer = await window.crypto.subtle.digest('SHA-256', encoder.encode(raw));
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    const fingerprint = `SHA256:${hashArray.slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+
+    const keyData = new Uint8Array(
+      (raw.match(/.{1,2}/g) || []).map(byte => parseInt(byte, 16))
+    );
+    const cryptoKey = await window.crypto.subtle.importKey(
+      'raw',
+      keyData.length === 32 ? keyData : encoder.encode(raw.padEnd(32, '0').slice(0, 32)),
+      { name: 'AES-GCM' },
+      false,
+      ['encrypt', 'decrypt']
+    );
+    return { cryptoKey, fingerprint, raw };
+  }
+
+  private async getOrCreateKeyForNamespace(namespace: string): Promise<CryptoKey | null> {
+    if (typeof window === 'undefined' || !window.crypto?.subtle) return null;
     try {
-      let saved = localStorage.getItem(this.MASTER_KEY_STORAGE);
+      const storageKey = this.keyName(this.MASTER_KEY_BASE, namespace);
+      let saved = localStorage.getItem(storageKey);
       if (!saved) {
-        // Generate initial random 256-bit AES key
         const array = new Uint8Array(32);
         window.crypto.getRandomValues(array);
         saved = Array.from(array).map(b => b.toString(16).padStart(2, '0')).join('');
-        localStorage.setItem(this.MASTER_KEY_STORAGE, saved);
+        localStorage.setItem(storageKey, saved);
       }
-      await this.setRawKey(saved);
+      const derived = await this.deriveAesKey(saved);
+      return derived.cryptoKey;
+    } catch {
+      return null;
+    }
+  }
+
+  private async initMasterKey(namespace: string) {
+    try {
+      const storageKey = this.keyName(this.MASTER_KEY_BASE, namespace);
+      let saved = localStorage.getItem(storageKey);
+      if (!saved) {
+        const array = new Uint8Array(32);
+        window.crypto.getRandomValues(array);
+        saved = Array.from(array).map(b => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem(storageKey, saved);
+      }
+      await this.setRawKeyForNamespace(saved, namespace);
     } catch (e) {
       console.warn('Crypto init error', e);
       this.activeKeyFingerprint.set('LOCAL_DEV_SALT');
@@ -82,29 +156,19 @@ export class CryptoService {
   }
 
   async setRawKey(hexString: string): Promise<void> {
+    await this.setRawKeyForNamespace(hexString, this.vaultContext.activeNamespace());
+  }
+
+  private async setRawKeyForNamespace(hexString: string, namespace: string): Promise<void> {
     try {
-      this.rawKeyString = hexString.trim();
-      localStorage.setItem(this.MASTER_KEY_STORAGE, this.rawKeyString);
-
-      // Compute SHA-256 fingerprint for display
-      const encoder = new TextEncoder();
-      const hashBuffer = await window.crypto.subtle.digest('SHA-256', encoder.encode(this.rawKeyString));
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      const fingerprint = hashArray.slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-      this.activeKeyFingerprint.set(`SHA256:${fingerprint}`);
-
-      // Derive AES-GCM CryptoKey
-      const keyData = new Uint8Array(
-        (this.rawKeyString.match(/.{1,2}/g) || []).map(byte => parseInt(byte, 16))
-      );
-      this.cryptoKey = await window.crypto.subtle.importKey(
-        'raw',
-        keyData.length === 32 ? keyData : encoder.encode(this.rawKeyString.padEnd(32, '0').slice(0, 32)),
-        { name: 'AES-GCM' },
-        false,
-        ['encrypt', 'decrypt']
-      );
-      this.isVaultUnlocked.set(true);
+      const derived = await this.deriveAesKey(hexString);
+      localStorage.setItem(this.keyName(this.MASTER_KEY_BASE, namespace), derived.raw);
+      if (namespace === this.vaultContext.activeNamespace()) {
+        this.rawKeyString = derived.raw;
+        this.activeKeyFingerprint.set(derived.fingerprint);
+        this.cryptoKey = derived.cryptoKey;
+        this.isVaultUnlocked.set(true);
+      }
     } catch (e) {
       console.error('Failed to import AES key', e);
     }
@@ -124,12 +188,18 @@ export class CryptoService {
 
   toggleAtRestEncryption(enabled: boolean) {
     this.isAtRestEncryptionEnabled.set(enabled);
-    localStorage.setItem(this.ENCRYPTION_ENABLED_KEY, JSON.stringify(enabled));
+    localStorage.setItem(this.keyName(this.ENCRYPTION_ENABLED_BASE), JSON.stringify(enabled));
   }
 
-  // Encrypt plaintext string using AES-GCM 256
-  async encryptText(plaintext: string): Promise<string> {
-    if (!this.isAtRestEncryptionEnabled() || !this.cryptoKey) {
+  async encryptText(plaintext: string, targetNamespace?: string): Promise<string> {
+    await this.ensureReady();
+    const ns = targetNamespace ? this.vaultContext.normalizeNamespace(targetNamespace) : this.vaultContext.activeNamespace();
+    const encryptionEnabled = targetNamespace ? this.loadEncryptionPreference(ns) : this.isAtRestEncryptionEnabled();
+    const activeKey = ns === this.vaultContext.activeNamespace() && this.cryptoKey
+      ? this.cryptoKey
+      : await this.getOrCreateKeyForNamespace(ns);
+
+    if (!encryptionEnabled || !activeKey) {
       return plaintext;
     }
     try {
@@ -137,14 +207,13 @@ export class CryptoService {
       const encoder = new TextEncoder();
       const ciphertext = await window.crypto.subtle.encrypt(
         { name: 'AES-GCM', iv },
-        this.cryptoKey,
+        activeKey,
         encoder.encode(plaintext)
       );
       const combined = new Uint8Array(iv.length + ciphertext.byteLength);
       combined.set(iv, 0);
       combined.set(new Uint8Array(ciphertext), iv.length);
-      
-      // Return base64 with marker
+
       const base64 = btoa(String.fromCharCode(...combined));
       return `__ELOQUI_ENC_V1__:${base64}`;
     } catch (e) {
@@ -153,12 +222,17 @@ export class CryptoService {
     }
   }
 
-  // Decrypt ciphertext using AES-GCM 256
-  async decryptText(payload: string): Promise<string> {
+  async decryptText(payload: string, sourceNamespace?: string): Promise<string> {
+    await this.ensureReady();
     if (!payload || !payload.startsWith('__ELOQUI_ENC_V1__:')) {
-      return payload; // Plaintext or unencrypted
+      return payload;
     }
-    if (!this.cryptoKey) {
+    const ns = sourceNamespace ? this.vaultContext.normalizeNamespace(sourceNamespace) : this.vaultContext.activeNamespace();
+    const activeKey = ns === this.vaultContext.activeNamespace() && this.cryptoKey
+      ? this.cryptoKey
+      : await this.getOrCreateKeyForNamespace(ns);
+
+    if (!activeKey) {
       return payload;
     }
     try {
@@ -173,7 +247,7 @@ export class CryptoService {
 
       const decrypted = await window.crypto.subtle.decrypt(
         { name: 'AES-GCM', iv },
-        this.cryptoKey,
+        activeKey,
         ciphertext
       );
       return new TextDecoder().decode(decrypted);
@@ -183,18 +257,17 @@ export class CryptoService {
     }
   }
 
-  // Manage BYOK API keys
   saveApiKey(config: ApiKeyConfig) {
     const existing = this.apiKeys().filter(k => k.provider !== config.provider || k.name !== config.name);
     const updated = [...existing, config];
     this.apiKeys.set(updated);
-    localStorage.setItem(this.BYOK_API_KEYS_STORAGE, JSON.stringify(updated));
+    localStorage.setItem(this.keyName(this.BYOK_API_KEYS_BASE), JSON.stringify(updated));
   }
 
   removeApiKey(name: string) {
     const updated = this.apiKeys().filter(k => k.name !== name);
     this.apiKeys.set(updated);
-    localStorage.setItem(this.BYOK_API_KEYS_STORAGE, JSON.stringify(updated));
+    localStorage.setItem(this.keyName(this.BYOK_API_KEYS_BASE), JSON.stringify(updated));
   }
 
   getActiveKeyForProvider(provider: string): string | undefined {

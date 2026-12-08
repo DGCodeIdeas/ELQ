@@ -1,8 +1,12 @@
 import { Component, ChangeDetectionStrategy, inject, signal, input, output, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { AiService, Suggestion } from '../../services/ai.service';
 import { BlockService } from '../../services/block.service';
+import { SegmentedTabsComponent, UiSegmentedTab } from '../ui';
 
 export type AssistTab = 'grammar' | 'style' | 'prompt';
 export type StylePreset = 'vivid' | 'concise' | 'dramatic' | 'poetic' | 'academic' | 'dialogue';
@@ -11,195 +15,285 @@ export type StylePreset = 'vivid' | 'concise' | 'dramatic' | 'poetic' | 'academi
   selector: 'app-editor-ai-bubble',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, SegmentedTabsComponent],
+  styles: [`
+    .ai-bubble {
+      position: fixed;
+      z-index: 70;
+      width: 400px;
+      max-width: 94vw;
+      background-color: var(--ds-bg-surface);
+      color: var(--ds-text-primary);
+      border: none;
+      border-radius: var(--ds-radius-xl);
+      box-shadow: var(--ds-shadow-modal);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .ai-bubble-header {
+      padding: 10px 14px;
+      background-color: var(--ds-bg-elevated);
+      border-bottom: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .ai-bubble-title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78125rem;
+      font-weight: 700;
+      color: var(--ds-accent-text);
+    }
+    .ai-bubble-tabs {
+      padding: 8px 12px;
+      background-color: var(--ds-bg-elevated);
+      border-bottom: none;
+    }
+    .ai-bubble-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .ai-bubble-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.75rem;
+      color: var(--ds-text-secondary);
+    }
+    .ai-bubble-result {
+      padding: 10px 12px;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-bg-elevated);
+      border: none;
+      font-size: 0.8125rem;
+      line-height: 1.55;
+      max-height: 180px;
+      overflow-y: auto;
+      color: var(--ds-text-primary);
+    }
+    .ai-bubble-suggestions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 140px;
+      overflow-y: auto;
+    }
+    .ai-bubble-sugg-row {
+      padding: 8px 10px;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-accent-soft);
+      border: none;
+      font-size: 0.75rem;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .ai-bubble-presets {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .ai-bubble-preset-btn {
+      padding: 7px 6px;
+      border-radius: var(--ds-radius-md);
+      border: none;
+      background-color: var(--ds-bg-elevated);
+      color: var(--ds-text-secondary);
+      font-size: 0.75rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 140ms ease;
+    }
+    .ai-bubble-preset-btn:hover {
+      background-color: var(--ds-bg-hover);
+      color: var(--ds-text-primary);
+    }
+    .ai-bubble-preset-btn--active {
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+      font-weight: 600;
+    }
+    .ai-bubble-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .ai-bubble-chip {
+      padding: 4px 9px;
+      border-radius: var(--ds-radius-md);
+      border: none;
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-secondary);
+      font-size: 0.6875rem;
+      cursor: pointer;
+    }
+    .ai-bubble-chip:hover {
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+    }
+    .ai-bubble-footer {
+      padding: 10px 14px;
+      background-color: var(--ds-bg-elevated);
+      border-top: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+  `],
   template: `
-    <div 
-      class="fixed z-50 animate-fade-in-up bg-[#ffffff] dark:bg-[#272522] text-gray-900 dark:text-[#f3efe6] rounded-2xl shadow-2xl border border-gray-200/90 dark:border-[#363430] w-[340px] sm:w-[420px] max-w-[95vw] overflow-hidden backdrop-blur-xl"
-      [style.top.px]="top()"
-      [style.left.px]="adjustedLeft()">
-      
-      <!-- Top Drag / Header Bar -->
-      <div class="px-3.5 py-2.5 bg-gradient-to-r from-purple-500/10 via-amber-500/5 to-transparent border-b border-gray-100 dark:border-[#363430] flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <span class="flex h-6 w-6 rounded-lg bg-purple-600 text-white items-center justify-center text-xs shadow-xs font-semibold">✨</span>
-          <span class="text-xs font-semibold tracking-wide uppercase text-purple-700 dark:text-purple-300">AI Content Assist</span>
+    <div class="ai-bubble" [style.top.px]="top()" [style.left.px]="adjustedLeft()">
+      <div class="ai-bubble-header">
+        <div class="ai-bubble-title-group">
+          <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
+          <span>AI Content Assist</span>
+          @if (selectedWordCount() > 0) {
+            <span class="eloqui-mono" style="color: var(--ds-text-muted); font-weight: 500;">
+              · {{ selectedWordCount() }} words
+            </span>
+          }
         </div>
-        <div class="flex items-center gap-1.5">
-          <span *ngIf="selectedWordCount() > 0" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-gray-100 dark:bg-[#2e2c28] text-gray-500 dark:text-[#d6d0c4]">
-            {{ selectedWordCount() }} words
-          </span>
-          <button 
-            (click)="close.emit()" 
-            class="h-6 w-6 rounded-lg flex items-center justify-center text-gray-500 dark:text-[#b5aea2] hover:text-gray-800 dark:hover:text-[#faf8f5] hover:bg-gray-100 dark:hover:bg-[#363430] transition-colors cursor-pointer"
-            title="Close">
-            ✕
-          </button>
-        </div>
-      </div>
-
-      <!-- Tab Switcher -->
-      <div class="grid grid-cols-3 gap-1 p-1.5 bg-gray-50/80 dark:bg-[#22211e] border-b border-gray-100 dark:border-[#363430] text-xs">
-        <button 
-          (click)="activeTab.set('grammar')"
-          [class]="activeTab() === 'grammar' 
-            ? 'bg-white dark:bg-[#272522] text-purple-700 dark:text-purple-300 font-semibold shadow-xs ring-1 ring-purple-500/20' 
-            : 'text-gray-600 dark:text-[#d6d0c4] hover:text-gray-900 dark:hover:text-white'"
-          class="py-1.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1">
-          <span>🔍</span>
-          <span>Grammar</span>
-        </button>
-
-        <button 
-          (click)="activeTab.set('style')"
-          [class]="activeTab() === 'style' 
-            ? 'bg-white dark:bg-[#272522] text-purple-700 dark:text-purple-300 font-semibold shadow-xs ring-1 ring-purple-500/20' 
-            : 'text-gray-600 dark:text-[#d6d0c4] hover:text-gray-900 dark:hover:text-white'"
-          class="py-1.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1">
-          <span>🎨</span>
-          <span>Style</span>
-        </button>
-
-        <button 
-          (click)="activeTab.set('prompt')"
-          [class]="activeTab() === 'prompt' 
-            ? 'bg-white dark:bg-[#272522] text-purple-700 dark:text-purple-300 font-semibold shadow-xs ring-1 ring-purple-500/20' 
-            : 'text-gray-600 dark:text-[#d6d0c4] hover:text-gray-900 dark:hover:text-white'"
-          class="py-1.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1">
-          <span>⚡</span>
-          <span>Generate</span>
+        <button mat-icon-button type="button" (click)="close.emit()" title="Close" aria-label="Close AI Assist">
+          <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
         </button>
       </div>
 
-      <!-- Tab 1: Grammar & Proofreading -->
-      <div *ngIf="activeTab() === 'grammar'" class="p-3.5 space-y-3">
-        <div class="flex items-center justify-between text-xs text-gray-500 dark:text-[#d6d0c4]">
-          <span>Proofreads for spelling, typos, punctuation, and clarity.</span>
-          <button 
-            (click)="runGrammarCheck()"
-            [disabled]="isLoading()"
-            class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-medium text-xs transition-all shadow-xs disabled:opacity-50 cursor-pointer flex items-center gap-1.5">
-            <span *ngIf="isLoading()" class="animate-spin text-xs">⏳</span>
-            <span>{{ isLoading() ? 'Checking...' : 'Check Text' }}</span>
-          </button>
-        </div>
+      <div class="ai-bubble-tabs">
+        <app-ui-segmented-tabs
+          [tabs]="assistTabs"
+          [activeId]="activeTab()"
+          [fullWidth]="true"
+          size="sm"
+          ariaLabel="AI assist mode"
+          (activeIdChange)="setAssistTab($event)"
+        ></app-ui-segmented-tabs>
+      </div>
 
-        <!-- Result Box -->
-        <div *ngIf="grammarResult()" class="space-y-2 mt-2">
-          <div class="p-2.5 rounded-xl bg-gray-50 dark:bg-[#22211e] border border-gray-100 dark:border-[#363430] text-xs max-h-48 overflow-y-auto leading-relaxed">
-            <p class="font-medium text-gray-800 dark:text-[#f3efe6]">{{ grammarResult() }}</p>
+      @if (errorMessage()) {
+        <div style="margin: 10px 14px 0; padding: 8px 10px; border-radius: var(--ds-radius-md); background-color: var(--ds-danger-soft); color: var(--ds-danger-text); font-size: 0.75rem;">
+          {{ errorMessage() }}
+        </div>
+      }
+
+      @if (activeTab() === 'grammar') {
+        <div class="ai-bubble-body">
+          <div class="ai-bubble-row">
+            <span>Proofreads spelling, punctuation, and clarity.</span>
+            <button mat-flat-button color="primary" type="button" (click)="runGrammarCheck()" [disabled]="isLoading()">
+              {{ isLoading() ? 'Checking...' : 'Check Text' }}
+            </button>
           </div>
 
-          <!-- Suggestions Breakdown -->
-          <div *ngIf="grammarSuggestions().length > 0" class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-            <div *ngFor="let s of grammarSuggestions()" class="p-2 rounded-lg bg-purple-50/60 dark:bg-purple-950/40 border border-purple-100 dark:border-purple-800/50 text-[11px] flex items-start justify-between gap-2">
-              <div>
-                <span class="line-through text-red-500 dark:text-red-300 mr-1.5">{{ s.original }}</span>
-                <span class="font-semibold text-emerald-600 dark:text-emerald-300">→ {{ s.suggestion }}</span>
-                <p class="text-[10px] text-gray-500 dark:text-[#d6d0c4] mt-0.5">{{ s.explanation }}</p>
+          @if (grammarResult()) {
+            <div class="ai-bubble-result">{{ grammarResult() }}</div>
+            @if (grammarSuggestions().length > 0) {
+              <div class="ai-bubble-suggestions custom-scrollbar">
+                @for (s of grammarSuggestions(); track $index) {
+                  <div class="ai-bubble-sugg-row">
+                    <div>
+                      <span style="text-decoration: line-through; color: var(--ds-danger-text); margin-right: 6px;">{{ s.original }}</span>
+                      <span style="font-weight: 600; color: var(--ds-success-text);">→ {{ s.suggestion }}</span>
+                      <div style="font-size: 0.6875rem; color: var(--ds-text-muted); margin-top: 2px;">{{ s.explanation }}</div>
+                    </div>
+                    <span style="font-size: 0.6875rem; font-weight: 600; color: var(--ds-accent-text);">{{ s.type }}</span>
+                  </div>
+                }
               </div>
-              <span class="px-1.5 py-0.5 rounded text-[9px] bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-200 dark:border dark:border-purple-800/50 shrink-0">{{ s.type }}</span>
-            </div>
-          </div>
+            }
+          }
         </div>
-      </div>
+      }
 
-      <!-- Tab 2: Style Polishing -->
-      <div *ngIf="activeTab() === 'style'" class="p-3.5 space-y-3">
-        <div class="space-y-1.5">
-          <label class="text-[11px] font-semibold text-gray-600 dark:text-[#d6d0c4] uppercase tracking-wider">Style Register</label>
-          <div class="grid grid-cols-3 gap-1.5 text-xs">
-            <button 
-              *ngFor="let preset of stylePresets"
-              (click)="selectedPreset.set(preset.id)"
-              [class]="selectedPreset() === preset.id 
-                ? 'bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-300 font-semibold' 
-                : 'bg-gray-50 dark:bg-[#22211e] border-gray-200 dark:border-[#363430] text-gray-700 dark:text-[#d6d0c4] hover:bg-gray-100 dark:hover:bg-[#2e2c28]'"
-              class="px-2 py-1.5 rounded-xl border text-center transition-all cursor-pointer">
-              {{ preset.label }}
+      @if (activeTab() === 'style') {
+        <div class="ai-bubble-body">
+          <div class="m3-section-label">Style Register</div>
+          <div class="ai-bubble-presets">
+            @for (preset of stylePresets; track preset.id) {
+              <button
+                type="button"
+                (click)="selectedPreset.set(preset.id)"
+                class="ds-focus-ring ai-bubble-preset-btn"
+                [class.ai-bubble-preset-btn--active]="selectedPreset() === preset.id"
+              >
+                {{ preset.label }}
+              </button>
+            }
+          </div>
+
+          <button mat-flat-button color="primary" type="button" (click)="runStylePolish()" [disabled]="isLoading()">
+            {{ isLoading() ? 'Polishing...' : 'Polish Prose (' + selectedPreset() + ')' }}
+          </button>
+
+          @if (styleResult()) {
+            <div class="ai-bubble-result">{{ styleResult() }}</div>
+            @if (styleExplanation()) {
+              <p class="m3-body-text" style="font-size: 0.71875rem; font-style: italic;">"{{ styleExplanation() }}"</p>
+            }
+          }
+        </div>
+      }
+
+      @if (activeTab() === 'prompt') {
+        <div class="ai-bubble-body">
+          <div class="m3-field-group">
+            <label class="m3-field-label">Prompt Instruction</label>
+            <textarea
+              [(ngModel)]="promptInput"
+              placeholder="e.g. Continue the scene with high tension, describe the setting in rich detail..."
+              rows="2"
+              class="m3-textarea-input"
+              style="resize: none;"
+            ></textarea>
+          </div>
+
+          <div class="ai-bubble-chips">
+            @for (chip of quickPrompts; track chip) {
+              <button type="button" (click)="promptInput = chip" class="ai-bubble-chip">
+                + {{ chip }}
+              </button>
+            }
+          </div>
+
+          <button
+            mat-flat-button
+            color="primary"
+            type="button"
+            (click)="runGenerate()"
+            [disabled]="isLoading() || (!promptInput.trim() && !text())"
+          >
+            {{ isLoading() ? 'Generating...' : 'Generate Prose' }}
+          </button>
+
+          @if (generateResult()) {
+            <div class="ai-bubble-result">{{ generateResult() }}</div>
+          }
+        </div>
+      }
+
+      @if (currentOutput()) {
+        <div class="ai-bubble-footer">
+          <button mat-button type="button" (click)="copyToClipboard()">
+            {{ copied() ? 'Copied!' : 'Copy' }}
+          </button>
+
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <button matButton="tonal" type="button" (click)="insertBelow()">
+              Insert Below
+            </button>
+            <button mat-flat-button color="primary" type="button" (click)="applyReplacement()">
+              Apply
             </button>
           </div>
         </div>
-
-        <button 
-          (click)="runStylePolish()"
-          [disabled]="isLoading()"
-          class="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-medium text-xs transition-all shadow-xs disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5">
-          <span *ngIf="isLoading()" class="animate-spin text-xs">⏳</span>
-          <span>{{ isLoading() ? 'Polishing...' : 'Polish Prose (' + selectedPreset() + ')' }}</span>
-        </button>
-
-        <!-- Style Result -->
-        <div *ngIf="styleResult()" class="space-y-1.5 mt-2">
-          <div class="p-2.5 rounded-xl bg-gray-50 dark:bg-[#22211e] border border-gray-100 dark:border-[#363430] text-xs max-h-48 overflow-y-auto leading-relaxed">
-            <p class="font-medium text-gray-800 dark:text-[#f3efe6]">{{ styleResult() }}</p>
-          </div>
-          <p *ngIf="styleExplanation()" class="text-[11px] text-gray-500 dark:text-[#d6d0c4] italic px-1">
-            "{{ styleExplanation() }}"
-          </p>
-        </div>
-      </div>
-
-      <!-- Tab 3: Generative Drafting & Prompts -->
-      <div *ngIf="activeTab() === 'prompt'" class="p-3.5 space-y-3">
-        <div class="space-y-1.5">
-          <label class="text-[11px] font-semibold text-gray-600 dark:text-[#d6d0c4] uppercase tracking-wider">Prompt Instruction</label>
-          <textarea 
-            [(ngModel)]="promptInput" 
-            placeholder="e.g. Continue the scene with high tension, describe the setting in rich detail..."
-            rows="2"
-            class="w-full px-2.5 py-2 rounded-xl border border-gray-200 dark:border-[#363430] bg-gray-50/50 dark:bg-[#22211e] text-xs focus:outline-hidden focus:ring-2 focus:ring-purple-500 text-gray-900 dark:text-[#f3efe6] placeholder-gray-400 dark:placeholder-[#a8a195] resize-none"></textarea>
-        </div>
-
-        <!-- Quick prompt chips -->
-        <div class="flex flex-wrap gap-1">
-          <button 
-            *ngFor="let chip of quickPrompts"
-            (click)="promptInput = chip"
-            class="px-2 py-0.5 rounded-full text-[10px] bg-gray-100 dark:bg-[#2e2c28] hover:bg-purple-100 dark:hover:bg-purple-950/50 text-gray-600 dark:text-[#d6d0c4] transition-colors cursor-pointer">
-            + {{ chip }}
-          </button>
-        </div>
-
-        <button 
-          (click)="runGenerate()"
-          [disabled]="isLoading() || (!promptInput.trim() && !text())"
-          class="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-medium text-xs transition-all shadow-xs disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5">
-          <span *ngIf="isLoading()" class="animate-spin text-xs">⏳</span>
-          <span>{{ isLoading() ? 'Generating...' : 'Generate Prose' }}</span>
-        </button>
-
-        <!-- Generate Result -->
-        <div *ngIf="generateResult()" class="space-y-1.5 mt-2">
-          <div class="p-2.5 rounded-xl bg-gray-50 dark:bg-[#22211e] border border-gray-100 dark:border-[#363430] text-xs max-h-48 overflow-y-auto leading-relaxed">
-            <p class="font-medium text-gray-800 dark:text-[#f3efe6]">{{ generateResult() }}</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Action Footer (shown when any result is available) -->
-      <div *ngIf="currentOutput()" class="p-2.5 bg-gray-50/90 dark:bg-[#22211e] border-t border-gray-100 dark:border-[#363430] flex items-center justify-between gap-1.5">
-        <button 
-          (click)="copyToClipboard()"
-          class="px-2.5 py-1.5 rounded-xl text-xs text-gray-600 dark:text-[#d6d0c4] hover:bg-gray-200/70 dark:hover:bg-[#2e2c28] transition-colors cursor-pointer flex items-center gap-1">
-          <span>📋</span>
-          <span>{{ copied() ? 'Copied!' : 'Copy' }}</span>
-        </button>
-
-        <div class="flex items-center gap-1.5">
-          <button 
-            (click)="insertBelow()"
-            class="px-2.5 py-1.5 rounded-xl text-xs text-purple-700 dark:text-purple-200 bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 dark:hover:bg-purple-900/50 border border-transparent dark:border-purple-800/50 font-medium transition-colors cursor-pointer">
-            Insert Below
-          </button>
-          <button 
-            (click)="applyReplacement()"
-            class="px-3.5 py-1.5 rounded-xl text-xs bg-purple-600 hover:bg-purple-700 text-white font-semibold transition-all shadow-xs cursor-pointer flex items-center gap-1">
-            <span>✓</span>
-            <span>Apply to Editor</span>
-          </button>
-        </div>
-      </div>
-
+      }
     </div>
   `
 })
@@ -220,8 +314,8 @@ export class EditorAiBubbleComponent {
   activeTab = signal<AssistTab>('grammar');
   isLoading = signal<boolean>(false);
   copied = signal<boolean>(false);
+  errorMessage = signal<string>('');
 
-  // Results
   grammarResult = signal<string>('');
   grammarSuggestions = signal<Suggestion[]>([]);
   styleResult = signal<string>('');
@@ -231,13 +325,19 @@ export class EditorAiBubbleComponent {
   selectedPreset = signal<StylePreset>('vivid');
   promptInput = '';
 
+  readonly assistTabs: UiSegmentedTab[] = [
+    { id: 'grammar', label: 'Grammar' },
+    { id: 'style', label: 'Style' },
+    { id: 'prompt', label: 'Generate' }
+  ];
+
   stylePresets = [
-    { id: 'vivid' as StylePreset, label: '✨ Vivid' },
-    { id: 'concise' as StylePreset, label: '✂️ Concise' },
-    { id: 'dramatic' as StylePreset, label: '🔥 Dramatic' },
-    { id: 'poetic' as StylePreset, label: '🌸 Poetic' },
-    { id: 'academic' as StylePreset, label: '🎓 Academic' },
-    { id: 'dialogue' as StylePreset, label: '💬 Dialogue' },
+    { id: 'vivid' as StylePreset, label: 'Vivid' },
+    { id: 'concise' as StylePreset, label: 'Concise' },
+    { id: 'dramatic' as StylePreset, label: 'Dramatic' },
+    { id: 'poetic' as StylePreset, label: 'Poetic' },
+    { id: 'academic' as StylePreset, label: 'Academic' },
+    { id: 'dialogue' as StylePreset, label: 'Dialogue' }
   ];
 
   quickPrompts = [
@@ -255,7 +355,7 @@ export class EditorAiBubbleComponent {
 
   adjustedLeft = computed(() => {
     const l = this.left();
-    const maxWidth = 420;
+    const maxWidth = 400;
     if (typeof window !== 'undefined') {
       const screenWidth = window.innerWidth;
       if (l + maxWidth > screenWidth - 20) {
@@ -272,17 +372,34 @@ export class EditorAiBubbleComponent {
     return this.generateResult();
   });
 
+  setAssistTab(tab: string) {
+    if (tab === 'grammar' || tab === 'style' || tab === 'prompt') {
+      this.activeTab.set(tab);
+      this.errorMessage.set('');
+    }
+  }
+
   async runGrammarCheck() {
+    const target = (this.text() || this.blockService.activeChapterContent().replace(/<[^>]*>/g, ' ')).trim().slice(0, 1000);
+    if (!target) {
+      this.errorMessage.set('Select text or write a passage first.');
+      return;
+    }
+    this.errorMessage.set('');
     this.isLoading.set(true);
     try {
       const res = await this.aiService.contentAssist({
         action: 'grammar',
-        text: this.text() || this.blockService.activeChapterContent().replace(/<[^>]*>/g, ' ').slice(0, 1000),
+        text: target,
         contextBefore: this.contextBefore(),
         contextAfter: this.contextAfter(),
         documentTitle: this.blockService.currentDoc()?.title,
         isUncensored: this.blockService.isUncensored()
       });
+      if (!res.ok) {
+        this.errorMessage.set(res.error || 'Grammar check failed.');
+        return;
+      }
       this.grammarResult.set(res.correctedText || '');
       this.grammarSuggestions.set(res.suggestions || []);
     } finally {
@@ -291,17 +408,27 @@ export class EditorAiBubbleComponent {
   }
 
   async runStylePolish() {
+    const target = (this.text() || this.blockService.activeChapterContent().replace(/<[^>]*>/g, ' ')).trim().slice(0, 1000);
+    if (!target) {
+      this.errorMessage.set('Select text or write a passage first.');
+      return;
+    }
+    this.errorMessage.set('');
     this.isLoading.set(true);
     try {
       const res = await this.aiService.contentAssist({
         action: 'style',
-        text: this.text() || this.blockService.activeChapterContent().replace(/<[^>]*>/g, ' ').slice(0, 1000),
+        text: target,
         stylePreset: this.selectedPreset(),
         contextBefore: this.contextBefore(),
         contextAfter: this.contextAfter(),
         documentTitle: this.blockService.currentDoc()?.title,
         isUncensored: this.blockService.isUncensored()
       });
+      if (!res.ok) {
+        this.errorMessage.set(res.error || 'Style polish failed.');
+        return;
+      }
       this.styleResult.set(res.styledText || '');
       this.styleExplanation.set(res.explanation || '');
     } finally {
@@ -310,6 +437,7 @@ export class EditorAiBubbleComponent {
   }
 
   async runGenerate() {
+    this.errorMessage.set('');
     this.isLoading.set(true);
     try {
       const res = await this.aiService.contentAssist({
@@ -321,6 +449,10 @@ export class EditorAiBubbleComponent {
         documentTitle: this.blockService.currentDoc()?.title,
         isUncensored: this.blockService.isUncensored()
       });
+      if (!res.ok) {
+        this.errorMessage.set(res.error || 'Prose generation failed.');
+        return;
+      }
       this.generateResult.set(res.generatedText || '');
     } finally {
       this.isLoading.set(false);

@@ -1,75 +1,199 @@
 import { Component, ChangeDetectionStrategy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { MatIconModule } from '@angular/material/icon';
 import { OfflineService } from '../../services/offline.service';
+import { ButtonComponent } from '../ui';
 
 @Component({
   selector: 'app-pwa-overlay',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule],
+  imports: [CommonModule, MatIconModule, ButtonComponent],
+  styles: [`
+    .pwa-update-banner {
+      position: fixed;
+      top: 64px;
+      right: 12px;
+      left: 12px;
+      z-index: 95;
+      background-color: var(--ds-bg-surface);
+      border-radius: var(--ds-radius-xl);
+      box-shadow: var(--ds-shadow-modal);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    @media (min-width: 640px) {
+      .pwa-update-banner {
+        left: auto;
+        width: 22rem;
+      }
+    }
+    .pwa-banner-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .pwa-banner-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .pwa-banner-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .pwa-mobile-install {
+      position: fixed;
+      bottom: 72px;
+      left: 12px;
+      right: 12px;
+      z-index: 90;
+    }
+    @media (min-width: 768px) {
+      .pwa-mobile-install {
+        display: none;
+      }
+    }
+    .pwa-mobile-card {
+      background-color: var(--ds-bg-surface);
+      border-radius: var(--ds-radius-xl);
+      box-shadow: var(--ds-shadow-modal);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .pwa-app-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--ds-radius-md);
+      flex-shrink: 0;
+    }
+    .pwa-title {
+      font-size: 0.78125rem;
+      font-weight: 700;
+      color: var(--ds-text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .pwa-sub {
+      font-size: 0.6875rem;
+      color: var(--ds-text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .pwa-steps-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .pwa-step-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-bg-elevated);
+      font-size: 0.78125rem;
+      line-height: 1.5;
+      color: var(--ds-text-primary);
+    }
+    .pwa-step-num {
+      width: 22px;
+      height: 22px;
+      border-radius: var(--ds-radius-sm);
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+      font-size: 0.71875rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .pwa-inline-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1px 5px;
+      margin: 0 3px;
+      border-radius: var(--ds-radius-sm);
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-secondary);
+      vertical-align: middle;
+    }
+    .pwa-inline-chip mat-icon {
+      font-size: 14px;
+      width: 14px;
+      height: 14px;
+      line-height: 14px;
+    }
+    .pwa-code {
+      padding: 1px 5px;
+      border-radius: var(--ds-radius-sm);
+      background-color: var(--ds-bg-subtle);
+      font-family: var(--eloqui-font-mono);
+      font-size: 0.71875rem;
+    }
+  `],
   template: `
     <!-- Service Worker Update Ready Banner -->
     @if (offlineService.showUpdateBanner()) {
-      <div
-        role="status"
-        aria-live="polite"
-        class="fixed top-14 md:top-16 right-3 left-3 sm:left-auto sm:w-88 z-50 bg-surface border border-accent-border rounded-ds-xl shadow-ds-modal p-3 flex items-center justify-between gap-3 animate-fade-in-up"
-      >
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-8 h-8 rounded-ds-md bg-accent-soft text-accent-text flex items-center justify-center shrink-0">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-              <path d="M3 3v5h5" />
-              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-              <path d="M16 16h5v5" />
-            </svg>
+      <div class="pwa-update-banner" role="status" aria-live="polite">
+        <div class="pwa-banner-left">
+          <div class="pwa-banner-icon">
+            <mat-icon fontSet="material-symbols-rounded">sync</mat-icon>
           </div>
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-ink truncate">Update ready</div>
-            <div class="text-[11px] text-ink-secondary truncate">Reload to launch latest Eloqui build</div>
+          <div style="min-width: 0;">
+            <div class="pwa-title">Update ready</div>
+            <div class="pwa-sub">Reload to launch latest Eloqui build</div>
           </div>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            (click)="offlineService.applyAppUpdate()"
-            class="ds-focus-ring min-h-[36px] px-3 rounded-ds-md bg-accent hover:bg-accent-hover text-accent-fg text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-          >
+        <div class="pwa-banner-actions">
+          <app-ui-button variant="primary" size="xs" (click)="offlineService.applyAppUpdate()">
             Reload
-          </button>
+          </app-ui-button>
           <button
             type="button"
             (click)="offlineService.dismissUpdateBanner()"
             aria-label="Dismiss update notification"
-            class="ds-focus-ring min-h-[36px] min-w-[36px] flex items-center justify-center rounded-ds-md text-ink-muted hover:text-ink hover:bg-subtle cursor-pointer transition-colors"
+            class="m3-icon-btn"
+            style="width: 34px; height: 34px;"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
+            <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
           </button>
         </div>
       </div>
     }
 
-    <!-- Dismissible Mobile Install Prompt (shown after dwell in browser mode only) -->
+    <!-- Dismissible Mobile Install Prompt -->
     @if (offlineService.showMobileInstallBanner()) {
-      <div
-        role="region"
-        aria-label="Install Eloqui app"
-        class="md:hidden fixed bottom-[72px] inset-x-3 pwa-safe-bottom z-40 animate-fade-in-up"
-      >
-        <div class="bg-surface/95 backdrop-blur-md border border-hairline-strong rounded-ds-xl shadow-ds-modal p-2.5 px-3 flex items-center justify-between gap-2.5">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <img
-              src="/pwa-192x192.png"
-              alt="Eloqui app icon"
-              width="36"
-              height="36"
-              class="w-9 h-9 rounded-ds-md shrink-0 border border-hairline"
-            />
-            <div class="min-w-0">
-              <div class="text-xs font-bold text-ink truncate">Install Eloqui</div>
-              <div class="text-[11px] text-ink-secondary truncate">
+      <div class="pwa-mobile-install pwa-safe-bottom" role="region" aria-label="Install Eloqui app">
+        <div class="pwa-mobile-card">
+          <div class="pwa-banner-left">
+            <img src="/pwa-192x192.png" alt="Eloqui app icon" width="36" height="36" class="pwa-app-icon" />
+            <div style="min-width: 0;">
+              <div class="pwa-title">Install Eloqui</div>
+              <div class="pwa-sub">
                 @if (offlineService.isOperaMini()) {
                   Opera Mini data-smart workspace
                 } @else if (offlineService.isOperaMobile()) {
@@ -77,27 +201,19 @@ import { OfflineService } from '../../services/offline.service';
                 } @else if (offlineService.isFirefoxAndroid()) {
                   Firefox Android standalone app
                 } @else {
-                  Offline drafting & file handling
+                  Offline drafting &amp; file handling
                 }
               </div>
             </div>
           </div>
 
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              (click)="offlineService.dismissMobileInstallBanner()"
-              class="ds-focus-ring min-h-[44px] px-2.5 rounded-ds-md text-xs font-medium text-ink-secondary hover:text-ink hover:bg-subtle cursor-pointer whitespace-nowrap"
-            >
+          <div class="pwa-banner-actions">
+            <app-ui-button variant="ghost" size="sm" (click)="offlineService.dismissMobileInstallBanner()">
               Later
-            </button>
-            <button
-              type="button"
-              (click)="offlineService.installOrGuide()"
-              class="ds-focus-ring min-h-[44px] px-3 rounded-ds-md bg-accent hover:bg-accent-hover text-accent-fg text-xs font-semibold cursor-pointer whitespace-nowrap shadow-ds-xs"
-            >
+            </app-ui-button>
+            <app-ui-button variant="primary" size="sm" (click)="offlineService.installOrGuide()">
               Install
-            </button>
+            </app-ui-button>
           </div>
         </div>
       </div>
@@ -105,25 +221,19 @@ import { OfflineService } from '../../services/offline.service';
 
     <!-- Opera / Firefox / iOS Safari Install Guide Modal -->
     @if (offlineService.showInstallGuide()) {
-      <div class="fixed inset-0 z-[110] flex items-center justify-center p-4">
-        <div class="fixed inset-0 bg-black/60 backdrop-blur-xs" (click)="offlineService.closeInstallGuide()"></div>
+      <div class="m3-scrim" (click)="offlineService.closeInstallGuide()">
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="pwaInstallGuideTitle"
-          class="relative w-full max-w-md bg-surface text-ink rounded-ds-xl shadow-ds-modal border border-hairline overflow-hidden animate-fade-in-up"
+          class="m3-dialog m3-dialog--sm"
+          (click)="$event.stopPropagation()"
         >
-          <div class="px-5 py-4 border-b border-hairline flex items-center justify-between gap-3 bg-elevated">
-            <div class="flex items-center gap-3 min-w-0">
-              <img
-                src="/pwa-192x192.png"
-                alt="Eloqui icon"
-                width="36"
-                height="36"
-                class="w-9 h-9 rounded-ds-md shrink-0 border border-hairline"
-              />
-              <div class="min-w-0">
-                <h2 id="pwaInstallGuideTitle" class="text-sm font-bold text-ink truncate">
+          <div class="m3-dialog-header">
+            <div class="m3-dialog-header-main">
+              <img src="/pwa-192x192.png" alt="Eloqui icon" width="36" height="36" class="pwa-app-icon" />
+              <div style="min-width: 0;">
+                <h2 id="pwaInstallGuideTitle" class="m3-dialog-title">
                   @if (offlineService.isOperaMini()) {
                     Install Eloqui on Opera Mini
                   } @else if (offlineService.isOperaMobile()) {
@@ -142,194 +252,160 @@ import { OfflineService } from '../../services/offline.service';
                     Install Eloqui App
                   }
                 </h2>
-                <p class="text-[11px] text-ink-secondary truncate">Standalone workspace for offline writing</p>
+                <p class="m3-dialog-subtitle">Standalone workspace for offline writing</p>
               </div>
             </div>
             <button
               type="button"
               (click)="offlineService.closeInstallGuide()"
               aria-label="Close install guide"
-              class="ds-focus-ring min-h-[44px] min-w-[44px] flex items-center justify-center rounded-ds-md text-ink-muted hover:text-ink hover:bg-subtle cursor-pointer -mr-2"
+              class="m3-icon-btn"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
+              <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
             </button>
           </div>
 
-          <div class="p-5 space-y-4 text-xs max-h-[75dvh] overflow-y-auto custom-scrollbar">
+          <div class="m3-dialog-body custom-scrollbar">
             @if (offlineService.isOperaMini()) {
-              <div class="space-y-3">
-                <p class="text-ink-secondary leading-relaxed">
-                  Opera Mini supports Home Screen pinning and automatic Low-Data Mode across Extreme, High, and Automatic Data Savings tiers:
-                </p>
-                <ol class="space-y-2.5 text-ink">
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
-                    <div>Tap the <span class="font-semibold">Opera O menu</span> in the navigation bar and select <span class="font-semibold">Add to Home screen</span> (or <span class="font-semibold">Add to Speed Dial</span>).</div>
-                  </li>
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">2</span>
-                    <div>
-                      <span class="font-semibold">Data Saving High / Off:</span> Installs as a standalone app with offline Service Worker caching, IndexedDB vault, and live formatting.
-                    </div>
-                  </li>
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">3</span>
-                    <div>
-                      <span class="font-semibold">Extreme Mode:</span> Switches automatically to Eloqui's lightweight textarea composer with direct <code class="px-1 py-0.5 bg-subtle rounded text-[11px]">.md</code> / <code class="px-1 py-0.5 bg-subtle rounded text-[11px]">.txt</code> local download.
-                    </div>
-                  </li>
-                </ol>
-              </div>
+              <p class="m3-body-text">
+                Opera Mini supports Home Screen pinning and automatic Low-Data Mode across Extreme, High, and Automatic Data Savings tiers:
+              </p>
+              <ol class="pwa-steps-list">
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">1</span>
+                  <div>Tap the <strong>Opera O menu</strong> in the navigation bar and select <strong>Add to Home screen</strong> (or <strong>Add to Speed Dial</strong>).</div>
+                </li>
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">2</span>
+                  <div><strong>Data Saving High / Off:</strong> Installs as a standalone app with offline Service Worker caching, IndexedDB vault, and live formatting.</div>
+                </li>
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">3</span>
+                  <div><strong>Extreme Mode:</strong> Switches automatically to Eloqui's lightweight textarea composer with direct <code class="pwa-code">.md</code> / <code class="pwa-code">.txt</code> local download.</div>
+                </li>
+              </ol>
             } @else if (offlineService.isOperaMobile()) {
-              <div class="space-y-3">
-                <p class="text-ink-secondary leading-relaxed">
-                  Install Eloqui on Opera for Android or Opera Touch for standalone offline drafting and Low-Data support:
-                </p>
-                <ol class="space-y-2.5 text-ink">
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
-                    <div>Tap the <span class="font-semibold">Opera menu</span> (<span class="font-semibold">O</span> or three dots) and choose <span class="font-semibold">Home screen</span> or <span class="font-semibold">Install app</span>.</div>
-                  </li>
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">2</span>
-                    <div>Tap <span class="font-semibold">Add</span> to create a standalone app shortcut.</div>
-                  </li>
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">3</span>
-                    <div>If Opera's Data Savings blocked the native install popup, toggle <span class="font-semibold">Data Savings Off</span> briefly while adding to Home screen, then turn it back on anytime.</div>
-                  </li>
-                </ol>
-              </div>
+              <p class="m3-body-text">
+                Install Eloqui on Opera for Android or Opera Touch for standalone offline drafting and Low-Data support:
+              </p>
+              <ol class="pwa-steps-list">
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">1</span>
+                  <div>Tap the <strong>Opera menu</strong> (<strong>O</strong> or three dots) and choose <strong>Home screen</strong> or <strong>Install app</strong>.</div>
+                </li>
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">2</span>
+                  <div>Tap <strong>Add</strong> to create a standalone app shortcut.</div>
+                </li>
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">3</span>
+                  <div>If Opera's Data Savings blocked the native install popup, toggle <strong>Data Savings Off</strong> briefly while adding to Home screen, then turn it back on anytime.</div>
+                </li>
+              </ol>
             } @else if (offlineService.isOperaDesktop()) {
-              <div class="space-y-3">
-                <p class="text-ink-secondary leading-relaxed">
-                  Opera Desktop and Opera GX support standalone app windows, sidebar pinning, and full offline file handling:
-                </p>
-                <ol class="space-y-2.5 text-ink">
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
-                    <div>Click the <span class="font-semibold">Install Eloqui</span> icon in the right end of the address bar, or open <span class="font-semibold">Opera Menu (O) &gt; Page &gt; Install Eloqui</span>.</div>
-                  </li>
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">2</span>
-                    <div><span class="font-semibold">Sidebar Web Panel:</span> Pin Eloqui in the Opera Sidebar for side-by-side research and drafting across tabs.</div>
-                  </li>
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">3</span>
-                    <div>If Opera's built-in Ad Blocker or VPN interferes with cloud OAuth popups, whitelist this origin or use the Redirect Sign-In fallback.</div>
-                  </li>
-                </ol>
-              </div>
+              <p class="m3-body-text">
+                Opera Desktop and Opera GX support standalone app windows, sidebar pinning, and full offline file handling:
+              </p>
+              <ol class="pwa-steps-list">
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">1</span>
+                  <div>Click the <strong>Install Eloqui</strong> icon in the right end of the address bar, or open <strong>Opera Menu (O) &gt; Page &gt; Install Eloqui</strong>.</div>
+                </li>
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">2</span>
+                  <div><strong>Sidebar Web Panel:</strong> Pin Eloqui in the Opera Sidebar for side-by-side research and drafting across tabs.</div>
+                </li>
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">3</span>
+                  <div>If Opera's built-in Ad Blocker or VPN interferes with cloud OAuth popups, whitelist this origin or use the Redirect Sign-In fallback.</div>
+                </li>
+              </ol>
             } @else if (offlineService.isFirefoxAndroid()) {
-              <div class="space-y-3">
-                <p class="text-ink-secondary leading-relaxed">
-                  Firefox for Android supports standalone Home Screen installation directly from the browser menu with full offline service worker caching:
-                </p>
-                <ol class="space-y-2.5 text-ink">
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
-                    <div>
-                      Tap the <span class="font-semibold">three-dot menu</span>
-                      <span class="inline-flex items-center justify-center mx-1 px-1.5 py-0.5 rounded bg-subtle text-ink-secondary align-middle" aria-hidden="true">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                          <circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" />
-                        </svg>
-                      </span>
-                      in Firefox's address bar.
-                    </div>
-                  </li>
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">2</span>
-                    <div>Select <span class="font-semibold">Install</span> (or <span class="font-semibold">Add to Home screen</span>).</div>
-                  </li>
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">3</span>
-                    <div>Tap <span class="font-semibold">Add</span> to launch Eloqui as an offline standalone Android app.</div>
-                  </li>
-                </ol>
-              </div>
+              <p class="m3-body-text">
+                Firefox for Android supports standalone Home Screen installation directly from the browser menu with full offline service worker caching:
+              </p>
+              <ol class="pwa-steps-list">
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">1</span>
+                  <div>
+                    Tap the <strong>three-dot menu</strong>
+                    <span class="pwa-inline-chip" aria-hidden="true">
+                      <mat-icon fontSet="material-symbols-rounded">more_vert</mat-icon>
+                    </span>
+                    in Firefox's address bar.
+                  </div>
+                </li>
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">2</span>
+                  <div>Select <strong>Install</strong> (or <strong>Add to Home screen</strong>).</div>
+                </li>
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">3</span>
+                  <div>Tap <strong>Add</strong> to launch Eloqui as an offline standalone Android app.</div>
+                </li>
+              </ol>
             } @else if (offlineService.isFirefoxDesktop()) {
-              <div class="space-y-3">
-                <p class="text-ink-secondary leading-relaxed">
-                  Firefox Desktop handles offline caching automatically and lets you launch Eloqui as a dedicated app window or pinned workspace:
-                </p>
-                <ol class="space-y-2.5 text-ink">
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
-                    <div>
-                      <span class="font-semibold">Firefox 138+ Web Apps (Windows):</span> Click the <span class="font-semibold">Add tab to taskbar</span> icon in the address bar or right-click this tab to launch Eloqui in its own minimal app window.
-                    </div>
-                  </li>
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">2</span>
-                    <div>
-                      <span class="font-semibold">macOS / Linux / All Desktop Versions:</span> Right-click the browser tab and choose <span class="font-semibold">Pin Tab</span>, or drag the site padlock icon onto your Bookmarks Toolbar for one-click offline launch.
-                    </div>
-                  </li>
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">3</span>
-                    <div>
-                      Drag &amp; drop <code class="px-1 py-0.5 bg-subtle rounded text-[11px]">.md</code>, <code class="px-1 py-0.5 bg-subtle rounded text-[11px]">.txt</code>, or <code class="px-1 py-0.5 bg-subtle rounded text-[11px]">.epub</code> files directly onto the editor canvas anytime.
-                    </div>
-                  </li>
-                </ol>
-              </div>
+              <p class="m3-body-text">
+                Firefox Desktop handles offline caching automatically and lets you launch Eloqui as a dedicated app window or pinned workspace:
+              </p>
+              <ol class="pwa-steps-list">
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">1</span>
+                  <div><strong>Firefox 138+ Web Apps (Windows):</strong> Click the <strong>Add tab to taskbar</strong> icon in the address bar or right-click this tab to launch Eloqui in its own minimal app window.</div>
+                </li>
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">2</span>
+                  <div><strong>macOS / Linux / All Desktop Versions:</strong> Right-click the browser tab and choose <strong>Pin Tab</strong>, or drag the site padlock icon onto your Bookmarks Toolbar for one-click offline launch.</div>
+                </li>
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">3</span>
+                  <div>Drag &amp; drop <code class="pwa-code">.md</code>, <code class="pwa-code">.txt</code>, or <code class="pwa-code">.epub</code> files directly onto the editor canvas anytime.</div>
+                </li>
+              </ol>
             } @else if (offlineService.isIOS()) {
-              <div class="space-y-3">
-                <p class="text-ink-secondary leading-relaxed">
-                  Add Eloqui to your iPhone or iPad Home Screen for full-screen standalone launch, offline vault access, and share sheet support:
-                </p>
-                <ol class="space-y-2.5 text-ink">
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
-                    <div>
-                      <span class="font-semibold">Tap the Share button</span> in your browser toolbar
-                      <span class="inline-flex items-center justify-center ml-1 px-1.5 py-0.5 rounded bg-subtle text-ink-secondary align-middle" aria-hidden="true">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                          <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" /><polyline points="16 6 12 2 8 6" /><line x1="12" y1="2" x2="12" y2="15" />
-                        </svg>
-                      </span>
-                    </div>
-                  </li>
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">2</span>
-                    <div>Scroll down and select <span class="font-semibold">Add to Home Screen</span>.</div>
-                  </li>
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">3</span>
-                    <div>Tap <span class="font-semibold">Add</span> in the top right to launch Eloqui standalone.</div>
-                  </li>
-                </ol>
-              </div>
+              <p class="m3-body-text">
+                Add Eloqui to your iPhone or iPad Home Screen for full-screen standalone launch, offline vault access, and share sheet support:
+              </p>
+              <ol class="pwa-steps-list">
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">1</span>
+                  <div>
+                    <strong>Tap the Share button</strong> in your browser toolbar
+                    <span class="pwa-inline-chip" aria-hidden="true">
+                      <mat-icon fontSet="material-symbols-rounded">ios_share</mat-icon>
+                    </span>
+                  </div>
+                </li>
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">2</span>
+                  <div>Scroll down and select <strong>Add to Home Screen</strong>.</div>
+                </li>
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">3</span>
+                  <div>Tap <strong>Add</strong> in the top right to launch Eloqui standalone.</div>
+                </li>
+              </ol>
             } @else {
-              <div class="space-y-3">
-                <p class="text-ink-secondary leading-relaxed">
-                  Install Eloqui as a desktop or Android application for direct <code class="px-1 py-0.5 bg-subtle rounded text-[11px]">.md</code> / <code class="px-1 py-0.5 bg-subtle rounded text-[11px]">.txt</code> / <code class="px-1 py-0.5 bg-subtle rounded text-[11px]">.epub</code> file handling and quick shortcuts:
-                </p>
-                <ol class="space-y-2.5 text-ink">
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
-                    <div>Open your browser menu or look for the <span class="font-semibold">Install Eloqui</span> icon in the address bar.</div>
-                  </li>
-                  <li class="flex items-start gap-2.5 p-2.5 rounded-ds-lg bg-elevated border border-hairline">
-                    <span class="w-5 h-5 rounded-full bg-accent-soft text-accent-text font-bold text-[11px] flex items-center justify-center shrink-0">2</span>
-                    <div>Choose <span class="font-semibold">Install app</span> (Chrome/Edge) or <span class="font-semibold">Add to Home Screen</span> (Android).</div>
-                  </li>
-                </ol>
-              </div>
+              <p class="m3-body-text">
+                Install Eloqui as a desktop or Android application for direct <code class="pwa-code">.md</code> / <code class="pwa-code">.txt</code> / <code class="pwa-code">.epub</code> file handling and quick shortcuts:
+              </p>
+              <ol class="pwa-steps-list">
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">1</span>
+                  <div>Open your browser menu or look for the <strong>Install Eloqui</strong> icon in the address bar.</div>
+                </li>
+                <li class="pwa-step-item">
+                  <span class="pwa-step-num">2</span>
+                  <div>Choose <strong>Install app</strong> (Chrome/Edge) or <strong>Add to Home Screen</strong> (Android).</div>
+                </li>
+              </ol>
             }
+          </div>
 
-            <div class="flex justify-end pt-1">
-              <button
-                type="button"
-                (click)="offlineService.closeInstallGuide()"
-                class="ds-focus-ring min-h-[44px] px-4 rounded-ds-md bg-accent hover:bg-accent-hover text-accent-fg font-semibold text-xs cursor-pointer"
-              >
-                Got it
-              </button>
-            </div>
+          <div class="m3-dialog-actions">
+            <app-ui-button variant="primary" size="md" (click)="offlineService.closeInstallGuide()">
+              Got it
+            </app-ui-button>
           </div>
         </div>
       </div>

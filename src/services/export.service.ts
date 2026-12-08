@@ -14,6 +14,7 @@ export interface ExportOptions {
   redactionStyle?: 'blackout' | 'blackbar' | 'blur' | 'spoiler' | 'asterisks' | 'redact_pill';
   customTitle?: string;
   includeMetadata?: boolean;
+  pageOrientation?: 'portrait' | 'landscape';
 }
 
 export interface ExportPreview {
@@ -99,7 +100,15 @@ export class ExportService {
 
     switch (options.format) {
       case 'pdf':
-        await this.exportPdf(chaptersToExport, docTitle, shouldRedact, style, filename, options.includeMetadata ?? true);
+        await this.exportPdf(
+          chaptersToExport,
+          docTitle,
+          shouldRedact,
+          style,
+          filename,
+          options.includeMetadata ?? true,
+          options.pageOrientation || 'portrait'
+        );
         break;
       case 'markdown':
         this.exportMarkdown(chaptersToExport, docTitle, shouldRedact, style, filename, options.includeMetadata ?? true);
@@ -124,10 +133,11 @@ export class ExportService {
     shouldRedact: boolean,
     style: string,
     filename: string,
-    includeMetadata: boolean
+    includeMetadata: boolean,
+    pageOrientation: 'portrait' | 'landscape' = 'portrait'
   ): Promise<void> {
     const pdf = new jsPDF({
-      orientation: 'portrait',
+      orientation: pageOrientation,
       unit: 'pt',
       format: 'letter'
     });

@@ -262,82 +262,76 @@ export class ImportService {
       const tags = ao3Tags['Additional Tags'] || '';
       const stats = ao3Tags['Stats'] || '';
 
-      const ratingBadgeClass = rating.includes('General') 
-        ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' 
-        : rating.includes('Teen') 
-        ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300' 
-        : rating.includes('Mature') 
-        ? 'bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300' 
-        : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300';
+      const ratingToneClass = rating.includes('General')
+        ? 'ao3-meta-value--rating-gen'
+        : rating.includes('Teen')
+        ? 'ao3-meta-value--rating-teen'
+        : rating.includes('Mature')
+        ? 'ao3-meta-value--rating-mature'
+        : 'ao3-meta-value--rating-explicit';
 
       let prefaceHtml = `
-        <div class="ao3-preface-container space-y-6 pb-6">
-          <div class="text-center space-y-2 border-b border-gray-100 dark:border-[#363430] pb-5">
-            <h1 class="text-3xl font-bold font-serif text-gray-900 dark:text-[#faf8f5]">${title}</h1>
-            <p class="text-base text-gray-600 dark:text-[#d6d0c4] font-medium">by <span class="text-purple-700 dark:text-purple-300 font-semibold">${ao3Author}</span></p>
-            ${ao3Url ? `<p class="text-xs text-purple-600 dark:text-purple-300 hover:underline"><a href="${ao3Url}" target="_blank" rel="noopener noreferrer">View Original on Archive of Our Own ↗</a></p>` : ''}
+        <div class="ao3-preface-container">
+          <div class="ao3-header">
+            <h1 class="ao3-title">${title}</h1>
+            <p class="ao3-byline">by <span class="ao3-author">${ao3Author}</span></p>
+            ${ao3Url ? `<p class="ao3-source-link"><a href="${ao3Url}" target="_blank" rel="noopener noreferrer">View Original on Archive of Our Own ↗</a></p>` : ''}
           </div>
 
-          <!-- AO3 Tags Metadata Grid -->
-          <div class="bg-gray-50/90 dark:bg-[#272522] rounded-2xl p-5 border border-gray-200 dark:border-[#363430] text-xs space-y-3 font-sans shadow-2xs">
+          <div class="ao3-meta-card">
             ${rating ? `
-              <div class="flex items-center gap-2">
-                <span class="font-bold text-gray-500 dark:text-[#a8a195] w-24 shrink-0">Rating:</span>
-                <span class="px-2.5 py-0.5 rounded-full font-bold ${ratingBadgeClass}">${rating}</span>
+              <div class="ao3-meta-row">
+                <span class="ao3-meta-label">Rating</span>
+                <span class="ao3-meta-value ${ratingToneClass}">${rating}</span>
               </div>
             ` : ''}
 
             ${warnings ? `
-              <div class="flex items-center gap-2">
-                <span class="font-bold text-gray-500 dark:text-[#a8a195] w-24 shrink-0">Warnings:</span>
-                <span class="px-2.5 py-0.5 rounded-full font-medium bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/70">${warnings}</span>
+              <div class="ao3-meta-row">
+                <span class="ao3-meta-label">Warnings</span>
+                <span class="ao3-meta-value">${warnings}</span>
               </div>
             ` : ''}
 
             ${categories ? `
-              <div class="flex items-center gap-2">
-                <span class="font-bold text-gray-500 dark:text-[#a8a195] w-24 shrink-0">Categories:</span>
-                <span class="font-semibold text-gray-800 dark:text-[#f3efe6]">${categories}</span>
+              <div class="ao3-meta-row">
+                <span class="ao3-meta-label">Categories</span>
+                <span class="ao3-meta-value">${categories}</span>
               </div>
             ` : ''}
 
             ${fandom ? `
-              <div class="flex items-center gap-2">
-                <span class="font-bold text-gray-500 dark:text-[#a8a195] w-24 shrink-0">Fandom:</span>
-                <span class="px-2.5 py-0.5 rounded-lg bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 font-semibold">${fandom}</span>
+              <div class="ao3-meta-row">
+                <span class="ao3-meta-label">Fandom</span>
+                <span class="ao3-meta-value"><strong>${fandom}</strong></span>
               </div>
             ` : ''}
 
             ${relationships ? `
-              <div class="flex items-start gap-2">
-                <span class="font-bold text-gray-500 dark:text-[#a8a195] w-24 shrink-0 mt-0.5">Relationships:</span>
-                <div class="flex flex-wrap gap-1.5">
-                  ${relationships.split(',').map(r => `<span class="px-2 py-0.5 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 rounded-md border border-blue-100 dark:border-blue-800/70 font-medium">${r.trim()}</span>`).join('')}
-                </div>
+              <div class="ao3-meta-row">
+                <span class="ao3-meta-label">Relationships</span>
+                <span class="ao3-meta-value">${relationships.split(',').map(r => r.trim()).filter(Boolean).join(' · ')}</span>
               </div>
             ` : ''}
 
             ${tags ? `
-              <div class="flex items-start gap-2">
-                <span class="font-bold text-gray-500 dark:text-[#a8a195] w-24 shrink-0 mt-0.5">Tags:</span>
-                <div class="flex flex-wrap gap-1">
-                  ${tags.split(',').map(t => `<span class="px-2 py-0.5 bg-gray-200 dark:bg-[#2e2c28] text-gray-700 dark:text-[#d6d0c4] dark:border dark:border-[#423f38] rounded text-[11px]">${t.trim()}</span>`).join('')}
-                </div>
+              <div class="ao3-meta-row">
+                <span class="ao3-meta-label">Tags</span>
+                <span class="ao3-meta-value">${tags.split(',').map(t => t.trim()).filter(Boolean).join(' · ')}</span>
               </div>
             ` : ''}
 
             ${stats ? `
-              <div class="pt-2 border-t border-gray-200 dark:border-[#363430] flex flex-wrap gap-4 text-[11px] text-gray-500 dark:text-[#a8a195] font-mono">
+              <div class="ao3-meta-stats">
                 ${stats.replace(/\s+/g, ' ')}
               </div>
             ` : ''}
           </div>
 
-          <!-- Summary Block -->
           ${ao3Summary ? `
-            <div class="space-y-2">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-[#a8a195] font-sans">Summary</h3>
-              <blockquote class="p-4 bg-purple-50/50 dark:bg-purple-950/30 border-l-4 border-purple-500 text-gray-800 dark:text-[#e5dfd2] italic rounded-r-xl leading-relaxed">
+            <div class="ao3-summary-block">
+              <h3>Summary</h3>
+              <blockquote class="ao3-summary-quote">
                 ${ao3Summary}
               </blockquote>
             </div>
@@ -377,7 +371,7 @@ export class ImportService {
         if (notesEl) {
           const notesText = notesEl.textContent?.trim();
           if (notesText && notesText.length > 5) {
-            notesHtml = `<div class="ao3-chapter-notes p-3 my-4 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl text-xs text-amber-900 dark:text-amber-200 leading-relaxed font-sans"><strong>Chapter Notes:</strong> ${cleanElementInnerHtml(notesEl)}</div>`;
+            notesHtml = `<div class="ao3-chapter-notes"><strong>Chapter Notes:</strong> ${cleanElementInnerHtml(notesEl)}</div>`;
           }
           notesEl.remove();
         }
@@ -389,7 +383,7 @@ export class ImportService {
           mainContainer.querySelectorAll('p, blockquote, hr').forEach(el => {
             const tag = el.tagName.toLowerCase();
             if (tag === 'hr') {
-              paragraphs.push('<hr class="my-8 border-gray-300 dark:border-[#423f38]" />');
+              paragraphs.push('<hr />');
             } else {
               const text = el.textContent?.trim() || '';
               if (text.length > 0) {
@@ -428,7 +422,7 @@ export class ImportService {
         body.querySelectorAll('p, blockquote, hr, div').forEach(el => {
           const tag = el.tagName.toLowerCase();
           if (tag === 'hr') {
-            paragraphs.push('<hr class="my-8 border-gray-300 dark:border-[#423f38]" />');
+            paragraphs.push('<hr />');
           } else if (tag === 'p' || tag === 'blockquote') {
             const text = el.textContent?.trim() || '';
             if (text.length > 0) {

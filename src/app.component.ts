@@ -1,6 +1,13 @@
 import { Component, ChangeDetectionStrategy, inject, ViewChild, ElementRef, signal, computed, OnInit, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { MatSidenavModule } from '@angular/material/sidenav';
+import { MatToolbarModule } from '@angular/material/toolbar';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
+import { MatDividerModule } from '@angular/material/divider';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { BlockService } from './services/block.service';
 import { Chapter } from './services/storage.service';
 import { ImportService } from './services/import.service';
@@ -25,9 +32,9 @@ import { VersionHistoryModalComponent } from './components/version-history-modal
 import { DesignSystemModalComponent } from './components/design-system-modal/design-system-modal.component';
 import { DeleteChaptersModalComponent } from './components/delete-chapters-modal/delete-chapters-modal.component';
 import { PwaOverlayComponent } from './components/pwa-overlay/pwa-overlay.component';
+import { VaultConsentModalComponent } from './components/vault-consent-modal/vault-consent-modal.component';
 import {
   ButtonComponent,
-  ContainerComponent,
   SegmentedTabsComponent,
   SelectComponent,
   UiSegmentedTab,
@@ -37,6 +44,7 @@ import { BackupService } from './services/backup.service';
 import { FontService } from './services/font.service';
 import { OfflineService } from './services/offline.service';
 import { StorageProviderService } from './services/storage-provider.service';
+import { OrientationService, OrientationLockPreference } from './services/orientation.service';
 
 declare global {
   interface Window {
@@ -54,6 +62,13 @@ declare global {
   imports: [
     CommonModule,
     FormsModule,
+    MatSidenavModule,
+    MatToolbarModule,
+    MatButtonModule,
+    MatIconModule,
+    MatMenuModule,
+    MatDividerModule,
+    MatTooltipModule,
     EditorComponent,
     ChatComponent,
     MetricsModalComponent,
@@ -69,15 +84,17 @@ declare global {
     DesignSystemModalComponent,
     DeleteChaptersModalComponent,
     PwaOverlayComponent,
+    VaultConsentModalComponent,
     ButtonComponent,
-    ContainerComponent,
     SegmentedTabsComponent,
     SelectComponent
   ],
   templateUrl: './app.component.html',
+  styleUrl: './app.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '(window:keydown)': 'handleKeyboardShortcuts($event)'
+    '(window:keydown)': 'handleKeyboardShortcuts($event)',
+    '(window:resize)': 'handleViewportResize()'
   }
 })
 export class AppComponent implements OnInit {
@@ -93,20 +110,56 @@ export class AppComponent implements OnInit {
   fontService = inject(FontService);
   offlineService = inject(OfflineService);
   storageProvider = inject(StorageProviderService);
+  orientationService = inject(OrientationService);
 
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
   @ViewChild(EditorComponent) editorComponent!: EditorComponent;
-  
+
+  viewportWidth = signal<number>(typeof window !== 'undefined' ? window.innerWidth : 1440);
   showLeftSidebar = signal(true);
   showRightSidebar = signal(true);
   showMobileMenu = signal(false);
   showMobileChat = signal(false);
-  showToolsMenu = signal(false);
   isFocusMode = signal(false);
   isLoadingSample = signal(false);
   isDraggingFile = signal(false);
   private fileDragDepth = 0;
   importStatusMessage = signal<string | null>(null);
+
+  /**
+   * Symmetrical Orientation Drawer Layout Rules:
+   * - In Portrait: Phones and tablets use overlay drawers ('over') so portrait writing prose retains 100% full width.
+   * - In Landscape: Short mobile landscape screens (< 540px) use overlay drawers to preserve horizontal prose width.
+   * - Desktop monitors (>= 1100 in portrait, or >= 960 in landscape) retain side-by-side drawer mode.
+   */
+  readonly isDesktopLeftMode = computed(() => {
+    if (this.orientationService.isPortrait()) {
+      return this.orientationService.effectiveLayoutWidth() >= 1100;
+    }
+    if (this.orientationService.isMobileLandscape()) {
+      return false;
+    }
+    return this.orientationService.effectiveLayoutWidth() >= 960;
+  });
+
+  readonly isDesktopRightMode = computed(() => {
+    if (this.orientationService.isPortrait()) {
+      return false;
+    }
+    if (this.orientationService.isMobileLandscape() || this.orientationService.effectiveLayoutHeight() < 600) {
+      return false;
+    }
+    return this.orientationService.effectiveLayoutWidth() >= 1280;
+  });
+
+  readonly leftDrawerOpened = computed(() => {
+    if (this.isFocusMode()) return false;
+    return this.isDesktopLeftMode() ? this.showLeftSidebar() : this.showMobileMenu();
+  });
+  readonly rightDrawerOpened = computed(() => {
+    if (this.isFocusMode()) return false;
+    return this.isDesktopRightMode() ? this.showRightSidebar() : this.showMobileChat();
+  });
 
   // Modal Control Signals
   showMetricsModal = signal(false);
@@ -143,6 +196,7 @@ export class AppComponent implements OnInit {
 
   ngOnInit() {
     if (typeof window === 'undefined') return;
+    this.viewportWidth.set(window.innerWidth);
 
     const params = new URLSearchParams(window.location.search);
     const action = params.get('action');
@@ -188,6 +242,27 @@ export class AppComponent implements OnInit {
           this.pendingLaunchFiles.push(...files);
         }
       });
+    }
+  }
+
+  handleViewportResize() {
+    if (typeof window === 'undefined') return;
+    this.viewportWidth.set(window.innerWidth);
+  }
+
+  onLeftDrawerOpenedChange(opened: boolean) {
+    if (this.isDesktopLeftMode()) {
+      this.showLeftSidebar.set(opened);
+    } else {
+      this.showMobileMenu.set(opened);
+    }
+  }
+
+  onRightDrawerOpenedChange(opened: boolean) {
+    if (this.isDesktopRightMode()) {
+      this.showRightSidebar.set(opened);
+    } else {
+      this.showMobileChat.set(opened);
     }
   }
 
@@ -314,16 +389,27 @@ export class AppComponent implements OnInit {
     }
   }
 
-  toggleToolsMenu() {
-    this.showToolsMenu.update(v => !v);
+  readonly orientationModeTabs: UiSegmentedTab[] = [
+    { id: 'auto', label: 'Auto' },
+    { id: 'portrait', label: 'Portrait' },
+    { id: 'landscape', label: 'Landscape' }
+  ];
+
+  setOrientationLockTab(pref: string) {
+    if (pref === 'auto' || pref === 'portrait' || pref === 'landscape') {
+      this.orientationService.setOrientationLock(pref);
+      const label = pref === 'auto' ? 'Auto (Sync with device)' : (pref === 'portrait' ? 'Portrait Mode Locked' : 'Landscape Mode Locked');
+      this.showToast(`Orientation set to ${label}.`);
+    }
   }
 
-  closeToolsMenu() {
-    this.showToolsMenu.set(false);
+  cycleOrientation() {
+    const next = this.orientationService.cycleOrientationLock();
+    const label = next === 'auto' ? 'Auto (Sync with device)' : (next === 'portrait' ? 'Portrait Mode Locked' : 'Landscape Mode Locked');
+    this.showToast(`Orientation: ${label}`);
   }
 
   openModal(modal: 'metrics' | 'models' | 'byok' | 'privacy' | 'auth' | 'export' | 'backup' | 'font' | 'offline' | 'history' | 'design-system') {
-    this.showToolsMenu.set(false);
     this.showMobileMenu.set(false);
     if (modal === 'metrics') this.showMetricsModal.set(true);
     if (modal === 'models') this.showModelsModal.set(true);
@@ -361,11 +447,10 @@ export class AppComponent implements OnInit {
   }
 
   toggleLeftSidebar() {
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+    if (!this.isDesktopLeftMode()) {
       this.showMobileMenu.update(v => !v);
       if (this.showMobileMenu()) {
         this.showMobileChat.set(false);
-        this.showToolsMenu.set(false);
       }
     } else {
       this.showLeftSidebar.update(v => !v);
@@ -373,11 +458,10 @@ export class AppComponent implements OnInit {
   }
 
   toggleRightSidebar() {
-    if (typeof window !== 'undefined' && window.innerWidth < 1280) {
+    if (!this.isDesktopRightMode()) {
       this.showMobileChat.update(v => !v);
       if (this.showMobileChat()) {
         this.showMobileMenu.set(false);
-        this.showToolsMenu.set(false);
       }
     } else {
       this.showRightSidebar.update(v => !v);
@@ -414,10 +498,6 @@ export class AppComponent implements OnInit {
         this.showExportModal.set(false);
         return;
       }
-      if (this.showToolsMenu()) {
-        this.showToolsMenu.set(false);
-        return;
-      }
       if (this.isChapterSelectMode()) {
         this.exitChapterSelectMode();
         return;
@@ -435,57 +515,47 @@ export class AppComponent implements OnInit {
         return;
       }
     }
-    // Ctrl+Shift+H or Cmd+Shift+H opens Version History
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'h' || event.key === 'H')) {
       event.preventDefault();
       this.openModal('history');
       return;
     }
-    // Ctrl+Shift+F or Cmd+Shift+F opens Font Studio
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'f' || event.key === 'F')) {
       event.preventDefault();
       this.openModal('font');
       return;
     }
-    // Ctrl+Shift+O or Cmd+Shift+O opens Offline & PWA Studio
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'o' || event.key === 'O')) {
       event.preventDefault();
       this.openModal('offline');
       return;
     }
-    // Ctrl+Shift+Z or Cmd+Shift+Z toggles Focus / Zen Mode
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'z' || event.key === 'Z')) {
       event.preventDefault();
       this.toggleFocusMode();
       return;
     }
-    // Ctrl+Shift+B or Cmd+Shift+B opens Backup Hub
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'b' || event.key === 'B')) {
       event.preventDefault();
       this.openModal('backup');
       return;
     }
-    // Ctrl+E or Cmd+E opens Export Manuscript Dialog
     if ((event.ctrlKey || event.metaKey) && (event.key === 'e' || event.key === 'E')) {
       event.preventDefault();
       this.openModal('export');
     }
-    // Ctrl+\ or Cmd+\ toggles Left Sidebar (Library/Chapters)
     if ((event.ctrlKey || event.metaKey) && event.key === '\\') {
       event.preventDefault();
       this.toggleLeftSidebar();
     }
-    // Ctrl+J or Cmd+J toggles Right Sidebar (AI Assistant)
     if ((event.ctrlKey || event.metaKey) && (event.key === 'j' || event.key === 'J')) {
       event.preventDefault();
       this.toggleRightSidebar();
     }
-    // Ctrl+Shift+D or Cmd+Shift+D toggles Dark / Light Mode
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'd' || event.key === 'D')) {
       event.preventDefault();
       this.themeService.toggleTheme();
     }
-    // Ctrl+Shift+Y or Cmd+Shift+Y opens Design System & Token Playground
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'y' || event.key === 'Y')) {
       event.preventDefault();
       this.openModal('design-system');
@@ -601,7 +671,7 @@ export class AppComponent implements OnInit {
     this.blockService.selectDocument(id);
     this.showMobileMenu.set(false);
   }
-  
+
   selectChapter(id: string) {
     this.blockService.selectChapter(id);
     this.showMobileMenu.set(false);

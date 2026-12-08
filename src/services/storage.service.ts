@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { CryptoService } from './crypto.service';
 import { PrivacyService } from './privacy.service';
 import { OfflineService } from './offline.service';
+import { VaultContextService } from './vault-context.service';
 
 export interface Block {
   id: string;
@@ -60,6 +61,11 @@ export interface Document {
   documentType?: string;
 }
 
+interface StoredVaultRecord extends Document {
+  storageKey: string;
+  ownerNamespace: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -67,17 +73,36 @@ export class StorageService {
   private crypto = inject(CryptoService);
   private privacy = inject(PrivacyService);
   private offlineService = inject(OfflineService);
+  private vaultContext = inject(VaultContextService);
 
   private dbName = 'EloquiDB';
-  private storeName = 'documents';
-  private version = 4;
+  private legacyStoreName = 'documents';
+  private storeName = 'vault_documents';
+  private version = 5;
   private db: IDBDatabase | null = null;
   private initPromise: Promise<void> | null = null;
   private useMemoryFallback = false;
-  private memoryFallbackDocs = new Map<string, Document>();
+  private memoryFallbackDocs = new Map<string, StoredVaultRecord>();
 
   constructor() {
     void this.initDB();
+  }
+
+  private resolveNamespace(namespace?: string): string {
+    return namespace
+      ? this.vaultContext.normalizeNamespace(namespace)
+      : this.vaultContext.activeNamespace();
+  }
+
+  private makeStorageKey(id: string, namespace?: string): string {
+    return `${this.resolveNamespace(namespace)}::${id}`;
+  }
+
+  private stripStorageMeta(record: StoredVaultRecord | Document): Document {
+    const copy: any = { ...record };
+    delete copy.storageKey;
+    delete copy.ownerNamespace;
+    return copy as Document;
   }
 
   private initDB(): Promise<void> {
@@ -109,9 +134,42 @@ export class StorageService {
         };
 
         request.onupgradeneeded = (event: any) => {
-          const db = event.target.result;
+          const db: IDBDatabase = event.target.result;
+          const tx: IDBTransaction | null = event.target.transaction;
+
+          let vaultStore: IDBObjectStore;
           if (!db.objectStoreNames.contains(this.storeName)) {
-            db.createObjectStore(this.storeName, { keyPath: 'id' });
+            vaultStore = db.createObjectStore(this.storeName, { keyPath: 'storageKey' });
+            vaultStore.createIndex('by_namespace', 'ownerNamespace', { unique: false });
+          } else if (tx) {
+            vaultStore = tx.objectStore(this.storeName);
+            if (!vaultStore.indexNames.contains('by_namespace')) {
+              vaultStore.createIndex('by_namespace', 'ownerNamespace', { unique: false });
+            }
+          } else {
+            return;
+          }
+
+          // Migrate legacy single-store documents cleanly into the 'guest' namespace
+          if (tx && db.objectStoreNames.contains(this.legacyStoreName)) {
+            try {
+              const legacyStore = tx.objectStore(this.legacyStoreName);
+              const legacyReq = legacyStore.getAll();
+              legacyReq.onsuccess = () => {
+                const legacyDocs: Document[] = legacyReq.result || [];
+                for (const doc of legacyDocs) {
+                  if (!doc?.id) continue;
+                  const record: StoredVaultRecord = {
+                    ...doc,
+                    ownerNamespace: 'guest',
+                    storageKey: `guest::${doc.id}`
+                  };
+                  vaultStore.put(record);
+                }
+              };
+            } catch (e) {
+              console.warn('Legacy IndexedDB migration warning:', e);
+            }
           }
         };
       } catch (err: any) {
@@ -131,18 +189,29 @@ export class StorageService {
     this.offlineService.reportStorageFallback(true);
   }
 
-  async saveDocument(doc: Document): Promise<void> {
-    await this.initDB();
+  isUntouchedStarterDoc(doc: Document): boolean {
+    const firstCh = doc.chapters?.[0];
+    return (
+      doc.title === 'Untitled Book' &&
+      (doc.chapters?.length || 0) <= 1 &&
+      (!firstCh || firstCh.title === 'Chapter 1' || !firstCh.title) &&
+      (!firstCh || (firstCh.content || '').includes('Start writing here...') || firstCh.content.trim() === '' || firstCh.content.trim() === '<p></p>')
+    );
+  }
 
-    // Prepare encrypted chapters if encryption enabled
+  async saveDocument(doc: Document, targetNamespace?: string): Promise<void> {
+    await this.initDB();
+    const ns = this.resolveNamespace(targetNamespace);
+    const storageKey = this.makeStorageKey(doc.id, ns);
+
     const encryptedChapters: Chapter[] = await Promise.all(
-      doc.chapters.map(async (ch) => ({
+      (doc.chapters || []).map(async (ch) => ({
         ...ch,
-        content: await this.crypto.encryptText(ch.content)
+        content: await this.crypto.encryptText(ch.content, ns)
       }))
     );
 
-    const docToSave: Document = {
+    const recordToSave: StoredVaultRecord = {
       id: doc.id,
       title: doc.title,
       lastModified: doc.lastModified,
@@ -161,11 +230,13 @@ export class StorageService {
         lastActiveDate: new Date().toISOString().split('T')[0],
         currentStreak: 1
       },
-      documentType: doc.documentType
+      documentType: doc.documentType,
+      storageKey,
+      ownerNamespace: ns
     };
 
     if (this.useMemoryFallback || !this.db) {
-      this.memoryFallbackDocs.set(docToSave.id, docToSave);
+      this.memoryFallbackDocs.set(storageKey, recordToSave);
       return;
     }
 
@@ -174,43 +245,44 @@ export class StorageService {
         const transaction = this.db!.transaction([this.storeName], 'readwrite');
         const store = transaction.objectStore(this.storeName);
 
-        const request = store.put(docToSave);
+        const request = store.put(recordToSave);
         request.onerror = () => {
           this.activateMemoryFallback(request.error?.message || 'IndexedDB write failed');
-          this.memoryFallbackDocs.set(docToSave.id, docToSave);
+          this.memoryFallbackDocs.set(storageKey, recordToSave);
           resolve();
         };
         request.onsuccess = () => {
-          this.privacy.logEvent({
-            category: 'document',
-            action: 'Document Saved',
-            details: `Document "${doc.title}" saved. Encryption: ${this.crypto.isAtRestEncryptionEnabled() ? 'AES-GCM-256' : 'Plaintext'}`,
-            userEmail: 'current_user',
-            status: this.crypto.isAtRestEncryptionEnabled() ? 'encrypted' : 'processed'
-          });
+          if (ns === this.vaultContext.activeNamespace()) {
+            this.privacy.logEvent({
+              category: 'document',
+              action: 'Document Saved',
+              details: `Document "${doc.title}" saved in isolated vault. Encryption: ${this.crypto.isAtRestEncryptionEnabled() ? 'AES-GCM-256' : 'Plaintext'}`,
+              userEmail: this.vaultContext.activeAccountLabel(),
+              status: this.crypto.isAtRestEncryptionEnabled() ? 'encrypted' : 'processed'
+            });
+          }
           resolve();
         };
       } catch (err: any) {
         this.activateMemoryFallback(err?.message || 'IndexedDB write error');
-        this.memoryFallbackDocs.set(docToSave.id, docToSave);
+        this.memoryFallbackDocs.set(storageKey, recordToSave);
         resolve();
       }
     });
   }
 
-  private async hydrateDocument(doc: Document | undefined): Promise<Document | undefined> {
-    if (!doc) return undefined;
+  private async hydrateDocument(rawRecord: StoredVaultRecord | Document | undefined, sourceNamespace?: string): Promise<Document | undefined> {
+    if (!rawRecord) return undefined;
+    const ns = this.resolveNamespace(sourceNamespace);
 
-    const cloned: Document = {
-      ...doc,
-      chapters: doc.chapters ? doc.chapters.map(ch => ({ ...ch })) : []
-    };
+    const cloned = this.stripStorageMeta(rawRecord);
+    cloned.chapters = cloned.chapters ? cloned.chapters.map(ch => ({ ...ch })) : [];
 
     if (cloned.chapters.length > 0) {
       cloned.chapters = await Promise.all(
         cloned.chapters.map(async (ch: Chapter) => ({
           ...ch,
-          content: await this.crypto.decryptText(ch.content)
+          content: await this.crypto.decryptText(ch.content, ns)
         }))
       );
     }
@@ -241,50 +313,61 @@ export class StorageService {
     return cloned;
   }
 
-  async getDocument(id: string): Promise<Document | undefined> {
+  async getDocument(id: string, targetNamespace?: string): Promise<Document | undefined> {
     await this.initDB();
+    const ns = this.resolveNamespace(targetNamespace);
+    const storageKey = this.makeStorageKey(id, ns);
 
     if (this.useMemoryFallback || !this.db) {
-      return this.hydrateDocument(this.memoryFallbackDocs.get(id));
+      return this.hydrateDocument(this.memoryFallbackDocs.get(storageKey), ns);
     }
 
     return new Promise((resolve) => {
       try {
         const transaction = this.db!.transaction([this.storeName], 'readonly');
         const store = transaction.objectStore(this.storeName);
-        const request = store.get(id);
+        const request = store.get(storageKey);
         request.onerror = async () => {
           this.activateMemoryFallback(request.error?.message || 'IndexedDB read failed');
-          resolve(await this.hydrateDocument(this.memoryFallbackDocs.get(id)));
+          resolve(await this.hydrateDocument(this.memoryFallbackDocs.get(storageKey), ns));
         };
         request.onsuccess = async () => {
-          resolve(await this.hydrateDocument(request.result));
+          resolve(await this.hydrateDocument(request.result, ns));
         };
       } catch (err: any) {
         this.activateMemoryFallback(err?.message || 'IndexedDB read error');
-        void this.hydrateDocument(this.memoryFallbackDocs.get(id)).then(resolve);
+        void this.hydrateDocument(this.memoryFallbackDocs.get(storageKey), ns).then(resolve);
       }
     });
   }
 
-  async getAllDocuments(): Promise<Document[]> {
+  async getAllDocuments(targetNamespace?: string): Promise<Document[]> {
     await this.initDB();
+    const ns = this.resolveNamespace(targetNamespace);
 
     if (this.useMemoryFallback || !this.db) {
-      return Array.from(this.memoryFallbackDocs.values()).map(d => ({ ...d }));
+      return Array.from(this.memoryFallbackDocs.values())
+        .filter(r => r.ownerNamespace === ns)
+        .map(d => this.stripStorageMeta(d))
+        .sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0));
     }
 
     return new Promise((resolve) => {
       try {
         const transaction = this.db!.transaction([this.storeName], 'readonly');
         const store = transaction.objectStore(this.storeName);
-        const request = store.getAll();
+        const index = store.index('by_namespace');
+        const request = index.getAll(IDBKeyRange.only(ns));
         request.onerror = () => {
           this.activateMemoryFallback(request.error?.message || 'IndexedDB list failed');
-          resolve(Array.from(this.memoryFallbackDocs.values()).map(d => ({ ...d })));
+          resolve(
+            Array.from(this.memoryFallbackDocs.values())
+              .filter(r => r.ownerNamespace === ns)
+              .map(d => this.stripStorageMeta(d))
+          );
         };
         request.onsuccess = () => {
-          const docs = request.result || [];
+          const docs = (request.result || []).map((r: StoredVaultRecord) => this.stripStorageMeta(r));
           for (const doc of docs) {
             if (!doc.chapters || doc.chapters.length === 0) {
               doc.chapters = [{
@@ -295,20 +378,72 @@ export class StorageService {
               }];
             }
           }
+          docs.sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0));
           resolve(docs);
         };
       } catch (err: any) {
         this.activateMemoryFallback(err?.message || 'IndexedDB list error');
-        resolve(Array.from(this.memoryFallbackDocs.values()).map(d => ({ ...d })));
+        resolve(
+          Array.from(this.memoryFallbackDocs.values())
+            .filter(r => r.ownerNamespace === ns)
+            .map(d => this.stripStorageMeta(d))
+        );
       }
     });
   }
 
-  async deleteDocument(id: string): Promise<void> {
+  async getNonStarterDraftsForNamespace(namespace: string): Promise<Document[]> {
+    const ns = this.resolveNamespace(namespace);
+    const list = await this.getAllDocuments(ns);
+    const nonStarter: Document[] = [];
+    for (const item of list) {
+      const full = await this.getDocument(item.id, ns);
+      if (full && !this.isUntouchedStarterDoc(full)) {
+        nonStarter.push(full);
+      }
+    }
+    return nonStarter;
+  }
+
+  async migrateNamespaceDocuments(
+    fromNamespace: string,
+    toNamespace: string,
+    mode: 'copy' | 'move'
+  ): Promise<Document[]> {
+    const fromNs = this.resolveNamespace(fromNamespace);
+    const toNs = this.resolveNamespace(toNamespace);
+    if (fromNs === toNs) return [];
+
+    const drafts = await this.getNonStarterDraftsForNamespace(fromNs);
+    const migrated: Document[] = [];
+
+    for (const draft of drafts) {
+      await this.saveDocument(draft, toNs);
+      migrated.push(draft);
+    }
+
+    if (mode === 'move') {
+      await this.clearNamespaceDocuments(fromNs);
+    }
+
+    return migrated;
+  }
+
+  async clearNamespaceDocuments(namespace: string): Promise<void> {
+    const ns = this.resolveNamespace(namespace);
+    const docs = await this.getAllDocuments(ns);
+    for (const doc of docs) {
+      await this.deleteDocument(doc.id, ns);
+    }
+  }
+
+  async deleteDocument(id: string, targetNamespace?: string): Promise<void> {
     await this.initDB();
+    const ns = this.resolveNamespace(targetNamespace);
+    const storageKey = this.makeStorageKey(id, ns);
 
     if (this.useMemoryFallback || !this.db) {
-      this.memoryFallbackDocs.delete(id);
+      this.memoryFallbackDocs.delete(storageKey);
       return;
     }
 
@@ -316,23 +451,25 @@ export class StorageService {
       try {
         const transaction = this.db!.transaction([this.storeName], 'readwrite');
         const store = transaction.objectStore(this.storeName);
-        const request = store.delete(id);
+        const request = store.delete(storageKey);
         request.onerror = () => {
-          this.memoryFallbackDocs.delete(id);
+          this.memoryFallbackDocs.delete(storageKey);
           resolve();
         };
         request.onsuccess = () => {
-          this.privacy.logEvent({
-            category: 'document',
-            action: 'Document Purged',
-            details: `Document ID: ${id} deleted from local IndexedDB`,
-            userEmail: 'current_user',
-            status: 'processed'
-          });
+          if (ns === this.vaultContext.activeNamespace()) {
+            this.privacy.logEvent({
+              category: 'document',
+              action: 'Document Purged',
+              details: `Document ID: ${id} deleted from isolated vault`,
+              userEmail: this.vaultContext.activeAccountLabel(),
+              status: 'processed'
+            });
+          }
           resolve();
         };
       } catch {
-        this.memoryFallbackDocs.delete(id);
+        this.memoryFallbackDocs.delete(storageKey);
         resolve();
       }
     });

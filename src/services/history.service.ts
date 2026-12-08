@@ -1,10 +1,12 @@
 import { Injectable, signal, inject } from '@angular/core';
 import { OfflineService } from './offline.service';
+import { VaultContextService } from './vault-context.service';
 
 export interface DocumentSnapshot {
   id: string;
   documentId: string;
   chapterId: string;
+  ownerNamespace?: string;
   title: string;
   chapterTitle: string;
   timestamp: number;
@@ -26,10 +28,11 @@ export interface DiffSegment {
 })
 export class HistoryService {
   private offlineService = inject(OfflineService);
+  private vaultContext = inject(VaultContextService);
 
   private dbName = 'EloquiSnapshotsDB';
   private storeName = 'snapshots';
-  private version = 1;
+  private version = 2;
   private db: IDBDatabase | null = null;
   private initPromise: Promise<IDBDatabase | null> | null = null;
   private useMemoryFallback = false;
@@ -47,6 +50,28 @@ export class HistoryService {
 
   constructor() {
     void this.initDB();
+  }
+
+  private resolveNamespace(namespace?: string): string {
+    return namespace
+      ? this.vaultContext.normalizeNamespace(namespace)
+      : this.vaultContext.activeNamespace();
+  }
+
+  cancelAutoTimer() {
+    if (this.autoMilestoneTimer) {
+      clearTimeout(this.autoMilestoneTimer);
+      this.autoMilestoneTimer = null;
+    }
+  }
+
+  resetSessionState() {
+    this.cancelAutoTimer();
+    this.currentSnapshots.set([]);
+    this.activeSnapshot.set(null);
+    this.isComparing.set(false);
+    this.lastAutoWordCount = 0;
+    this.lastAutoTimestamp = 0;
   }
 
   private activateMemoryFallback() {
@@ -77,11 +102,32 @@ export class HistoryService {
           resolve(this.db);
         };
         request.onupgradeneeded = (event: any) => {
-          const db = event.target.result;
+          const db: IDBDatabase = event.target.result;
+          const tx: IDBTransaction | null = event.target.transaction;
+
+          let store: IDBObjectStore;
           if (!db.objectStoreNames.contains(this.storeName)) {
-            const store = db.createObjectStore(this.storeName, { keyPath: 'id' });
+            store = db.createObjectStore(this.storeName, { keyPath: 'id' });
             store.createIndex('by_documentId', 'documentId', { unique: false });
             store.createIndex('by_timestamp', 'timestamp', { unique: false });
+            store.createIndex('by_namespace', 'ownerNamespace', { unique: false });
+          } else if (tx) {
+            store = tx.objectStore(this.storeName);
+            if (!store.indexNames.contains('by_namespace')) {
+              store.createIndex('by_namespace', 'ownerNamespace', { unique: false });
+            }
+            // Backfill legacy snapshots into 'guest' namespace
+            const cursorReq = store.openCursor();
+            cursorReq.onsuccess = () => {
+              const cursor = cursorReq.result;
+              if (cursor) {
+                const val = cursor.value as DocumentSnapshot;
+                if (!val.ownerNamespace) {
+                  cursor.update({ ...val, ownerNamespace: 'guest' });
+                }
+                cursor.continue();
+              }
+            };
           }
         };
       } catch {
@@ -93,19 +139,20 @@ export class HistoryService {
     return this.initPromise;
   }
 
-  async loadSnapshots(documentId: string): Promise<DocumentSnapshot[]> {
+  async loadSnapshots(documentId: string, namespace?: string): Promise<DocumentSnapshot[]> {
     if (!documentId) {
       this.currentSnapshots.set([]);
       return [];
     }
+    const ns = this.resolveNamespace(namespace);
     const db = await this.initDB();
     if (!db || this.useMemoryFallback) {
       const list = Array.from(this.memorySnapshots.values())
-        .filter(s => s.documentId === documentId)
+        .filter(s => s.documentId === documentId && (s.ownerNamespace || 'guest') === ns)
         .sort((a, b) => b.timestamp - a.timestamp);
-      this.currentSnapshots.set(list);
-      if (list.length > 0 && !this.activeSnapshot()) {
-        this.activeSnapshot.set(list[0]);
+      if (ns === this.vaultContext.activeNamespace()) {
+        this.currentSnapshots.set(list);
+        this.activeSnapshot.set(list.length > 0 ? list[0] : null);
       }
       return list;
     }
@@ -118,10 +165,17 @@ export class HistoryService {
         const req = index.getAll(documentId);
 
         req.onsuccess = () => {
-          const list: DocumentSnapshot[] = (req.result || []).sort((a, b) => b.timestamp - a.timestamp);
-          this.currentSnapshots.set(list);
-          if (list.length > 0 && !this.activeSnapshot()) {
-            this.activeSnapshot.set(list[0]);
+          const list: DocumentSnapshot[] = ((req.result || []) as DocumentSnapshot[])
+            .filter(s => (s.ownerNamespace || 'guest') === ns)
+            .sort((a, b) => b.timestamp - a.timestamp);
+          if (ns === this.vaultContext.activeNamespace()) {
+            this.currentSnapshots.set(list);
+            const curActive = this.activeSnapshot();
+            if (curActive && list.some(s => s.id === curActive.id)) {
+              this.activeSnapshot.set(curActive);
+            } else {
+              this.activeSnapshot.set(list.length > 0 ? list[0] : null);
+            }
           }
           resolve(list);
         };
@@ -144,8 +198,10 @@ export class HistoryService {
     content: string;
     type: 'auto_milestone' | 'manual_named';
     name?: string;
+    namespace?: string;
   }): Promise<DocumentSnapshot> {
     const db = await this.initDB();
+    const ns = this.resolveNamespace(params.namespace);
     const plainText = params.content.replace(/<[^>]*>/g, ' ').trim();
     const wordCount = plainText ? plainText.split(/\s+/).filter(Boolean).length : 0;
     const characterCount = plainText.length;
@@ -157,6 +213,7 @@ export class HistoryService {
       id: crypto.randomUUID(),
       documentId: params.documentId,
       chapterId: params.chapterId,
+      ownerNamespace: ns,
       title: params.title || 'Untitled Document',
       chapterTitle: params.chapterTitle || 'Chapter',
       timestamp: Date.now(),
@@ -169,10 +226,12 @@ export class HistoryService {
     };
 
     const recordSuccess = () => {
-      this.currentSnapshots.update(prev => [snapshot, ...prev]);
-      this.activeSnapshot.set(snapshot);
-      this.lastAutoWordCount = wordCount;
-      this.lastAutoTimestamp = Date.now();
+      if (ns === this.vaultContext.activeNamespace()) {
+        this.currentSnapshots.update(prev => [snapshot, ...prev]);
+        this.activeSnapshot.set(snapshot);
+        this.lastAutoWordCount = wordCount;
+        this.lastAutoTimestamp = Date.now();
+      }
     };
 
     if (!db || this.useMemoryFallback) {
@@ -189,7 +248,7 @@ export class HistoryService {
 
         req.onsuccess = () => {
           recordSuccess();
-          void this.pruneOldSnapshots(params.documentId);
+          void this.pruneOldSnapshots(params.documentId, ns);
           resolve(snapshot);
         };
         req.onerror = () => {
@@ -246,15 +305,18 @@ export class HistoryService {
     });
   }
 
-  async clearSnapshots(documentId: string): Promise<void> {
-    const list = await this.loadSnapshots(documentId);
+  async clearSnapshots(documentId: string, namespace?: string): Promise<void> {
+    const ns = this.resolveNamespace(namespace);
+    const list = await this.loadSnapshots(documentId, ns);
     const db = await this.initDB();
     if (!db || this.useMemoryFallback) {
       for (const s of list) {
         this.memorySnapshots.delete(s.id);
       }
-      this.currentSnapshots.set([]);
-      this.activeSnapshot.set(null);
+      if (ns === this.vaultContext.activeNamespace()) {
+        this.currentSnapshots.set([]);
+        this.activeSnapshot.set(null);
+      }
       return;
     }
 
@@ -265,8 +327,85 @@ export class HistoryService {
         store.delete(s.id);
       }
     } catch {}
-    this.currentSnapshots.set([]);
-    this.activeSnapshot.set(null);
+    if (ns === this.vaultContext.activeNamespace()) {
+      this.currentSnapshots.set([]);
+      this.activeSnapshot.set(null);
+    }
+  }
+
+  async clearNamespaceSnapshots(namespace: string): Promise<void> {
+    const ns = this.resolveNamespace(namespace);
+    const db = await this.initDB();
+
+    for (const [id, snap] of this.memorySnapshots.entries()) {
+      if ((snap.ownerNamespace || 'guest') === ns) {
+        this.memorySnapshots.delete(id);
+      }
+    }
+
+    if (ns === this.vaultContext.activeNamespace()) {
+      this.currentSnapshots.set([]);
+      this.activeSnapshot.set(null);
+    }
+
+    if (!db || this.useMemoryFallback) return;
+
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction(this.storeName, 'readwrite');
+        const store = tx.objectStore(this.storeName);
+        const index = store.index('by_namespace');
+        const req = index.getAll(IDBKeyRange.only(ns));
+        req.onsuccess = () => {
+          const items: DocumentSnapshot[] = req.result || [];
+          for (const item of items) {
+            store.delete(item.id);
+          }
+          resolve();
+        };
+        req.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  async migrateSnapshots(fromNamespace: string, toNamespace: string, docIds?: Set<string>): Promise<void> {
+    const fromNs = this.resolveNamespace(fromNamespace);
+    const toNs = this.resolveNamespace(toNamespace);
+    if (fromNs === toNs) return;
+
+    const db = await this.initDB();
+    if (!db || this.useMemoryFallback) {
+      for (const snap of Array.from(this.memorySnapshots.values())) {
+        if ((snap.ownerNamespace || 'guest') === fromNs && (!docIds || docIds.has(snap.documentId))) {
+          const copy: DocumentSnapshot = { ...snap, id: crypto.randomUUID(), ownerNamespace: toNs };
+          this.memorySnapshots.set(copy.id, copy);
+        }
+      }
+      return;
+    }
+
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction(this.storeName, 'readwrite');
+        const store = tx.objectStore(this.storeName);
+        const index = store.index('by_namespace');
+        const req = index.getAll(IDBKeyRange.only(fromNs));
+        req.onsuccess = () => {
+          const items: DocumentSnapshot[] = req.result || [];
+          for (const snap of items) {
+            if (!docIds || docIds.has(snap.documentId)) {
+              store.put({ ...snap, id: crypto.randomUUID(), ownerNamespace: toNs });
+            }
+          }
+          resolve();
+        };
+        req.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
   }
 
   /**
@@ -281,11 +420,19 @@ export class HistoryService {
   }) {
     if (!params.documentId || !params.content) return;
 
-    if (this.autoMilestoneTimer) {
-      clearTimeout(this.autoMilestoneTimer);
-    }
+    this.cancelAutoTimer();
+
+    const capturedEpoch = this.vaultContext.sessionEpoch();
+    const capturedNs = this.vaultContext.activeNamespace();
 
     this.autoMilestoneTimer = setTimeout(() => {
+      if (
+        capturedEpoch !== this.vaultContext.sessionEpoch() ||
+        capturedNs !== this.vaultContext.activeNamespace()
+      ) {
+        return;
+      }
+
       const plainText = params.content.replace(/<[^>]*>/g, ' ').trim();
       const currentWords = plainText ? plainText.split(/\s+/).filter(Boolean).length : 0;
       const wordDelta = Math.abs(currentWords - this.lastAutoWordCount);
@@ -293,25 +440,27 @@ export class HistoryService {
 
       // Condition: at least 50 words difference OR at least 5 minutes since last auto snapshot
       if (wordDelta >= 50 || (timeDelta >= 300000 && wordDelta >= 10)) {
-        this.createSnapshot({
+        void this.createSnapshot({
           documentId: params.documentId,
           chapterId: params.chapterId,
           title: params.title,
           chapterTitle: params.chapterTitle,
           content: params.content,
-          type: 'auto_milestone'
+          type: 'auto_milestone',
+          namespace: capturedNs
         });
       }
     }, 5000);
   }
 
-  private async pruneOldSnapshots(documentId: string) {
+  private async pruneOldSnapshots(documentId: string, namespace?: string) {
     try {
-      const list = await this.loadSnapshots(documentId);
+      const list = await this.loadSnapshots(documentId, namespace);
       const autos = list.filter(s => s.type === 'auto_milestone');
       if (autos.length > 50) {
         const toRemove = autos.slice(50);
         const db = await this.initDB();
+        if (!db) return;
         const tx = db.transaction(this.storeName, 'readwrite');
         const store = tx.objectStore(this.storeName);
         for (const item of toRemove) {

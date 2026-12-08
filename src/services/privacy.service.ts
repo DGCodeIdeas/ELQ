@@ -1,4 +1,5 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { VaultContextService } from './vault-context.service';
 
 export interface AuditEvent {
   id: string;
@@ -22,11 +23,13 @@ export interface PrivacyPolicyItem {
   providedIn: 'root'
 })
 export class PrivacyService {
-  private readonly AUDIT_STORAGE = 'eloqui_privacy_audit_log';
-  private readonly TELEMETRY_STORAGE = 'eloqui_telemetry_disabled';
+  private vaultContext = inject(VaultContextService);
 
-  readonly auditLogs = signal<AuditEvent[]>(this.loadAuditLogs());
-  readonly isZeroTelemetry = signal<boolean>(this.loadTelemetryPreference());
+  private readonly AUDIT_BASE = 'eloqui_privacy_audit_log';
+  private readonly TELEMETRY_BASE = 'eloqui_telemetry_disabled';
+
+  readonly auditLogs = signal<AuditEvent[]>([]);
+  readonly isZeroTelemetry = signal<boolean>(true);
 
   readonly policies: PrivacyPolicyItem[] = [
     {
@@ -34,7 +37,7 @@ export class PrivacyService {
       title: 'Zero Data Retention on Inference',
       status: 'guaranteed',
       description: 'Prompts, grammar checks, and block text are never saved or retained by LLM inference providers after completion.',
-      icon: 'shield-check'
+      icon: 'shield'
     },
     {
       id: 'local_encryption',
@@ -48,48 +51,72 @@ export class PrivacyService {
       title: 'No Model Training On User Data',
       status: 'guaranteed',
       description: 'Neither Eloqui nor the model endpoints use your writing or documents for AI foundation model training.',
-      icon: 'ban'
+      icon: 'block'
     },
     {
       id: 'byok_isolation',
       title: 'Direct Provider BYOK Routing',
       status: 'user_controlled',
       description: 'When using Bring Your Own Key, API calls route directly to your chosen endpoints without proxy storage or telemetry.',
-      icon: 'key'
+      icon: 'vpn_key'
     },
     {
       id: 'unbiased_neutrality',
       title: 'Impartial & Unbiased Processing',
       status: 'guaranteed',
       description: 'Equal, objective support across Filtered and Unfiltered modes with zero ideological, moral, or editorial lecturing. Preserves complete authorial autonomy.',
-      icon: 'scale'
+      icon: 'balance'
     }
   ];
 
   constructor() {
-    // Seed initial audit log if empty
+    this.reloadForNamespace(this.vaultContext.activeNamespace());
+  }
+
+  private keyName(base: string, namespace?: string): string {
+    const ns = namespace ? this.vaultContext.normalizeNamespace(namespace) : this.vaultContext.activeNamespace();
+    return this.vaultContext.scopedKey(ns, base);
+  }
+
+  reloadForNamespace(namespace: string) {
+    const ns = this.vaultContext.normalizeNamespace(namespace);
+    this.auditLogs.set(this.loadAuditLogs(ns));
+    this.isZeroTelemetry.set(this.loadTelemetryPreference(ns));
+
     if (this.auditLogs().length === 0) {
-      this.logEvent({
+      this.logEventForNamespace(ns, {
         category: 'auth',
-        action: 'Zero-Knowledge Session Initialized',
-        details: 'Client cryptographic vault unlocked with PBKDF2 derived key',
-        userEmail: 'elena@eloqui.dev',
+        action: 'Isolated Vault Session Initialized',
+        details: `Cryptographic workspace ready for ${ns === 'guest' ? 'Local Guest Vault' : 'Authenticated Account Vault'}`,
+        userEmail: this.vaultContext.activeAccountLabel(),
         status: 'encrypted'
       });
     }
   }
 
-  private loadAuditLogs(): AuditEvent[] {
+  clearNamespaceAudit(namespace: string) {
+    const ns = this.vaultContext.normalizeNamespace(namespace);
     try {
-      const stored = localStorage.getItem(this.AUDIT_STORAGE);
+      localStorage.removeItem(this.keyName(this.AUDIT_BASE, ns));
+      localStorage.removeItem(this.keyName(this.TELEMETRY_BASE, ns));
+    } catch {}
+    if (ns === this.vaultContext.activeNamespace()) {
+      this.auditLogs.set([]);
+      this.isZeroTelemetry.set(true);
+    }
+  }
+
+  private loadAuditLogs(namespace: string): AuditEvent[] {
+    try {
+      const stored = localStorage.getItem(this.keyName(this.AUDIT_BASE, namespace));
       if (stored) return JSON.parse(stored);
     } catch {}
     return [];
   }
 
-  private loadTelemetryPreference(): boolean {
+  private loadTelemetryPreference(namespace: string): boolean {
     try {
-      const stored = localStorage.getItem(this.TELEMETRY_STORAGE);
+      const stored = localStorage.getItem(this.keyName(this.TELEMETRY_BASE, namespace));
       return stored ? JSON.parse(stored) : true;
     } catch {
       return true;
@@ -97,26 +124,39 @@ export class PrivacyService {
   }
 
   logEvent(event: Omit<AuditEvent, 'id' | 'timestamp'>) {
+    this.logEventForNamespace(this.vaultContext.activeNamespace(), event);
+  }
+
+  private logEventForNamespace(namespace: string, event: Omit<AuditEvent, 'id' | 'timestamp'>) {
+    const ns = this.vaultContext.normalizeNamespace(namespace);
+    const resolvedActor =
+      event.userEmail && event.userEmail !== 'current_user'
+        ? event.userEmail
+        : this.vaultContext.activeAccountLabel();
     const newEvent: AuditEvent = {
       ...event,
+      userEmail: resolvedActor,
       id: 'aud_' + Math.random().toString(36).substring(2, 9),
       timestamp: Date.now()
     };
-    const updated = [newEvent, ...this.auditLogs().slice(0, 99)]; // Keep latest 100
-    this.auditLogs.set(updated);
+    const baseLogs = ns === this.vaultContext.activeNamespace() ? this.auditLogs() : this.loadAuditLogs(ns);
+    const updated = [newEvent, ...baseLogs.slice(0, 99)];
+    if (ns === this.vaultContext.activeNamespace()) {
+      this.auditLogs.set(updated);
+    }
     try {
-      localStorage.setItem(this.AUDIT_STORAGE, JSON.stringify(updated));
+      localStorage.setItem(this.keyName(this.AUDIT_BASE, ns), JSON.stringify(updated));
     } catch {}
   }
 
   setZeroTelemetry(enabled: boolean) {
     this.isZeroTelemetry.set(enabled);
-    localStorage.setItem(this.TELEMETRY_STORAGE, JSON.stringify(enabled));
+    localStorage.setItem(this.keyName(this.TELEMETRY_BASE), JSON.stringify(enabled));
     this.logEvent({
       category: 'byok',
       action: enabled ? 'Zero-Telemetry Enforced' : 'Standard Mode Enabled',
       details: 'User modified data transmission policy in Privacy Dashboard',
-      userEmail: 'current_user',
+      userEmail: this.vaultContext.activeAccountLabel(),
       status: 'allowed'
     });
   }
@@ -124,7 +164,7 @@ export class PrivacyService {
   clearAuditLogs() {
     this.auditLogs.set([]);
     try {
-      localStorage.removeItem(this.AUDIT_STORAGE);
+      localStorage.removeItem(this.keyName(this.AUDIT_BASE));
     } catch {}
   }
 

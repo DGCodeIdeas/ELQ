@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Output, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { MatIconModule } from '@angular/material/icon';
+import { MatSlideToggleChange, MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { PrivacyService } from '../../services/privacy.service';
 import { CryptoService } from '../../services/crypto.service';
 import {
@@ -20,6 +22,8 @@ import {
   imports: [
     CommonModule,
     FormsModule,
+    MatIconModule,
+    MatSlideToggleModule,
     ModalShellComponent,
     ModalHeaderComponent,
     ModalFooterComponent,
@@ -28,6 +32,73 @@ import {
     InputComponent,
     AlertCalloutComponent
   ],
+  styles: [`
+    .priv-stack { display: flex; flex-direction: column; gap: 18px; }
+    .priv-row { display: flex; align-items: flex-start; gap: 12px; }
+    .priv-icon-box {
+      padding: 8px;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-bg-surface);
+      color: var(--ds-success-text);
+      display: inline-flex;
+      flex-shrink: 0;
+    }
+    .priv-head-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .priv-eyebrow {
+      margin: 0;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ds-text-primary);
+    }
+    .priv-sub {
+      margin: 3px 0 0;
+      font-size: 0.78125rem;
+      color: var(--ds-text-muted);
+    }
+    .priv-table-wrap {
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-bg-surface);
+      overflow: auto;
+      max-height: 14rem;
+    }
+    .priv-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.78125rem;
+    }
+    .priv-table thead {
+      background-color: var(--ds-bg-elevated);
+      font-size: 0.6875rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ds-text-muted);
+    }
+    .priv-table th,
+    .priv-table td {
+      padding: 8px 12px;
+    }
+    .priv-table tbody tr:nth-child(even) {
+      background-color: var(--ds-bg-elevated);
+    }
+    .priv-table tbody tr:hover {
+      background-color: var(--ds-bg-hover);
+    }
+    .priv-tone-accent { color: var(--ds-accent-text); }
+    .priv-tone-success { color: var(--ds-success-text); }
+    .priv-tone-info { color: var(--ds-info-text); }
+    .priv-tone-warn { color: var(--ds-warning-text); }
+    .priv-tone-danger { color: var(--ds-danger-text); }
+    .priv-tone-muted { color: var(--ds-text-secondary); }
+  `],
   template: `
     <app-ui-modal-shell maxWidth="4xl" bodyPadding="md" ariaLabel="Data Privacy & Sovereignty Dashboard" (close)="close.emit()">
       <app-ui-modal-header
@@ -36,142 +107,127 @@ import {
         tone="elevated"
         (close)="close.emit()"
       >
-        <div
-          modal-icon
-          class="w-10 h-10 rounded-ds-lg bg-status-success-soft text-status-success-text border border-status-success-border flex items-center justify-center"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          </svg>
+        <div modal-icon class="m3-dialog-icon m3-dialog-icon--success">
+          <mat-icon fontSet="material-symbols-rounded">shield</mat-icon>
         </div>
       </app-ui-modal-header>
 
-      <div class="space-y-6">
-        <!-- Guarantee Badges Grid -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div class="priv-stack">
+        <div class="m3-grid-2">
           @for (policy of privacyService.policies; track policy.id) {
             <app-ui-container surface="elevated" padding="sm" radius="lg" border="subtle">
-              <div class="flex items-start gap-3">
-                <div class="p-2 rounded-ds-md bg-surface border border-hairline text-status-success-text shrink-0">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  </svg>
+              <div class="priv-row">
+                <div class="priv-icon-box">
+                  <mat-icon fontSet="material-symbols-rounded" style="font-size:18px;width:18px;height:18px;">verified_user</mat-icon>
                 </div>
-                <div class="min-w-0">
-                  <div class="flex items-center justify-between gap-2">
-                    <h4 class="text-xs font-bold text-ink truncate">{{ policy.title }}</h4>
-                    <span class="text-[10px] font-mono uppercase text-status-success-text shrink-0">
-                      {{ policy.status }}
-                    </span>
+                <div style="min-width:0;flex:1 1 auto;">
+                  <div class="priv-head-between">
+                    <h4 style="margin:0;font-size:0.8125rem;font-weight:700;color:var(--ds-text-primary);">{{ policy.title }}</h4>
+                    <span class="eloqui-mono" style="font-size:0.6875rem;text-transform:uppercase;color:var(--ds-success-text);">{{ policy.status }}</span>
                   </div>
-                  <p class="text-[11px] text-ink-secondary mt-1 leading-relaxed">{{ policy.description }}</p>
+                  <p style="margin:4px 0 0;font-size:0.75rem;line-height:1.45;color:var(--ds-text-secondary);">{{ policy.description }}</p>
                 </div>
               </div>
             </app-ui-container>
           }
         </div>
 
-        <!-- Strict Telemetry Control -->
         <app-ui-alert-callout
           tone="success"
           title="Zero-Telemetry & Strict Local Mode"
           description="Blocks all analytical beaconing, crash reporters, and external tracking"
         >
           <div callout-actions>
-            <label class="flex items-center gap-2 cursor-pointer text-xs font-medium text-ink">
-              <input
-                type="checkbox"
-                [checked]="privacyService.isZeroTelemetry()"
-                (change)="toggleTelemetry($event)"
-                class="sr-only peer"
-              />
-              <div class="w-9 h-5 bg-subtle border border-hairline-strong peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-hairline-strong after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-status-success relative"></div>
-            </label>
+            <mat-slide-toggle
+              [checked]="privacyService.isZeroTelemetry()"
+              (change)="toggleTelemetry($event)"
+              aria-label="Enable Zero-Telemetry Strict Local Mode"
+            ></mat-slide-toggle>
           </div>
         </app-ui-alert-callout>
 
-        <!-- Real-time Audit Trail -->
-        <app-ui-container surface="surface" padding="md" radius="lg" border="subtle" class="space-y-3">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 class="text-xs font-bold uppercase tracking-wider text-ink">Cryptographic & Access Audit Trail</h3>
-              <p class="text-xs text-ink-muted">Chronological records of every document access, encryption action, and AI query</p>
-            </div>
-
-            <div class="flex items-center gap-2 flex-wrap">
-              <div class="w-44">
-                <app-ui-input
-                  size="sm"
-                  [value]="searchQuery()"
-                  (valueChange)="searchQuery.set($event)"
-                  [showClear]="true"
-                  placeholder="Filter audit events..."
-                  ariaLabel="Filter audit events"
-                ></app-ui-input>
+        <app-ui-container surface="surface" padding="md" radius="lg" border="subtle">
+          <div class="priv-stack" style="gap:12px;">
+            <div class="priv-head-between">
+              <div>
+                <h3 class="priv-eyebrow">Cryptographic & Access Audit Trail</h3>
+                <p class="priv-sub">Chronological records of every document access, encryption action, and AI query</p>
               </div>
-              <app-ui-button variant="secondary" size="sm" title="Export JSON audit log" (click)="exportLogs()">
-                Export
-              </app-ui-button>
-              @if (!confirmingPurge()) {
-                <app-ui-button variant="danger" size="sm" title="Purge logs" (click)="confirmingPurge.set(true)">
-                  Purge
-                </app-ui-button>
-              } @else {
-                <app-ui-button variant="danger" size="sm" (click)="clearLogs()">Confirm</app-ui-button>
-                <app-ui-button variant="ghost" size="sm" (click)="confirmingPurge.set(false)">Cancel</app-ui-button>
-              }
-            </div>
-          </div>
 
-          <!-- Audit Log Table -->
-          <div class="border border-hairline rounded-ds-md overflow-hidden max-h-56 overflow-y-auto">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-elevated text-[10px] font-semibold uppercase text-ink-muted border-b border-hairline">
-                <tr>
-                  <th class="py-2 px-3">Timestamp</th>
-                  <th class="py-2 px-3">Category</th>
-                  <th class="py-2 px-3">Action</th>
-                  <th class="py-2 px-3">Details</th>
-                  <th class="py-2 px-3">Status</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-hairline font-mono text-[11px] bg-surface">
-                @for (log of filteredLogs(); track log.id) {
-                  <tr class="hover:bg-elevated transition-colors">
-                    <td class="py-2 px-3 text-ink-muted text-[10px] tabular-nums whitespace-nowrap">{{ log.timestamp | date:'shortTime' }}</td>
-                    <td class="py-2 px-3 whitespace-nowrap">
-                      <span
-                        class="text-[10px] font-sans font-semibold uppercase tracking-wide"
-                        [class.text-accent-text]="log.category === 'document'"
-                        [class.text-status-success-text]="log.category === 'encryption'"
-                        [class.text-status-info-text]="log.category === 'ai_inference'"
-                        [class.text-ink-secondary]="log.category === 'auth' || log.category === 'byok'"
-                      >
-                        {{ log.category }}
-                      </span>
-                    </td>
-                    <td class="py-2 px-3 font-sans font-medium text-ink">{{ log.action }}</td>
-                    <td class="py-2 px-3 text-ink-secondary font-sans truncate max-w-xs" [title]="log.details">{{ log.details }}</td>
-                    <td class="py-2 px-3 whitespace-nowrap">
-                      <span
-                        class="text-[10px] font-sans font-medium"
-                        [class.text-status-success-text]="log.status === 'encrypted' || log.status === 'allowed'"
-                        [class.text-status-warning-text]="log.status === 'processed'"
-                        [class.text-status-danger-text]="log.status === 'revoked'"
-                      >
-                        {{ log.status }}
-                      </span>
-                    </td>
-                  </tr>
-                } @empty {
-                  <tr>
-                    <td colspan="5" class="py-5 text-center text-xs text-ink-muted font-sans">
-                      No audit events recorded matching criteria.
-                    </td>
-                  </tr>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div style="width:180px;">
+                  <app-ui-input
+                    size="sm"
+                    [value]="searchQuery()"
+                    (valueChange)="searchQuery.set($event)"
+                    [showClear]="true"
+                    placeholder="Filter audit events..."
+                    ariaLabel="Filter audit events"
+                  ></app-ui-input>
+                </div>
+                <app-ui-button variant="secondary" size="sm" title="Export JSON audit log" (click)="exportLogs()">
+                  Export
+                </app-ui-button>
+                @if (!confirmingPurge()) {
+                  <app-ui-button variant="danger" size="sm" title="Purge logs" (click)="confirmingPurge.set(true)">
+                    Purge
+                  </app-ui-button>
+                } @else {
+                  <app-ui-button variant="danger" size="sm" (click)="clearLogs()">Confirm</app-ui-button>
+                  <app-ui-button variant="ghost" size="sm" (click)="confirmingPurge.set(false)">Cancel</app-ui-button>
                 }
-              </tbody>
-            </table>
+              </div>
+            </div>
+
+            <div class="priv-table-wrap">
+              <table class="priv-table">
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Category</th>
+                    <th>Action</th>
+                    <th>Details</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (log of filteredLogs(); track log.id) {
+                    <tr>
+                      <td class="eloqui-mono" style="color:var(--ds-text-muted);font-size:0.71875rem;white-space:nowrap;">{{ log.timestamp | date:'shortTime' }}</td>
+                      <td style="white-space:nowrap;">
+                        <span
+                          style="font-size:0.6875rem;font-weight:700;text-transform:uppercase;"
+                          [class.priv-tone-accent]="log.category === 'document'"
+                          [class.priv-tone-success]="log.category === 'encryption'"
+                          [class.priv-tone-info]="log.category === 'ai_inference'"
+                          [class.priv-tone-muted]="log.category === 'auth' || log.category === 'byok'"
+                        >
+                          {{ log.category }}
+                        </span>
+                      </td>
+                      <td style="font-weight:600;color:var(--ds-text-primary);">{{ log.action }}</td>
+                      <td style="color:var(--ds-text-secondary);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" [title]="log.details">{{ log.details }}</td>
+                      <td style="white-space:nowrap;">
+                        <span
+                          style="font-size:0.71875rem;font-weight:600;"
+                          [class.priv-tone-success]="log.status === 'encrypted' || log.status === 'allowed'"
+                          [class.priv-tone-warn]="log.status === 'processed'"
+                          [class.priv-tone-danger]="log.status === 'revoked'"
+                        >
+                          {{ log.status }}
+                        </span>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="5" style="padding:20px;text-align:center;color:var(--ds-text-muted);">
+                        No audit events recorded matching criteria.
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           </div>
         </app-ui-container>
       </div>
@@ -202,9 +258,8 @@ export class PrivacyModalComponent {
     );
   });
 
-  toggleTelemetry(event: Event) {
-    const checked = (event.target as HTMLInputElement).checked;
-    this.privacyService.setZeroTelemetry(checked);
+  toggleTelemetry(event: MatSlideToggleChange) {
+    this.privacyService.setZeroTelemetry(event.checked);
   }
 
   exportLogs() {

@@ -23,13 +23,24 @@ export class AiService {
 
   linguixScore = signal<number | null>(null);
 
+  resetSessionState() {
+    this.linguixScore.set(null);
+  }
+
   private getCustomKey(): string | undefined {
     const key = this.crypto.getActiveKeyForProvider('gemini');
     return key && key.trim().length > 0 ? key : undefined;
   }
 
   private resolveModelPayload(taskRole: 'generation' | 'chat' | 'review' | 'paraphrase') {
-    const modelId = this.modelService.taskRoles()[taskRole] || 'gemini-2.5-flash';
+    const roles = this.modelService.taskRoles();
+    const roleKeyMap: Record<'generation' | 'chat' | 'review' | 'paraphrase', keyof typeof roles> = {
+      generation: 'draftingModelId',
+      chat: 'chatModelId',
+      review: 'grammarModelId',
+      paraphrase: 'paraphraseModelId'
+    };
+    const modelId = roles[roleKeyMap[taskRole]] || 'gemini-4-hydrogen';
     const customModel = this.modelService.customModels().find(m => m.id === modelId);
 
     let customKey: string | undefined = undefined;
@@ -187,33 +198,29 @@ export class AiService {
 
   // --- Text Generation & Inline Transformations ---
   async generateText(prompt: string, context: string, mode: AiMode = 'fast', isDocUncensored: boolean = false): Promise<string> {
-    const modelPayload = this.resolveModelPayload('generation');
-    try {
-      const resp = await fetch('/api/ai/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt,
-          context,
-          mode,
-          isDocUncensored,
-          modelId: modelPayload.modelId,
-          customKey: modelPayload.customKey,
-          customModel: modelPayload.customModel
-        })
-      });
+    const taskRole = mode === 'search' || mode === 'dictionary' ? 'chat' : 'generation';
+    const modelPayload = this.resolveModelPayload(taskRole);
+    const resp = await fetch('/api/ai/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt,
+        context,
+        mode,
+        isDocUncensored,
+        modelId: modelPayload.modelId,
+        customKey: modelPayload.customKey,
+        customModel: modelPayload.customModel
+      })
+    });
 
-      if (resp.ok) {
-        const data = await resp.json();
-        return data.text || '';
-      }
-
-      console.warn(`Generation server responded with ${resp.status}`);
-      return 'Unable to generate response at this time. Please try again.';
-    } catch (err) {
-      console.error('AI generateText error:', err);
-      return 'Network error connecting to AI assistant.';
+    if (resp.ok) {
+      const data = await resp.json();
+      return data.text || '';
     }
+
+    const errData = await resp.json().catch(() => ({}));
+    throw new Error(errData.error || `AI service error (HTTP ${resp.status})`);
   }
 
   // --- Quality & Grammar Review ---
@@ -252,13 +259,16 @@ export class AiService {
           return data.suggestions;
         }
       }
+      const errData = await resp.json().catch(() => ({}));
+      throw new Error(errData.error || `Linguix review failed (HTTP ${resp.status})`);
     } catch (err) {
-      console.warn('AI review request failed, falling back to local linguistic engine', err);
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const fallback = this.localLinguisticReview(text);
+        this.linguixScore.set(Math.max(60, 100 - fallback.length * 8));
+        return fallback;
+      }
+      throw err;
     }
-
-    const fallback = this.localLinguisticReview(text);
-    this.linguixScore.set(Math.max(60, 100 - fallback.length * 8));
-    return fallback;
   }
 
   // --- Synonyms and Alternatives ---
@@ -300,31 +310,27 @@ export class AiService {
     isDocUncensored: boolean = false
   ): Promise<string> {
     const modelPayload = this.resolveModelPayload('chat');
-    try {
-      const resp = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          history,
-          message,
-          docContext: context,
-          mode,
-          isUncensored: isDocUncensored || mode === 'uncensored' || mode === 'unfiltered',
-          stream: false,
-          modelId: modelPayload.modelId,
-          customKey: modelPayload.customKey,
-          customModel: modelPayload.customModel
-        })
-      });
-      if (resp.ok) {
-        const data = await resp.json();
-        return data.text || '';
-      }
-      return 'I am having trouble connecting right now.';
-    } catch (err) {
-      console.error('Chat error:', err);
-      return 'Unable to reach the AI assistant. Please check connection.';
+    const resp = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        history,
+        message,
+        docContext: context,
+        mode,
+        isUncensored: isDocUncensored || mode === 'uncensored' || mode === 'unfiltered',
+        stream: false,
+        modelId: modelPayload.modelId,
+        customKey: modelPayload.customKey,
+        customModel: modelPayload.customModel
+      })
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      return data.text || '';
     }
+    const errData = await resp.json().catch(() => ({}));
+    throw new Error(errData.error || `Chat request failed (HTTP ${resp.status})`);
   }
 
   // --- Streaming Chat ---
@@ -338,113 +344,92 @@ export class AiService {
     const isUncensoredEffective = isDocUncensored || mode === 'uncensored' || mode === 'unfiltered';
     const modelPayload = this.resolveModelPayload('chat');
 
-    try {
-      const resp = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          history,
-          message,
-          docContext: context,
-          mode,
-          isUncensored: isUncensoredEffective,
-          stream: true,
-          modelId: modelPayload.modelId,
-          customKey: modelPayload.customKey,
-          customModel: modelPayload.customModel
-        })
-      });
+    const resp = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        history,
+        message,
+        docContext: context,
+        mode,
+        isUncensored: isUncensoredEffective,
+        stream: true,
+        modelId: modelPayload.modelId,
+        customKey: modelPayload.customKey,
+        customModel: modelPayload.customModel
+      })
+    });
 
-      if (!resp.ok) {
-        yield `I am having trouble connecting to the AI service (Status ${resp.status}).`;
-        return;
-      }
+    if (!resp.ok) {
+      const errData = await resp.json().catch(() => ({}));
+      throw new Error(errData.error || `AI chat service error (HTTP ${resp.status})`);
+    }
 
-      if (!resp.body) {
-        yield 'No response received from assistant.';
-        return;
-      }
+    if (!resp.body) {
+      throw new Error('No response stream received from assistant.');
+    }
 
-      const reader = resp.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
 
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
 
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith('data:')) continue;
-          const dataStr = trimmed.substring(5).trim();
-          if (dataStr === '[DONE]') return;
-          try {
-            const parsed = JSON.parse(dataStr);
-            if (parsed.text) {
-              yield parsed.text;
-            } else if (parsed.error) {
-              yield `\n[Error: ${parsed.error}]`;
-            }
-          } catch {
-            // Ignore parse errors on partial lines
-          }
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const dataStr = trimmed.substring(5).trim();
+        if (dataStr === '[DONE]') return;
+        let parsed: any = null;
+        try {
+          parsed = JSON.parse(dataStr);
+        } catch {
+          continue;
+        }
+        if (parsed?.error) {
+          throw new Error(parsed.error);
+        }
+        if (parsed?.text) {
+          yield parsed.text;
         }
       }
-    } catch (err: any) {
-      console.error('Streaming chat error:', err);
-      yield `\nConnection error: ${err.message || 'Unable to communicate with assistant'}`;
     }
   }
 
   // --- Document-Type & Register Aware Paraphrasing ---
   async paraphraseText(params: ParaphraseRequest): Promise<ParaphraseResponse> {
     const modelPayload = this.resolveModelPayload('paraphrase');
-    try {
-      const resp = await fetch('/api/ai/paraphrase', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: params.text,
-          selectionType: params.selectionType,
-          documentType: params.documentType || 'novel_sfw',
-          style: params.style || 'natural',
-          customInstruction: params.customInstruction,
-          surroundingContext: params.surroundingContext,
-          contextBefore: params.contextBefore,
-          contextAfter: params.contextAfter,
-          useSurroundingContext: params.useSurroundingContext,
-          isDocUncensored: params.isDocUncensored,
-          modelId: modelPayload.modelId,
-          customKey: modelPayload.customKey,
-          customModel: modelPayload.customModel
-        })
-      });
-
-      if (resp.ok) {
-        return await resp.json();
-      }
-      throw new Error(`Server HTTP ${resp.status}`);
-    } catch (err) {
-      console.warn('Paraphrase API network error, falling back locally:', err);
-      return {
-        selectionType: params.selectionType || 'sentence',
+    const resp = await fetch('/api/ai/paraphrase', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: params.text,
+        selectionType: params.selectionType,
         documentType: params.documentType || 'novel_sfw',
         style: params.style || 'natural',
-        alternatives: [
-          {
-            text: params.text,
-            label: 'Natural Cadence',
-            tone: 'Smooth & balanced',
-            explanation: 'Optimizes sentence rhythm and word balance.',
-            fitScore: 95
-          }
-        ]
-      };
+        customInstruction: params.customInstruction,
+        surroundingContext: params.surroundingContext,
+        contextBefore: params.contextBefore,
+        contextAfter: params.contextAfter,
+        useSurroundingContext: params.useSurroundingContext,
+        isDocUncensored: params.isDocUncensored,
+        modelId: modelPayload.modelId,
+        customKey: modelPayload.customKey,
+        customModel: modelPayload.customModel
+      })
+    });
+
+    if (resp.ok) {
+      return await resp.json();
     }
+    const errData = await resp.json().catch(() => ({}));
+    throw new Error(errData.error || `Paraphrase request failed (HTTP ${resp.status})`);
   }
 
   /**
@@ -471,8 +456,10 @@ export class AiService {
     prompt?: string;
     error?: string;
   }> {
+    const taskRole = req.action === 'grammar' ? 'review' : req.action === 'style' ? 'paraphrase' : 'generation';
+    const modelPayload = this.resolveModelPayload(taskRole);
+
     try {
-      const customKey = this.getCustomKey();
       const resp = await fetch('/api/ai/content-assist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -485,42 +472,31 @@ export class AiService {
           contextAfter: req.contextAfter,
           documentTitle: req.documentTitle,
           isUncensored: req.isUncensored,
-          customKey
+          modelId: modelPayload.modelId,
+          customKey: modelPayload.customKey,
+          customModel: modelPayload.customModel
         })
       });
 
+      const data = await resp.json().catch(() => ({}));
       if (resp.ok) {
-        return await resp.json();
+        return data;
       }
-      const errData = await resp.json().catch(() => ({}));
-      throw new Error(errData.error || `HTTP ${resp.status}`);
+      return {
+        ok: false,
+        error: data.error || `Content assist failed (HTTP ${resp.status})`
+      };
     } catch (err: any) {
-      console.warn('Content assist API error, using local fallback:', err);
-      // Offline fallback handling
-      if (req.action === 'grammar') {
-        const text = req.text || '';
-        const localSuggestions = this.localLinguisticReview(text);
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         return {
-          ok: true,
-          correctedText: text,
-          suggestions: localSuggestions,
-          summary: localSuggestions.length > 0 ? `Detected ${localSuggestions.length} potential improvements (offline engine).` : 'No grammatical errors detected.'
-        };
-      } else if (req.action === 'style') {
-        const text = req.text || '';
-        return {
-          ok: true,
-          styledText: text,
-          stylePreset: req.stylePreset || 'vivid',
-          explanation: `Offline mode: Text preserved in ${req.stylePreset || 'vivid'} style.`
-        };
-      } else {
-        return {
-          ok: true,
-          generatedText: `[Note: Reconnect to network to generate live AI continuation for: "${req.prompt}"]`,
-          prompt: req.prompt
+          ok: false,
+          error: 'You appear to be offline. Reconnect to run AI Content Assist.'
         };
       }
+      return {
+        ok: false,
+        error: err?.message || 'Network error connecting to AI Content Assist.'
+      };
     }
   }
 }

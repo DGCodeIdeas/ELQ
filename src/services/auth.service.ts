@@ -25,14 +25,18 @@ const GUEST_USER: UserProfile = {
   createdAt: Date.now()
 };
 
+export interface AuthTransitionEvent {
+  prevUid: string | null;
+  nextUser: User | null;
+  isInitialBoot: boolean;
+}
+
 @Injectable({
   providedIn: 'root'
 })
 export class AuthService {
   private remoteStorage = inject(RemoteStorageService);
   private storageProvider = inject(StorageProviderService);
-  private readonly STORAGE_KEY = 'eloqui_auth_user';
-  private readonly USERS_STORAGE_KEY = 'eloqui_registered_users';
 
   readonly firebaseUser = signal<User | null>(null);
   readonly authReady = signal<boolean>(false);
@@ -47,7 +51,6 @@ export class AuthService {
 
   readonly currentUser = signal<UserProfile>(GUEST_USER);
   readonly isAuthenticated = signal<boolean>(false);
-  readonly allUsers = signal<UserProfile[]>(this.loadRegisteredUsers());
 
   readonly isCloudAuthenticated = computed(() => !!this.firebaseUser());
   readonly cloudUid = computed(() => this.firebaseUser()?.uid || null);
@@ -56,6 +59,11 @@ export class AuthService {
   private activeProviderInstance: GoogleAuthProvider = getDefaultFirebaseContext().provider;
   private unsubscribeAuth: Unsubscribe | null = null;
   private boundContextSignature = '';
+
+  private previousCloudUid: string | null | undefined = undefined;
+  private initialBootDispatched = false;
+  private transitionLock: Promise<void> = Promise.resolve();
+  private authTransitionHandler: ((event: AuthTransitionEvent) => Promise<void>) | null = null;
 
   // Role permissions
   readonly canEdit = computed(() => {
@@ -93,6 +101,21 @@ export class AuthService {
         void this.bindAuthContext(useCustom, cfg.customFirebaseConfig);
       }
     });
+  }
+
+  registerTransitionHandler(handler: (event: AuthTransitionEvent) => Promise<void>) {
+    this.authTransitionHandler = handler;
+    if (this.previousCloudUid !== undefined && !this.initialBootDispatched) {
+      this.initialBootDispatched = true;
+      const user = this.firebaseUser();
+      this.transitionLock = this.transitionLock.then(async () => {
+        try {
+          await handler({ prevUid: null, nextUser: user, isInitialBoot: true });
+        } catch (err) {
+          console.error('Deferred initial transition failed:', err);
+        }
+      });
+    }
   }
 
   private async bindAuthContext(useCustom: boolean, customConfig: any) {
@@ -142,68 +165,72 @@ export class AuthService {
           .catch(() => {});
       }
 
-      this.unsubscribeAuth = onAuthStateChanged(ctx.auth, async user => {
-        this.firebaseUser.set(user);
-        if (user) {
-          const profile: UserProfile = {
-            id: user.uid,
-            name: user.displayName || user.email?.split('@')[0] || 'Eloqui Writer',
-            email: user.email || '',
-            role: 'admin',
-            avatarBg: '#7c3aed',
-            photoURL: user.photoURL || undefined,
-            createdAt: user.metadata?.creationTime
-              ? new Date(user.metadata.creationTime).getTime()
-              : Date.now()
-          };
-          this.saveCurrent(profile);
-          this.isAuthenticated.set(true);
-          this.authError.set(null);
+      this.unsubscribeAuth = onAuthStateChanged(ctx.auth, user => {
+        this.transitionLock = this.transitionLock.then(async () => {
+          const isInitialBoot = this.previousCloudUid === undefined;
+          const prevUid = isInitialBoot ? null : (this.previousCloudUid ?? null);
+          const nextUid = user?.uid || null;
 
-          try {
-            await this.remoteStorage.ensureUserPrivateProfile(user);
-          } catch (err) {
-            console.warn('Could not sync user private profile:', err);
+          if (!isInitialBoot && prevUid === nextUid) {
+            this.authReady.set(true);
+            return;
           }
-        } else {
-          this.isAuthenticated.set(false);
-          this.currentUser.set(GUEST_USER);
-          this.driveAccessToken.set(null);
-          this.remoteStorage.clearSessionCache();
-        }
-        this.authReady.set(true);
+
+          if (user) {
+            const profile: UserProfile = {
+              id: user.uid,
+              name: user.displayName || user.email?.split('@')[0] || 'Eloqui Writer',
+              email: user.email || '',
+              role: 'admin',
+              avatarBg: '#6750A4',
+              photoURL: user.photoURL || undefined,
+              createdAt: user.metadata?.creationTime
+                ? new Date(user.metadata.creationTime).getTime()
+                : Date.now()
+            };
+            this.currentUser.set(profile);
+            this.isAuthenticated.set(true);
+            this.authError.set(null);
+          } else {
+            this.isAuthenticated.set(false);
+            this.currentUser.set(GUEST_USER);
+            this.driveAccessToken.set(null);
+            this.remoteStorage.clearSessionCache();
+          }
+
+          if (this.authTransitionHandler) {
+            this.initialBootDispatched = true;
+            try {
+              await this.authTransitionHandler({ prevUid, nextUser: user, isInitialBoot });
+            } catch (err) {
+              console.error('Account transition handler failed:', err);
+            }
+          }
+
+          if (user) {
+            try {
+              await this.remoteStorage.ensureUserPrivateProfile(user);
+            } catch (err) {
+              console.warn('Could not sync user private profile:', err);
+            }
+          }
+
+          this.firebaseUser.set(user);
+          this.previousCloudUid = nextUid;
+          this.authReady.set(true);
+        });
       });
     } catch (err: any) {
       this.authError.set(err?.message || 'Failed to initialize Firebase authentication.');
+      if (this.previousCloudUid === undefined) {
+        this.previousCloudUid = null;
+        if (this.authTransitionHandler && !this.initialBootDispatched) {
+          this.initialBootDispatched = true;
+          await this.authTransitionHandler({ prevUid: null, nextUser: null, isInitialBoot: true }).catch(() => {});
+        }
+      }
       this.authReady.set(true);
     }
-  }
-
-  private loadRegisteredUsers(): UserProfile[] {
-    try {
-      const stored = localStorage.getItem(this.USERS_STORAGE_KEY);
-      if (stored) {
-        const users = JSON.parse(stored);
-        if (Array.isArray(users) && users.length > 0) return users;
-      }
-    } catch (e) {
-      console.warn('Registered users read failed', e);
-    }
-    return [];
-  }
-
-  private saveCurrent(user: UserProfile) {
-    this.currentUser.set(user);
-    try {
-      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(user));
-    } catch {}
-  }
-
-  private saveUsersList(users: UserProfile[]) {
-    this.allUsers.set(users);
-    try {
-      localStorage.setItem(this.USERS_STORAGE_KEY, JSON.stringify(users));
-    } catch {}
   }
 
   async signInWithGoogle(): Promise<boolean> {
@@ -319,37 +346,5 @@ export class AuthService {
 
   async logout(): Promise<void> {
     await this.signOut();
-  }
-
-  switchProfile(userId: string) {
-    const user = this.allUsers().find(u => u.id === userId);
-    if (user) {
-      this.saveCurrent(user);
-    }
-  }
-
-  updateRole(newRole: UserRole) {
-    const user = this.currentUser();
-    if (!user) return;
-    const updated: UserProfile = { ...user, role: newRole };
-    this.saveCurrent(updated);
-    const users = this.allUsers().map(u => (u.id === updated.id ? updated : u));
-    this.saveUsersList(users);
-  }
-
-  signUp(name: string, email: string, role: UserRole): UserProfile {
-    const colors = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#3b82f6', '#8b5cf6'];
-    const newUser: UserProfile = {
-      id: 'usr_' + Math.random().toString(36).substring(2, 9),
-      name,
-      email,
-      role,
-      avatarBg: colors[Math.floor(Math.random() * colors.length)],
-      createdAt: Date.now()
-    };
-    const updated = [...this.allUsers(), newUser];
-    this.saveUsersList(updated);
-    this.saveCurrent(newUser);
-    return newUser;
   }
 }

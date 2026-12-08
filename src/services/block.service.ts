@@ -3,10 +3,15 @@ import { StorageService, Document, Chapter, ChatMessage, ChatSession, WordCountH
 import { RagService } from './rag.service';
 import { ReadabilityService, ReadabilityMetrics, AudienceMatchResult } from './readability.service';
 import { HistoryService, DocumentSnapshot } from './history.service';
-import { AuthService } from './auth.service';
+import { AuthService, AuthTransitionEvent } from './auth.service';
 import { RemoteStorageService } from './remote-storage.service';
 import { StorageProviderService } from './storage-provider.service';
 import { OfflineService } from './offline.service';
+import { VaultContextService } from './vault-context.service';
+import { CryptoService } from './crypto.service';
+import { PrivacyService } from './privacy.service';
+import { ModelService } from './model.service';
+import { AiService } from './ai.service';
 import JSZip from 'jszip';
 
 export const DEFAULT_SENSITIVE_TERMS = [
@@ -89,6 +94,11 @@ export class BlockService {
   private storage = inject(StorageService);
   private authService = inject(AuthService);
   private offlineService = inject(OfflineService);
+  vaultContext = inject(VaultContextService);
+  private crypto = inject(CryptoService);
+  private privacy = inject(PrivacyService);
+  private modelService = inject(ModelService);
+  private aiService = inject(AiService);
   storageProvider = inject(StorageProviderService);
   remoteStorage = inject(RemoteStorageService);
   ragService = inject(RagService);
@@ -102,10 +112,10 @@ export class BlockService {
   readonly documents = signal<Document[]>([]);
   readonly currentDocId = signal<string | null>(null);
   readonly currentDoc = signal<Document | null>(null);
-  
+
   // Chapter State
   readonly activeChapterId = signal<string | null>(null);
-  
+
   // Chat State
   readonly activeSessionId = signal<string | null>(null);
 
@@ -118,6 +128,8 @@ export class BlockService {
   private lastIndexedSignature = '';
   private lastSyncedUid: string | null = null;
   private syncInFlight = false;
+  private docLoadSeq = 0;
+  private pendingLocalSave: { doc: Document; namespace: string; epoch: number } | null = null;
   
   // Derived state for the editor
   readonly chapters = computed(() => this.currentDoc()?.chapters || []);
@@ -281,9 +293,9 @@ export class BlockService {
   });
 
   constructor() {
-    this.loadDocuments();
+    this.authService.registerTransitionHandler((event) => this.handleAccountTransition(event));
 
-    // Cloud Sync trigger when Firebase Auth completes sign-in and a Firebase provider is active
+    // Cloud Sync trigger when Firebase Auth completes sign-in or provider switches to Firebase
     effect(() => {
       const localReady = this.localLoaded();
       const authReady = this.authService.authReady();
@@ -311,26 +323,40 @@ export class BlockService {
         this.lastSyncedUid = null;
       }
     });
-    
+
     // Debounced Auto-save effect (persists locally fast every 1.2s; Firebase remote writes throttled by provider policy)
     effect(() => {
       const doc = this.currentDoc();
       const providerCfg = this.storageProvider.config();
       const isLowData = this.offlineService.isLowDataModeActive();
+      const epoch = this.vaultContext.sessionEpoch();
+      const ns = this.vaultContext.activeNamespace();
+
       if (doc) {
         this.saveStatus.set('saving');
+        this.pendingLocalSave = { doc, namespace: ns, epoch };
+
         if (this.saveTimer) clearTimeout(this.saveTimer);
         this.saveTimer = setTimeout(() => {
-          this.storage.saveDocument(doc).then(() => {
+          this.saveTimer = null;
+          if (epoch !== this.vaultContext.sessionEpoch() || ns !== this.vaultContext.activeNamespace()) {
+            return;
+          }
+          this.pendingLocalSave = null;
+          this.storage.saveDocument(doc, ns).then(() => {
+            if (epoch !== this.vaultContext.sessionEpoch() || ns !== this.vaultContext.activeNamespace()) {
+              return;
+            }
             this.saveStatus.set('saved');
             this.lastSavedAt.set(new Date());
-            // Keep sidebar metadata updated
             this.documents.update(list =>
               list.map(d => (d.id === doc.id ? { ...d, title: doc.title, lastModified: doc.lastModified } : d))
             );
           }).catch(err => {
             console.error('Save failed', err);
-            this.saveStatus.set('error');
+            if (epoch === this.vaultContext.sessionEpoch()) {
+              this.saveStatus.set('error');
+            }
           });
         }, 1200);
 
@@ -338,9 +364,13 @@ export class BlockService {
         if (this.remoteSaveTimer) clearTimeout(this.remoteSaveTimer);
         const uid = this.authService.cloudUid();
         const autoPolicy = this.storageProvider.canPerformAutoFirebaseWrite();
-        if (uid && autoPolicy.allowed && !isLowData) {
+        if (uid && autoPolicy.allowed && !isLowData && ns === uid) {
           const remoteDebounceMs = Math.max(5000, providerCfg.idleDebounceSeconds * 1000);
           this.remoteSaveTimer = setTimeout(() => {
+            this.remoteSaveTimer = null;
+            if (epoch !== this.vaultContext.sessionEpoch() || ns !== this.vaultContext.activeNamespace()) {
+              return;
+            }
             this.remoteStorage.saveRemoteDocument(uid, doc, { isManual: false }).catch(err => {
               console.warn('Cloud auto-sync error:', err);
             });
@@ -358,29 +388,214 @@ export class BlockService {
 
     // Throttled Idle RAG Indexing Trigger (waits 5s after user stops editing; skipped in Extreme fallback mode)
     effect(() => {
-        const doc = this.currentDoc();
-        if (this.offlineService.isExtremeModeActive()) return;
-        if (doc && doc.chapters && doc.chapters.length > 0) {
-            // Compute a light signature of chapter lengths and titles
-            const signature = doc.chapters.map(c => `${c.id}:${c.title}:${c.content.length}`).join('|');
-            if (signature !== this.lastIndexedSignature) {
-                if (this.ragTimer) clearTimeout(this.ragTimer);
-                this.ragTimer = setTimeout(() => {
-                    this.lastIndexedSignature = signature;
-                    this.ragService.indexChapters(doc.chapters);
-                }, 5000);
+      const doc = this.currentDoc();
+      const epoch = this.vaultContext.sessionEpoch();
+      if (this.offlineService.isExtremeModeActive()) return;
+      if (doc && doc.chapters && doc.chapters.length > 0) {
+        const signature = `${doc.id}::` + doc.chapters.map(c => `${c.id}:${c.title}:${c.content.length}`).join('|');
+        if (signature !== this.lastIndexedSignature) {
+          if (this.ragTimer) clearTimeout(this.ragTimer);
+          const capturedDocId = doc.id;
+          this.ragTimer = setTimeout(() => {
+            this.ragTimer = null;
+            if (epoch !== this.vaultContext.sessionEpoch() || capturedDocId !== this.currentDocId()) {
+              return;
             }
+            this.lastIndexedSignature = signature;
+            void this.ragService.indexChapters(doc.chapters, capturedDocId);
+          }, 5000);
         }
+      }
     });
   }
 
+  cancelAllTimers() {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    if (this.remoteSaveTimer) {
+      clearTimeout(this.remoteSaveTimer);
+      this.remoteSaveTimer = null;
+    }
+    if (this.ragTimer) {
+      clearTimeout(this.ragTimer);
+      this.ragTimer = null;
+    }
+    this.historyService.cancelAutoTimer();
+  }
+
+  async flushPendingLocalSave(): Promise<void> {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    const pending = this.pendingLocalSave;
+    this.pendingLocalSave = null;
+    if (
+      pending &&
+      pending.epoch === this.vaultContext.sessionEpoch() &&
+      pending.namespace === this.vaultContext.activeNamespace()
+    ) {
+      try {
+        await this.storage.saveDocument(pending.doc, pending.namespace);
+        this.saveStatus.set('saved');
+        this.lastSavedAt.set(new Date());
+      } catch (err) {
+        console.warn('Flush pending local save error:', err);
+      }
+    }
+  }
+
+  private async wipeNamespaceLocalVault(namespace: string): Promise<void> {
+    const ns = this.vaultContext.normalizeNamespace(namespace);
+    await this.storage.clearNamespaceDocuments(ns);
+    await this.historyService.clearNamespaceSnapshots(ns);
+    this.crypto.clearNamespaceSecrets(ns);
+    this.privacy.clearNamespaceAudit(ns);
+    this.modelService.clearNamespaceModels(ns);
+    this.storageProvider.clearNamespaceQuota(ns);
+    this.vaultContext.clearNamespaceStoragePrefix(ns);
+  }
+
+  async manualWipeActiveVaultWithConsent(): Promise<boolean> {
+    const activeNs = this.vaultContext.activeNamespace();
+    const label = this.vaultContext.activeAccountLabel();
+    const confirmed = await this.vaultContext.requestWipeConsent({
+      mode: 'manual_vault_wipe',
+      title: 'Clear Local Vault Cache?',
+      description: `This permanently deletes all local manuscripts, version snapshots, local AES encryption keys, audit logs, and BYOK API keys cached in "${label}" on this browser.`,
+      targetLabel: `Active Namespace: ${label}`,
+      confirmPhrase: 'CLEAR VAULT'
+    });
+    if (!confirmed) return false;
+
+    this.cancelAllTimers();
+    this.pendingLocalSave = null;
+    this.historyService.resetSessionState();
+    this.ragService.reset();
+    this.aiService.resetSessionState();
+    this.currentDoc.set(null);
+    this.currentDocId.set(null);
+    this.activeChapterId.set(null);
+    this.activeSessionId.set(null);
+    this.documents.set([]);
+    this.lastIndexedSignature = '';
+    this.docLoadSeq += 1;
+
+    await this.wipeNamespaceLocalVault(activeNs);
+    this.vaultContext.bumpEpoch();
+    await this.crypto.reloadForNamespace(activeNs);
+    this.privacy.reloadForNamespace(activeNs);
+    this.modelService.reloadForNamespace(activeNs);
+    this.storageProvider.reloadForNamespace(activeNs);
+    await this.loadDocuments();
+    return true;
+  }
+
+  private async handleAccountTransition(event: AuthTransitionEvent): Promise<void> {
+    const { prevUid, nextUser, isInitialBoot } = event;
+    const targetNs = nextUser ? nextUser.uid : 'guest';
+    const accountLabel = nextUser
+      ? (nextUser.email || nextUser.displayName || 'Cloud Vault')
+      : 'Guest Vault (Local)';
+
+    if (isInitialBoot) {
+      this.vaultContext.beginNamespaceSwitch(targetNs, accountLabel);
+      await this.crypto.reloadForNamespace(targetNs);
+      this.privacy.reloadForNamespace(targetNs);
+      this.modelService.reloadForNamespace(targetNs);
+      this.storageProvider.reloadForNamespace(targetNs);
+      await this.loadDocuments();
+
+      if (nextUser && this.storageProvider.isFirebaseProvider() && !this.offlineService.isLowDataModeActive()) {
+        this.lastSyncedUid = nextUser.uid;
+        void this.syncWithCloud(nextUser.uid, { isManual: false });
+      }
+      return;
+    }
+
+    // Active transition between accounts or sign-in / sign-out
+    this.isLoading.set(true);
+    await this.flushPendingLocalSave();
+    this.cancelAllTimers();
+    this.pendingLocalSave = null;
+
+    // 1. If moving from Guest -> Signed-in Account, ask user what to do with non-starter local guest drafts
+    if (!prevUid && nextUser) {
+      const guestDrafts = await this.storage.getNonStarterDraftsForNamespace('guest');
+      if (guestDrafts.length > 0) {
+        const choice = await this.vaultContext.requestAccountTransitionChoice({
+          fromNamespace: 'guest',
+          toNamespace: nextUser.uid,
+          targetEmail: nextUser.email || '',
+          targetName: nextUser.displayName || 'Writer',
+          drafts: guestDrafts.map(d => ({
+            id: d.id,
+            title: d.title,
+            chapterCount: d.chapters?.length || 1,
+            lastModified: d.lastModified || Date.now()
+          }))
+        });
+
+        if (choice === 'migrate_to_account') {
+          await this.storage.migrateNamespaceDocuments('guest', nextUser.uid, 'move');
+          await this.historyService.migrateSnapshots('guest', nextUser.uid, new Set(guestDrafts.map(d => d.id)));
+          await this.historyService.clearNamespaceSnapshots('guest');
+        } else if (choice === 'discard_guest') {
+          await this.storage.clearNamespaceDocuments('guest');
+          await this.historyService.clearNamespaceSnapshots('guest');
+        }
+      }
+    }
+
+    // 2. If signing out or switching away from an authenticated account, optionally wipe outgoing local cache only if enabled + consented
+    if (prevUid) {
+      this.remoteStorage.clearSessionCache();
+      if (this.vaultContext.wipeLocalOnSignOut()) {
+        const confirmed = await this.vaultContext.requestWipeConsent({
+          mode: 'sign_out_wipe',
+          title: 'Clear Outgoing Account Local Cache?',
+          description:
+            'Your optional sign-out wipe setting is enabled. Confirm to remove cached local drafts, encryption keys, and BYOK API keys for the outgoing account on this device.',
+          targetLabel: `Outgoing Account (${this.vaultContext.activeAccountLabel()})`,
+          confirmPhrase: 'CLEAR VAULT'
+        });
+        if (confirmed) {
+          await this.wipeNamespaceLocalVault(prevUid);
+        }
+      }
+    }
+
+    // 3. Reset all reactive runtime state before switching namespace & bumping epoch
+    this.currentDoc.set(null);
+    this.currentDocId.set(null);
+    this.activeChapterId.set(null);
+    this.activeSessionId.set(null);
+    this.documents.set([]);
+    this.lastIndexedSignature = '';
+    this.lastSyncedUid = null;
+    this.docLoadSeq += 1;
+    this.historyService.resetSessionState();
+    this.ragService.reset();
+    this.aiService.resetSessionState();
+
+    this.vaultContext.beginNamespaceSwitch(targetNs, accountLabel);
+    await this.crypto.reloadForNamespace(targetNs);
+    this.privacy.reloadForNamespace(targetNs);
+    this.modelService.reloadForNamespace(targetNs);
+    this.storageProvider.reloadForNamespace(targetNs);
+
+    await this.loadDocuments();
+
+    if (nextUser && this.storageProvider.isFirebaseProvider() && !this.offlineService.isLowDataModeActive()) {
+      this.lastSyncedUid = nextUser.uid;
+      void this.syncWithCloud(nextUser.uid, { isManual: false });
+    }
+  }
+
   private isUntouchedStarterDoc(doc: Document): boolean {
-    return (
-      doc.title === 'Untitled Book' &&
-      doc.chapters.length === 1 &&
-      (doc.chapters[0].title === 'Chapter 1' || !doc.chapters[0].title) &&
-      (doc.chapters[0].content || '').includes('Start writing here...')
-    );
+    return this.storage.isUntouchedStarterDoc(doc);
   }
 
   async syncWithCloud(forcedUid?: string, options?: { isManual?: boolean }): Promise<void> {
@@ -388,16 +603,28 @@ export class BlockService {
     const uid = forcedUid || this.authService.cloudUid();
     if (!uid || this.syncInFlight) return;
 
+    const startEpoch = this.vaultContext.sessionEpoch();
+    const startNs = this.vaultContext.activeNamespace();
+    if (startNs !== uid) return;
+
+    const isStale = () =>
+      startEpoch !== this.vaultContext.sessionEpoch() || startNs !== this.vaultContext.activeNamespace();
+
     const isManual = !!options?.isManual;
     this.syncInFlight = true;
     this.isCloudSyncing.set(true);
 
     try {
       const remoteDocs = await this.remoteStorage.fetchUserDocuments(uid);
-      const localList = await this.storage.getAllDocuments();
+      if (isStale()) return;
+
+      const localList = await this.storage.getAllDocuments(startNs);
+      if (isStale()) return;
+
       const localDecryptedDocs: Document[] = [];
       for (const item of localList) {
-        const full = await this.storage.getDocument(item.id);
+        const full = await this.storage.getDocument(item.id, startNs);
+        if (isStale()) return;
         if (full) localDecryptedDocs.push(full);
       }
 
@@ -407,9 +634,10 @@ export class BlockService {
 
       // 1. Pull remote documents and resolve conflicts against local copies
       for (const remoteDoc of remoteDocs) {
+        if (isStale()) return;
         const localDoc = localMap.get(remoteDoc.id);
         if (!localDoc) {
-          await this.storage.saveDocument(remoteDoc);
+          await this.storage.saveDocument(remoteDoc, startNs);
           mergedMap.set(remoteDoc.id, remoteDoc);
         } else if (remoteDoc.lastModified > localDoc.lastModified) {
           const mergedDoc: Document = {
@@ -417,10 +645,10 @@ export class BlockService {
             chatSessions: localDoc.chatSessions,
             wordCountHistory: localDoc.wordCountHistory
           };
-          await this.storage.saveDocument(mergedDoc);
+          await this.storage.saveDocument(mergedDoc, startNs);
           mergedMap.set(mergedDoc.id, mergedDoc);
 
-          if (this.currentDocId() === mergedDoc.id) {
+          if (!isStale() && this.currentDocId() === mergedDoc.id) {
             this.currentDoc.set(mergedDoc);
             const activeCh = this.activeChapterId();
             if (!activeCh || !mergedDoc.chapters.some(c => c.id === activeCh)) {
@@ -437,14 +665,17 @@ export class BlockService {
 
       // 2. Push local-only manuscripts up to the user's cloud vault (respecting write limits unless manual)
       for (const localDoc of localDecryptedDocs) {
+        if (isStale()) return;
         if (remoteMap.has(localDoc.id)) continue;
         if (remoteDocs.length > 0 && this.isUntouchedStarterDoc(localDoc)) {
-          await this.storage.deleteDocument(localDoc.id);
+          await this.storage.deleteDocument(localDoc.id, startNs);
           continue;
         }
         await this.remoteStorage.saveRemoteDocument(uid, localDoc, { isManual });
         mergedMap.set(localDoc.id, localDoc);
       }
+
+      if (isStale()) return;
 
       const mergedList = Array.from(mergedMap.values()).sort(
         (a, b) => (b.lastModified || 0) - (a.lastModified || 0)
@@ -467,36 +698,46 @@ export class BlockService {
   }
 
   async loadDocuments() {
+    const startEpoch = this.vaultContext.sessionEpoch();
+    const startNs = this.vaultContext.activeNamespace();
     this.isLoading.set(true);
     try {
-        const docs = await this.storage.getAllDocuments();
-        this.documents.set(docs);
-        if (docs.length > 0 && !this.currentDocId()) {
-          this.selectDocument(docs[0].id);
-        } else if (docs.length === 0) {
-          await this.createNewDocument();
-        }
-        this.localLoaded.set(true);
+      const docs = await this.storage.getAllDocuments(startNs);
+      if (startEpoch !== this.vaultContext.sessionEpoch() || startNs !== this.vaultContext.activeNamespace()) {
+        return;
+      }
+      this.documents.set(docs);
+      if (docs.length > 0 && !this.currentDocId()) {
+        this.selectDocument(docs[0].id);
+      } else if (docs.length === 0) {
+        await this.createNewDocument();
+      }
+      this.localLoaded.set(true);
     } finally {
-        setTimeout(() => {
-            this.isLoading.set(false);
-        }, 500);
+      setTimeout(() => {
+        if (startEpoch === this.vaultContext.sessionEpoch()) {
+          this.isLoading.set(false);
+        }
+      }, 250);
     }
   }
 
   async createNewDocument() {
+    const targetNs = this.vaultContext.activeNamespace();
+    const startEpoch = this.vaultContext.sessionEpoch();
+
     const defaultSession: ChatSession = {
-        id: crypto.randomUUID(),
-        title: 'New Chat',
-        messages: [{role: 'model', text: 'I\'m ready to help with your book.'}],
-        timestamp: Date.now()
+      id: crypto.randomUUID(),
+      title: 'New Chat',
+      messages: [{ role: 'model', text: 'I\'m ready to help with your book.' }],
+      timestamp: Date.now()
     };
 
     const firstChapter: Chapter = {
-        id: crypto.randomUUID(),
-        title: 'Chapter 1',
-        content: '<h1>Chapter 1</h1><p>Start writing here...</p>',
-        lastModified: Date.now()
+      id: crypto.randomUUID(),
+      title: 'Chapter 1',
+      content: '<h1>Chapter 1</h1><p>Start writing here...</p>',
+      lastModified: Date.now()
     };
 
     const newDoc: Document = {
@@ -511,12 +752,15 @@ export class BlockService {
         customBlacklist: []
       }
     };
-    
-    await this.storage.saveDocument(newDoc);
+
+    await this.storage.saveDocument(newDoc, targetNs);
+    if (startEpoch !== this.vaultContext.sessionEpoch() || targetNs !== this.vaultContext.activeNamespace()) {
+      return;
+    }
     this.documents.update(docs => [newDoc, ...docs]);
     this.selectDocument(newDoc.id);
     const uid = this.authService.cloudUid();
-    if (uid) {
+    if (uid && uid === targetNs) {
       this.remoteStorage.saveRemoteDocument(uid, newDoc).catch(err => {
         console.warn('Cloud save for new document failed:', err);
       });
@@ -524,11 +768,14 @@ export class BlockService {
   }
 
   async createDocumentFromImport(title: string, chapters: Chapter[]) {
+    const targetNs = this.vaultContext.activeNamespace();
+    const startEpoch = this.vaultContext.sessionEpoch();
+
     const defaultSession: ChatSession = {
-        id: crypto.randomUUID(),
-        title: 'New Chat',
-        messages: [{role: 'model', text: 'I\'m ready to help with your book.'}],
-        timestamp: Date.now()
+      id: crypto.randomUUID(),
+      title: 'New Chat',
+      messages: [{ role: 'model', text: 'I\'m ready to help with your book.' }],
+      timestamp: Date.now()
     };
 
     const newDoc: Document = {
@@ -543,12 +790,15 @@ export class BlockService {
         customBlacklist: []
       }
     };
-    
-    await this.storage.saveDocument(newDoc);
+
+    await this.storage.saveDocument(newDoc, targetNs);
+    if (startEpoch !== this.vaultContext.sessionEpoch() || targetNs !== this.vaultContext.activeNamespace()) {
+      return;
+    }
     this.documents.update(docs => [newDoc, ...docs]);
     this.selectDocument(newDoc.id);
     const uid = this.authService.cloudUid();
-    if (uid) {
+    if (uid && uid === targetNs) {
       this.remoteStorage.saveRemoteDocument(uid, newDoc).catch(err => {
         console.warn('Cloud save for imported document failed:', err);
       });
@@ -556,51 +806,79 @@ export class BlockService {
   }
 
   async deleteDocument(id: string) {
-    await this.storage.deleteDocument(id);
+    const targetNs = this.vaultContext.activeNamespace();
+    const startEpoch = this.vaultContext.sessionEpoch();
+
+    await this.storage.deleteDocument(id, targetNs);
+    if (startEpoch !== this.vaultContext.sessionEpoch() || targetNs !== this.vaultContext.activeNamespace()) {
+      return;
+    }
+
     this.documents.update(docs => docs.filter(d => d.id !== id));
 
     const uid = this.authService.cloudUid();
-    if (uid) {
+    if (uid && uid === targetNs) {
       this.remoteStorage.deleteRemoteDocument(uid, id).catch(err => {
         console.warn('Cloud delete failed:', err);
       });
     }
-    
+
     if (this.currentDocId() === id) {
-       this.currentDoc.set(null);
-       this.currentDocId.set(null);
-       this.activeSessionId.set(null);
-       this.activeChapterId.set(null);
-       const remaining = this.documents();
-       if (remaining.length > 0) {
-           this.selectDocument(remaining[0].id);
-       } else {
-           this.createNewDocument();
-       }
+      this.cancelAllTimers();
+      this.pendingLocalSave = null;
+      this.currentDoc.set(null);
+      this.currentDocId.set(null);
+      this.activeSessionId.set(null);
+      this.activeChapterId.set(null);
+      this.ragService.reset();
+      this.aiService.resetSessionState();
+      this.historyService.resetSessionState();
+
+      const remaining = this.documents();
+      if (remaining.length > 0) {
+        this.selectDocument(remaining[0].id);
+      } else {
+        await this.createNewDocument();
+      }
     }
   }
 
   selectDocument(id: string) {
-    this.currentDocId.set(id);
-    this.storage.getDocument(id).then(doc => {
-      if (doc) {
-          if (!doc.chatSessions) doc.chatSessions = [];
-          
-          this.currentDoc.set(doc);
-          
-          // Select first chapter
-          if (doc.chapters && doc.chapters.length > 0) {
-              this.activeChapterId.set(doc.chapters[0].id);
-          } else {
-               // Should not happen due to migration, but safe fallback
-               this.addChapter();
-          }
+    void this.flushPendingLocalSave();
+    if (this.ragTimer) {
+      clearTimeout(this.ragTimer);
+      this.ragTimer = null;
+    }
+    this.lastIndexedSignature = '';
+    this.ragService.reset();
+    this.aiService.resetSessionState();
+    this.historyService.resetSessionState();
 
-          if (doc.chatSessions && doc.chatSessions.length > 0) {
-              this.activeSessionId.set(doc.chatSessions[0].id);
-          } else {
-              this.createChatSession();
-          }
+    const seq = ++this.docLoadSeq;
+    const epoch = this.vaultContext.sessionEpoch();
+    const ns = this.vaultContext.activeNamespace();
+
+    this.currentDocId.set(id);
+    this.storage.getDocument(id, ns).then(doc => {
+      if (seq !== this.docLoadSeq || epoch !== this.vaultContext.sessionEpoch() || ns !== this.vaultContext.activeNamespace()) {
+        return;
+      }
+      if (doc) {
+        if (!doc.chatSessions) doc.chatSessions = [];
+
+        this.currentDoc.set(doc);
+
+        if (doc.chapters && doc.chapters.length > 0) {
+          this.activeChapterId.set(doc.chapters[0].id);
+        } else {
+          this.addChapter();
+        }
+
+        if (doc.chatSessions && doc.chatSessions.length > 0) {
+          this.activeSessionId.set(doc.chatSessions[0].id);
+        } else {
+          this.createChatSession();
+        }
       }
     });
   }
@@ -912,32 +1190,37 @@ export class BlockService {
   }
 
   updateActiveChapterContent(content: string) {
-      const id = this.activeChapterId();
-      const currentDoc = this.currentDoc();
-      if (!id || !currentDoc) return;
+    const id = this.activeChapterId();
+    const doc = this.currentDoc();
+    if (!id || !doc) return;
+    this.updateChapterContent(doc.id, id, content);
+  }
 
-      this.currentDoc.update(doc => {
-          if (!doc) return null;
-          let chapterTitle = 'Chapter';
-          const newChapters = doc.chapters.map(c => {
-              if (c.id === id) {
-                  chapterTitle = c.title;
-                  return { ...c, content, lastModified: Date.now() };
-              }
-              return c;
-          });
+  updateChapterContent(docId: string, chapterId: string, content: string) {
+    const currentDoc = this.currentDoc();
+    if (!currentDoc || currentDoc.id !== docId || !chapterId) return;
 
-          // Queue debounced auto-milestone snapshot
-          this.historyService.queueAutoMilestone({
-            documentId: doc.id,
-            chapterId: id,
-            title: doc.title,
-            chapterTitle,
-            content
-          });
-
-          return { ...doc, chapters: newChapters, lastModified: Date.now() };
+    this.currentDoc.update(doc => {
+      if (!doc || doc.id !== docId) return doc;
+      let chapterTitle = 'Chapter';
+      const newChapters = doc.chapters.map(c => {
+        if (c.id === chapterId) {
+          chapterTitle = c.title;
+          return { ...c, content, lastModified: Date.now() };
+        }
+        return c;
       });
+
+      this.historyService.queueAutoMilestone({
+        documentId: doc.id,
+        chapterId,
+        title: doc.title,
+        chapterTitle,
+        content
+      });
+
+      return { ...doc, chapters: newChapters, lastModified: Date.now() };
+    });
   }
 
   async restoreChapterSnapshot(snapshot: DocumentSnapshot): Promise<boolean> {
@@ -1016,9 +1299,9 @@ export class BlockService {
 
   // --- Chat ---
 
-  createChatSession() {
+  createChatSession(): ChatSession | null {
       const doc = this.currentDoc();
-      if (!doc) return;
+      if (!doc) return null;
 
       const newSession: ChatSession = {
           id: crypto.randomUUID(),
@@ -1032,6 +1315,19 @@ export class BlockService {
           return { ...d, chatSessions: [newSession, ...(d.chatSessions || [])] };
       });
       this.activeSessionId.set(newSession.id);
+      return newSession;
+  }
+
+  ensureActiveSession(): string | null {
+      const current = this.activeSession();
+      if (current) return current.id;
+      const sessions = this.sessions();
+      if (sessions.length > 0) {
+          this.activeSessionId.set(sessions[0].id);
+          return sessions[0].id;
+      }
+      const created = this.createChatSession();
+      return created?.id || null;
   }
 
   selectChatSession(sessionId: string) {
@@ -1059,7 +1355,7 @@ export class BlockService {
   }
 
   updateActiveSessionMessages(messages: ChatMessage[]) {
-      const sessionId = this.activeSessionId();
+      const sessionId = this.activeSessionId() || this.ensureActiveSession();
       if (!sessionId) return;
       
       this.currentDoc.update(d => {
@@ -1075,7 +1371,7 @@ export class BlockService {
 
   // --- Export ---
   
-  async downloadDocument(format: 'html' | 'txt' | 'markdown' | 'json' | 'epub' | 'pdf', options?: { respectRedactions?: boolean }) {
+  async downloadDocument(format: 'html' | 'txt' | 'markdown' | 'json' | 'epub' | 'pdf', options?: { respectRedactions?: boolean; orientation?: 'portrait' | 'landscape' }) {
      const doc = this.currentDoc();
      if (!doc) return;
 
@@ -1090,7 +1386,7 @@ export class BlockService {
      if (format === 'pdf') {
        const { jsPDF } = await import('jspdf');
        const pdf = new jsPDF({
-         orientation: 'portrait',
+         orientation: options?.orientation || 'portrait',
          unit: 'pt',
          format: 'letter'
        });

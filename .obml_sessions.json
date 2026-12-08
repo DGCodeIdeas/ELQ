@@ -1,0 +1,572 @@
+{
+  "obml_e2ed3b815e73639e03306e6f": {
+    "id": "obml_e2ed3b815e73639e03306e6f",
+    "createdAt": 1796612724552,
+    "updatedAt": 1796612726964,
+    "theme": "light",
+    "currentDocId": "doc-default",
+    "activeChapterId": "ch-1",
+    "documents": [
+      {
+        "id": "doc-default",
+        "title": "The Sovereign Manuscript",
+        "documentType": "novel_sfw",
+        "chapters": [
+          {
+            "id": "ch-1",
+            "title": "Chapter 1: The Glass Bridge (Revised)",
+            "content": "The morning mist clung to the cobblestones of Old Veridia, silver and sharp with the scent of river salt. Mara drew her woolen cloak tighter against the dawn wind, watching the silhouette of the glass bridge emerge from the gloom. Shadows stirred below."
+          },
+          {
+            "id": "ch-2",
+            "title": "Chapter 2: The Cipher of Veridia",
+            "content": "The ink had dried pale purple, smelling faintly of bitter almond and elderberry. Mara held the parchment over the oil lantern, watching the heat reveal the watermark—the twin serpents of the Archon’s personal guard."
+          }
+        ]
+      }
+    ],
+    "chatHistory": [
+      {
+        "role": "model",
+        "text": "Welcome to Eloqui in Opera Mini Extreme mode. Your manuscript, drafts, and AI writing companion are fully active and server-rendered."
+      },
+      {
+        "role": "user",
+        "text": "In one short sentence, describe the atmosphere of Old Veridia."
+      },
+      {
+        "role": "model",
+        "text": "Old Veridia is a place of cold, spectral stillness, where the ancient stone holds the damp weight of secrets."
+      }
+    ],
+    "lastParaphraseAlternatives": [
+      {
+        "text": "A biting draft snaked down the vacant thoroughfare, stirring nothing but the ghosts of silence.",
+        "label": "Haunting Atmosphere",
+        "tone": "Eerie, desolate",
+        "explanation": "Replaces 'cold wind' with 'biting draft' and uses personification to heighten the sense of isolation.",
+        "fitScore": 98
+      },
+      {
+        "text": "The wind sighed through the hollow street, a restless chill carving its way between the shuttered storefronts.",
+        "label": "Lyrical Desolation",
+        "tone": "Melancholic, sensory",
+        "explanation": "Adds environmental detail ('shuttered storefronts') to ground the atmosphere and gives the wind a mournful quality.",
+        "fitScore": 95
+      },
+      {
+        "text": "An icy current swept the cobblestones clean, leaving the street to drown in its own stillness.",
+        "label": "Visceral Imagery",
+        "tone": "Cold, immersive",
+        "explanation": "Focuses on the tactile sensation of the wind and uses the metaphor of 'drowning' to emphasize the silence.",
+        "fitScore": 94
+      },
+      {
+        "text": "The street stood stripped and hollow, shivering under the relentless passage of a winter gale.",
+        "label": "Narrative Tension",
+        "tone": "Stark, cinematic",
+        "explanation": "Shifts the focus to the street's reaction to the wind, creating a stronger sense of vulnerability and exposure.",
+        "fitScore": 97
+      }
+    ],
+    "lastParaphraseQuery": "The cold wind blew through the quiet empty street."
+  },
+  "obml_559a1a2ba91b2399026e0c4e": {
+    "id": "obml_559a1a2ba91b2399026e0c4e",
+    "createdAt": 1796612727855,
+    "updatedAt": 1796612728981,
+    "theme": "light",
+    "currentDocId": "doc-default",
+    "activeChapterId": "ch-1",
+    "documents": [
+      {
+        "id": "doc-default",
+        "title": "The Sovereign Manuscript",
+        "documentType": "novel_sfw",
+        "chapters": [
+          {
+            "id": "ch-1",
+            "title": "Chapter 1: The Glass Bridge",
+            "content": "Pure server-side text edit with JavaScript completely disabled."
+          },
+          {
+            "id": "ch-2",
+            "title": "Chapter 2: The Cipher of Veridia",
+            "content": "The ink had dried pale purple, smelling faintly of bitter almond and elderberry. Mara held the parchment over the oil lantern, watching the heat reveal the watermark—the twin serpents of the Archon’s personal guard."
+          }
+        ]
+      }
+    ],
+    "chatHistory": [
+      {
+        "role": "model",
+        "text": "Welcome to Eloqui in Opera Mini Extreme mode. Your manuscript, drafts, and AI writing companion are fully active and server-rendered."
+      }
+    ],
+    "lastParaphraseAlternatives": null,
+    "lastParaphraseQuery": ""
+  },
+  "obml_267eb499fa74a01d5464fe81": {
+    "id": "obml_267eb499fa74a01d5464fe81",
+    "createdAt": 1796612746367,
+    "updatedAt": 1796612748935,
+    "theme": "light",
+    "currentDocId": "doc-default",
+    "activeChapterId": "ch-1",
+    "documents": [
+      {
+        "id": "doc-default",
+        "title": "The Sovereign Manuscript",
+        "documentType": "novel_sfw",
+        "chapters": [
+          {
+            "id": "ch-1",
+            "title": "Chapter 1: The Glass Bridge (Revised)",
+            "content": "The morning mist clung to the cobblestones of Old Veridia, silver and sharp with the scent of river salt. Mara drew her woolen cloak tighter against the dawn wind, watching the silhouette of the glass bridge emerge from the gloom. Shadows stirred below."
+          },
+          {
+            "id": "ch-2",
+            "title": "Chapter 2: The Cipher of Veridia",
+            "content": "The ink had dried pale purple, smelling faintly of bitter almond and elderberry. Mara held the parchment over the oil lantern, watching the heat reveal the watermark—the twin serpents of the Archon’s personal guard."
+          }
+        ]
+      }
+    ],
+    "chatHistory": [
+      {
+        "role": "model",
+        "text": "Welcome to Eloqui in Opera Mini Extreme mode. Your manuscript, drafts, and AI writing companion are fully active and server-rendered."
+      },
+      {
+        "role": "user",
+        "text": "In one short sentence, describe the atmosphere of Old Veridia."
+      },
+      {
+        "role": "model",
+        "text": "Old Veridia was a place suspended in a brittle, salt-rimed silence, where the morning mist served only to sharpen the city's sense of encroaching decay."
+      }
+    ],
+    "lastParaphraseAlternatives": [
+      {
+        "text": "A biting draft swept down the hollow street, stirring nothing but the ghosts of silence.",
+        "label": "Haunting Atmosphere",
+        "tone": "Eerie, melancholic",
+        "explanation": "Introduces personification and stronger sensory verbs to transform a static description into an evocative scene.",
+        "fitScore": 98
+      },
+      {
+        "text": "The wind combed through the deserted thoroughfare, its cold breath rattling the stillness.",
+        "label": "Sensory Texture",
+        "tone": "Visceral, rhythmic",
+        "explanation": "Uses tactile imagery ('combed', 'breath') to make the environment feel physically present and active.",
+        "fitScore": 95
+      },
+      {
+        "text": "Icy air prowled the empty street, a restless wanderer in a town held captive by the dark.",
+        "label": "Narrative Tension",
+        "tone": "Ominous, cinematic",
+        "explanation": "Gives the wind agency, suggesting a predatory quality that heightens the tension of the setting.",
+        "fitScore": 94
+      },
+      {
+        "text": "A sharp, marrow-chilling wind carved its way through the street, leaving the quiet undisturbed in its wake.",
+        "label": "Sharp Detail",
+        "tone": "Crisp, immersive",
+        "explanation": "Focuses on the intensity of the cold and the contrast between the movement of the air and the absolute silence.",
+        "fitScore": 92
+      }
+    ],
+    "lastParaphraseQuery": "The cold wind blew through the quiet empty street."
+  },
+  "obml_1f893f1fa9e07a51aa49669b": {
+    "id": "obml_1f893f1fa9e07a51aa49669b",
+    "createdAt": 1796612749665,
+    "updatedAt": 1796612750984,
+    "theme": "light",
+    "currentDocId": "doc-default",
+    "activeChapterId": "ch-1",
+    "documents": [
+      {
+        "id": "doc-default",
+        "title": "The Sovereign Manuscript",
+        "documentType": "novel_sfw",
+        "chapters": [
+          {
+            "id": "ch-1",
+            "title": "Chapter 1: The Glass Bridge",
+            "content": " Mara took another step into the swirling fog.The morning mist clung to the cobblestones of Old Veridia, silver and sharp with the scent of river salt. Mara drew her woolen cloak tighter against the dawn wind, watching the silhouette of the glass bridge emerge from the gloom.\r\n\r\nA messenger had slipped a ciphered parchment beneath her door before the cathedral bells struck four. It contained only eight words, but they were enough to undo seven years of quiet exile."
+          },
+          {
+            "id": "ch-2",
+            "title": "Chapter 2: The Cipher of Veridia",
+            "content": "The ink had dried pale purple, smelling faintly of bitter almond and elderberry. Mara held the parchment over the oil lantern, watching the heat reveal the watermark—the twin serpents of the Archon’s personal guard."
+          }
+        ]
+      }
+    ],
+    "chatHistory": [
+      {
+        "role": "model",
+        "text": "Welcome to Eloqui in Opera Mini Extreme mode. Your manuscript, drafts, and AI writing companion are fully active and server-rendered."
+      }
+    ],
+    "lastParaphraseAlternatives": null,
+    "lastParaphraseQuery": ""
+  },
+  "obml_4ce9cb7abb4309c75f541769": {
+    "id": "obml_4ce9cb7abb4309c75f541769",
+    "createdAt": 1796612832740,
+    "updatedAt": 1796612835207,
+    "theme": "light",
+    "currentDocId": "doc-default",
+    "activeChapterId": "ch-1",
+    "documents": [
+      {
+        "id": "doc-default",
+        "title": "The Sovereign Manuscript",
+        "documentType": "novel_sfw",
+        "chapters": [
+          {
+            "id": "ch-1",
+            "title": "Chapter 1: The Glass Bridge (Revised)",
+            "content": "The morning mist clung to the cobblestones of Old Veridia, silver and sharp with the scent of river salt. Mara drew her woolen cloak tighter against the dawn wind, watching the silhouette of the glass bridge emerge from the gloom. Shadows stirred below."
+          },
+          {
+            "id": "ch-2",
+            "title": "Chapter 2: The Cipher of Veridia",
+            "content": "The ink had dried pale purple, smelling faintly of bitter almond and elderberry. Mara held the parchment over the oil lantern, watching the heat reveal the watermark—the twin serpents of the Archon’s personal guard."
+          }
+        ]
+      }
+    ],
+    "chatHistory": [
+      {
+        "role": "model",
+        "text": "Welcome to Eloqui in Opera Mini Extreme mode. Your manuscript, drafts, and AI writing companion are fully active and server-rendered."
+      },
+      {
+        "role": "user",
+        "text": "In one short sentence, describe the atmosphere of Old Veridia."
+      },
+      {
+        "role": "model",
+        "text": "Old Veridia exhaled a brittle, salt-dusted melancholy that clung to the bones."
+      }
+    ],
+    "lastParaphraseAlternatives": [
+      {
+        "text": "A biting draft swept down the hollow street, stirring nothing but the ghosts of departed daylight.",
+        "label": "Haunting Atmosphere",
+        "tone": "Eerie, evocative",
+        "explanation": "Elevated the vocabulary and introduced metaphorical language to replace the literal description.",
+        "fitScore": 95
+      },
+      {
+        "text": "The wind shivered through the thoroughfare, leaving the stillness of the empty street undisturbed.",
+        "label": "Lyrical Stillness",
+        "tone": "Melancholic, rhythmic",
+        "explanation": "Used personification of the wind to create a sensory connection between the elements and the setting.",
+        "fitScore": 92
+      },
+      {
+        "text": "An icy current prowled the vacant pavement, chasing the silence through the narrow, darkened lane.",
+        "label": "Tense Narrative",
+        "tone": "Ominous, predatory",
+        "explanation": "Used a more active verb ('prowled') to imply a subtle sense of danger or anticipation.",
+        "fitScore": 94
+      },
+      {
+        "text": "Cold air sighed between the shuttered storefronts, rattling the quiet bones of the street.",
+        "label": "Sensory Texture",
+        "tone": "Textural, weary",
+        "explanation": "Added physical details and a somatic metaphor to ground the reader in the environment.",
+        "fitScore": 97
+      }
+    ],
+    "lastParaphraseQuery": "The cold wind blew through the quiet empty street."
+  },
+  "obml_167787d740798cd96256c5e0": {
+    "id": "obml_167787d740798cd96256c5e0",
+    "createdAt": 1796612835920,
+    "updatedAt": 1796612837146,
+    "theme": "light",
+    "currentDocId": "doc-default",
+    "activeChapterId": "ch-1",
+    "documents": [
+      {
+        "id": "doc-default",
+        "title": "The Sovereign Manuscript",
+        "documentType": "novel_sfw",
+        "chapters": [
+          {
+            "id": "ch-1",
+            "title": "Chapter 1: The Glass Bridge",
+            "content": " Mara took another step into the swirling fog.The morning mist clung to the cobblestones of Old Veridia, silver and sharp with the scent of river salt. Mara drew her woolen cloak tighter against the dawn wind, watching the silhouette of the glass bridge emerge from the gloom.\r\n\r\nA messenger had slipped a ciphered parchment beneath her door before the cathedral bells struck four. It contained only eight words, but they were enough to undo seven years of quiet exile."
+          },
+          {
+            "id": "ch-2",
+            "title": "Chapter 2: The Cipher of Veridia",
+            "content": "The ink had dried pale purple, smelling faintly of bitter almond and elderberry. Mara held the parchment over the oil lantern, watching the heat reveal the watermark—the twin serpents of the Archon’s personal guard."
+          }
+        ]
+      }
+    ],
+    "chatHistory": [
+      {
+        "role": "model",
+        "text": "Welcome to Eloqui in Opera Mini Extreme mode. Your manuscript, drafts, and AI writing companion are fully active and server-rendered."
+      }
+    ],
+    "lastParaphraseAlternatives": null,
+    "lastParaphraseQuery": ""
+  },
+  "obml_4b5935d33c51f60b1b802632": {
+    "id": "obml_4b5935d33c51f60b1b802632",
+    "createdAt": 1796612851503,
+    "updatedAt": 1796612854319,
+    "theme": "light",
+    "currentDocId": "doc-default",
+    "activeChapterId": "ch-1",
+    "documents": [
+      {
+        "id": "doc-default",
+        "title": "The Sovereign Manuscript",
+        "documentType": "novel_sfw",
+        "chapters": [
+          {
+            "id": "ch-1",
+            "title": "Chapter 1: The Glass Bridge (Revised)",
+            "content": "The morning mist clung to the cobblestones of Old Veridia, silver and sharp with the scent of river salt. Mara drew her woolen cloak tighter against the dawn wind, watching the silhouette of the glass bridge emerge from the gloom. Shadows stirred below."
+          },
+          {
+            "id": "ch-2",
+            "title": "Chapter 2: The Cipher of Veridia",
+            "content": "The ink had dried pale purple, smelling faintly of bitter almond and elderberry. Mara held the parchment over the oil lantern, watching the heat reveal the watermark—the twin serpents of the Archon’s personal guard."
+          }
+        ]
+      }
+    ],
+    "chatHistory": [
+      {
+        "role": "model",
+        "text": "Welcome to Eloqui in Opera Mini Extreme mode. Your manuscript, drafts, and AI writing companion are fully active and server-rendered."
+      },
+      {
+        "role": "user",
+        "text": "In one short sentence, describe the atmosphere of Old Veridia."
+      },
+      {
+        "role": "model",
+        "text": "Old Veridia was a city held in the cold, salt-stung grip of an uneasy dawn."
+      }
+    ],
+    "lastParaphraseAlternatives": [
+      {
+        "text": "A biting draft swept down the hollowed street, stirring nothing but the ghosts of the day.",
+        "label": "Haunting Atmosphere",
+        "tone": "Eerie and melancholic",
+        "explanation": "Elevated the sensory experience of the wind and added a layer of personification to the emptiness.",
+        "fitScore": 98
+      },
+      {
+        "text": "The wind combed through the vacant pavement, a sharp, restless presence in the stillness.",
+        "label": "Lyrical Stillness",
+        "tone": "Poetic and observant",
+        "explanation": "Used more precise verbs to capture the movement of the wind and the tactile nature of the street.",
+        "fitScore": 95
+      },
+      {
+        "text": "An icy current prowled the deserted thoroughfare, rattling the silence like a loose shutter.",
+        "label": "Tense Atmospheric",
+        "tone": "Foreboding and sharp",
+        "explanation": "Replaced 'blew' with 'prowled' to introduce an element of danger and active atmosphere.",
+        "fitScore": 94
+      },
+      {
+        "text": "Winter’s breath cut through the abandoned street, finding no purchase in the profound, heavy silence.",
+        "label": "Sensory Immersion",
+        "tone": "Cold and cinematic",
+        "explanation": "Used metaphor ('Winter’s breath') to ground the scene in a specific season and mood.",
+        "fitScore": 97
+      }
+    ],
+    "lastParaphraseQuery": "The cold wind blew through the quiet empty street."
+  },
+  "obml_a28a67a596b62be8ce3c7c88": {
+    "id": "obml_a28a67a596b62be8ce3c7c88",
+    "createdAt": 1796612855105,
+    "updatedAt": 1796612856309,
+    "theme": "light",
+    "currentDocId": "doc-default",
+    "activeChapterId": "ch-1",
+    "documents": [
+      {
+        "id": "doc-default",
+        "title": "The Sovereign Manuscript",
+        "documentType": "novel_sfw",
+        "chapters": [
+          {
+            "id": "ch-1",
+            "title": "Chapter 1: The Glass Bridge",
+            "content": " Mara took another step into the swirling fog.The morning mist clung to the cobblestones of Old Veridia, silver and sharp with the scent of river salt. Mara drew her woolen cloak tighter against the dawn wind, watching the silhouette of the glass bridge emerge from the gloom.\r\n\r\nA messenger had slipped a ciphered parchment beneath her door before the cathedral bells struck four. It contained only eight words, but they were enough to undo seven years of quiet exile."
+          },
+          {
+            "id": "ch-2",
+            "title": "Chapter 2: The Cipher of Veridia",
+            "content": "The ink had dried pale purple, smelling faintly of bitter almond and elderberry. Mara held the parchment over the oil lantern, watching the heat reveal the watermark—the twin serpents of the Archon’s personal guard."
+          }
+        ]
+      }
+    ],
+    "chatHistory": [
+      {
+        "role": "model",
+        "text": "Welcome to Eloqui in Opera Mini Extreme mode. Your manuscript, drafts, and AI writing companion are fully active and server-rendered."
+      }
+    ],
+    "lastParaphraseAlternatives": null,
+    "lastParaphraseQuery": ""
+  },
+  "obml_fab912991a266c7dc541681d": {
+    "id": "obml_fab912991a266c7dc541681d",
+    "createdAt": 1796612898642,
+    "updatedAt": 1796612915057,
+    "theme": "light",
+    "currentDocId": "doc-default",
+    "activeChapterId": "ch-1",
+    "documents": [
+      {
+        "id": "doc-default",
+        "title": "The Sovereign Manuscript",
+        "documentType": "novel_sfw",
+        "chapters": [
+          {
+            "id": "ch-1",
+            "title": "Chapter 1: The Glass Bridge (Revised)",
+            "content": "The morning mist clung to the cobblestones of Old Veridia, silver and sharp with the scent of river salt. Mara drew her woolen cloak tighter against the dawn wind, watching the silhouette of the glass bridge emerge from the gloom. Shadows stirred below."
+          },
+          {
+            "id": "ch-2",
+            "title": "Chapter 2: The Cipher of Veridia",
+            "content": "The ink had dried pale purple, smelling faintly of bitter almond and elderberry. Mara held the parchment over the oil lantern, watching the heat reveal the watermark—the twin serpents of the Archon’s personal guard."
+          }
+        ]
+      }
+    ],
+    "chatHistory": [
+      {
+        "role": "model",
+        "text": "Welcome to Eloqui in Opera Mini Extreme mode. Your manuscript, drafts, and AI writing companion are fully active and server-rendered."
+      },
+      {
+        "role": "user",
+        "text": "In one short sentence, describe the atmosphere of Old Veridia."
+      },
+      {
+        "role": "model",
+        "text": "Old Veridia is cold, mist-shrouded, and laced with quiet menace."
+      }
+    ],
+    "lastParaphraseAlternatives": [
+      {
+        "text": "A biting draft swept down the vacant thoroughfare, stirring nothing but the ghosts of the day’s traffic.",
+        "label": "Haunting Atmosphere",
+        "tone": "Melancholic, evocative",
+        "explanation": "Replaced the generic 'cold wind' with 'biting draft' and added a personified sense of abandonment.",
+        "fitScore": 94
+      },
+      {
+        "text": "The wind prowled the silent street, cooling the pavement until it felt as hollow as the storefronts lining it.",
+        "label": "Sinister Stillness",
+        "tone": "Ominous, sensory",
+        "explanation": "Used active verbs like 'prowled' to give the wind agency and connected the physical cold to the emptiness of the surroundings.",
+        "fitScore": 92
+      },
+      {
+        "text": "A desolate chill sighed through the street, rattling the stillness like a forgotten secret.",
+        "label": "Lyrical Desolation",
+        "tone": "Poetic, pensive",
+        "explanation": "Employed auditory imagery ('sighed', 'rattling') to create a more intimate, textured experience of the cold.",
+        "fitScore": 95
+      },
+      {
+        "text": "Sharp gusts scoured the empty street, leaving the air brittle and stripped of all warmth.",
+        "label": "Hardened Prose",
+        "tone": "Crisp, stark",
+        "explanation": "Focused on the physical sensation of the wind 'scouring' the environment, emphasizing a harsh, minimalist aesthetic.",
+        "fitScore": 91
+      }
+    ],
+    "lastParaphraseQuery": "The cold wind blew through the quiet empty street."
+  },
+  "obml_193e3980d9d48aff5c6a4051": {
+    "id": "obml_193e3980d9d48aff5c6a4051",
+    "createdAt": 1796612915658,
+    "updatedAt": 1796612916844,
+    "theme": "light",
+    "currentDocId": "doc-default",
+    "activeChapterId": "ch-1",
+    "documents": [
+      {
+        "id": "doc-default",
+        "title": "The Sovereign Manuscript",
+        "documentType": "novel_sfw",
+        "chapters": [
+          {
+            "id": "ch-1",
+            "title": "Chapter 1: The Glass Bridge",
+            "content": " Mara took another step into the swirling fog.The morning mist clung to the cobblestones of Old Veridia, silver and sharp with the scent of river salt. Mara drew her woolen cloak tighter against the dawn wind, watching the silhouette of the glass bridge emerge from the gloom.\r\n\r\nA messenger had slipped a ciphered parchment beneath her door before the cathedral bells struck four. It contained only eight words, but they were enough to undo seven years of quiet exile."
+          },
+          {
+            "id": "ch-2",
+            "title": "Chapter 2: The Cipher of Veridia",
+            "content": "The ink had dried pale purple, smelling faintly of bitter almond and elderberry. Mara held the parchment over the oil lantern, watching the heat reveal the watermark—the twin serpents of the Archon’s personal guard."
+          }
+        ]
+      }
+    ],
+    "chatHistory": [
+      {
+        "role": "model",
+        "text": "Welcome to Eloqui in Opera Mini Extreme mode. Your manuscript, drafts, and AI writing companion are fully active and server-rendered."
+      }
+    ],
+    "lastParaphraseAlternatives": null,
+    "lastParaphraseQuery": ""
+  },
+  "obml_75f8afd8627235c3b49af2b2": {
+    "id": "obml_75f8afd8627235c3b49af2b2",
+    "createdAt": 1796642553625,
+    "updatedAt": 1796642553625,
+    "theme": "light",
+    "currentDocId": "doc-default",
+    "activeChapterId": "ch-1",
+    "documents": [
+      {
+        "id": "doc-default",
+        "title": "The Sovereign Manuscript",
+        "documentType": "novel_sfw",
+        "chapters": [
+          {
+            "id": "ch-1",
+            "title": "Chapter 1: The Glass Bridge",
+            "content": "The morning mist clung to the cobblestones of Old Veridia, silver and sharp with the scent of river salt. Mara drew her woolen cloak tighter against the dawn wind, watching the silhouette of the glass bridge emerge from the gloom.\n\nA messenger had slipped a ciphered parchment beneath her door before the cathedral bells struck four. It contained only eight words, but they were enough to undo seven years of quiet exile."
+          },
+          {
+            "id": "ch-2",
+            "title": "Chapter 2: The Cipher of Veridia",
+            "content": "The ink had dried pale purple, smelling faintly of bitter almond and elderberry. Mara held the parchment over the oil lantern, watching the heat reveal the watermark—the twin serpents of the Archon’s personal guard."
+          }
+        ]
+      }
+    ],
+    "chatHistory": [
+      {
+        "role": "model",
+        "text": "Welcome to Eloqui in Opera Mini Extreme mode. Your manuscript, drafts, and AI writing companion are fully active and server-rendered."
+      }
+    ],
+    "lastParaphraseAlternatives": null,
+    "lastParaphraseQuery": ""
+  }
+}

@@ -7,9 +7,14 @@ import { AiService, Suggestion } from '../../services/ai.service';
 import { AuthService } from '../../services/auth.service';
 import { FontService } from '../../services/font.service';
 import { OfflineService } from '../../services/offline.service';
+import { VaultContextService } from '../../services/vault-context.service';
 import { ParaphraseModalComponent } from '../paraphrase/paraphrase-modal.component';
 import { EditorAiBubbleComponent } from './editor-ai-bubble.component';
 import { copyTextSafely } from '../../utils/clipboard.util';
+
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
 interface ChapterHistoryState {
   past: string[];
@@ -21,26 +26,21 @@ interface ChapterHistoryState {
   selector: 'app-editor',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, ParaphraseModalComponent, EditorAiBubbleComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    MatButtonModule,
+    MatIconModule,
+    MatProgressSpinnerModule,
+    ParaphraseModalComponent,
+    EditorAiBubbleComponent
+  ],
   host: {
     '(window:keydown)': 'onWindowKeyDown($event)',
     '(document:selectionchange)': 'onDocumentSelectionChange()'
   },
   templateUrl: './editor.component.html',
-  styles: [`
-    :host { display: block; width: 100%; height: 100%; }
-    [contenteditable]:empty:before {
-      content: attr(placeholder);
-      color: #9ca3af;
-      pointer-events: none;
-    }
-    :host-context(.dark) [contenteditable]:empty:before {
-      color: #a8a195;
-    }
-    .linguix-badge {
-      animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-    }
-  `]
+  styleUrl: './editor.component.scss'
 })
 export class EditorComponent implements AfterViewInit, OnDestroy {
   blockService = inject(BlockService);
@@ -48,12 +48,13 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
   authService = inject(AuthService);
   fontService = inject(FontService);
   offlineService = inject(OfflineService);
+  private vaultContext = inject(VaultContextService);
   sanitizer = inject(DomSanitizer);
   cdr = inject(ChangeDetectorRef);
 
   extremeDraftText = signal<string>('');
   extremeActionNotice = signal<string | null>(null);
-  private lastExtremeSyncedChapterId: string | null = null;
+  private lastExtremeSyncedKey: string | null = null;
 
   @ViewChild('editor') editorRef!: ElementRef<HTMLDivElement>;
   @Output() focusModeChange = new EventEmitter<boolean>();
@@ -65,7 +66,9 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
   isFocusMode = signal(false);
   private isTyping = false;
   private inputDebounceTimer: any = null;
-  private lastRenderedChapterId: string | null = null;
+  private pendingEditTarget: { docId: string; chapterId: string; epoch: number; html: string } | null = null;
+  private lastRenderedKey: string | null = null;
+  private lastRenderedEpoch = 0;
   private readonly MAX_UNDO_STEPS = 60;
   private chapterHistory = new Map<string, ChapterHistoryState>();
 
@@ -88,6 +91,18 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
   savedRange: Range | null = null;
   savedSelectedText: string = '';
 
+  // HugeRTE Mobile Formatting Toolbar State
+  showMobileFormatBar = signal<boolean>(false);
+  mobileFormatCategory = signal<'styles' | 'inline' | 'lists' | 'ai'>('styles');
+
+  toggleMobileFormatBar() {
+    this.showMobileFormatBar.update((v) => !v);
+  }
+
+  setMobileFormatCategory(category: 'styles' | 'inline' | 'lists' | 'ai') {
+    this.mobileFormatCategory.set(category);
+  }
+
   // Linguix Review State
   isScanning = signal(false);
   scanResults = signal<Suggestion[]>([]);
@@ -102,32 +117,54 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
   });
 
   constructor() {
-    // Sync ACTIVE CHAPTER content from service to editor
+    // Full reset when account namespace / session epoch transitions
     effect(() => {
+      const epoch = this.vaultContext.sessionEpoch();
+      if (epoch !== this.lastRenderedEpoch) {
+        this.lastRenderedEpoch = epoch;
+        this.cancelPendingDebounce();
+        this.chapterHistory.clear();
+        this.lastRenderedKey = null;
+        this.lastExtremeSyncedKey = null;
+        this.isTyping = false;
+        this.resetTransientEditorUi();
+      }
+    });
+
+    // Sync ACTIVE CHAPTER content from service to editor with composite (docId::chapterId) isolation
+    effect(() => {
+      const docId = this.blockService.currentDocId();
       const activeId = this.blockService.activeChapterId();
       const content = this.blockService.activeChapterContent();
-      
-      if (activeId !== this.lastRenderedChapterId || !this.isTyping) {
-        const chapterChanged = activeId !== this.lastRenderedChapterId;
-        this.lastRenderedChapterId = activeId;
+      const epoch = this.vaultContext.sessionEpoch();
+      const compositeKey = docId && activeId ? `${docId}::${activeId}` : null;
+
+      if (compositeKey !== this.lastRenderedKey || !this.isTyping) {
+        const chapterChanged = compositeKey !== this.lastRenderedKey;
+        if (chapterChanged) {
+          this.flushPendingDebounceToOrigin();
+          this.resetTransientEditorUi();
+        }
+        this.lastRenderedKey = compositeKey;
+        this.lastRenderedEpoch = epoch;
         this.isTyping = false;
         this.editorContent.set(content);
 
-        if (activeId) {
-          const existing = this.chapterHistory.get(activeId);
+        if (compositeKey) {
+          const existing = this.chapterHistory.get(compositeKey);
           if (!existing) {
-            this.chapterHistory.set(activeId, {
+            this.chapterHistory.set(compositeKey, {
               past: [],
               future: [],
               lastSnapshot: content
             });
           } else if (!chapterChanged && content !== existing.lastSnapshot) {
-            this.pushHistorySnapshot(activeId, content);
+            this.pushHistorySnapshot(compositeKey, content);
           }
         }
 
-        if (chapterChanged || activeId !== this.lastExtremeSyncedChapterId) {
-          this.lastExtremeSyncedChapterId = activeId;
+        if (chapterChanged || compositeKey !== this.lastExtremeSyncedKey) {
+          this.lastExtremeSyncedKey = compositeKey;
           this.extremeDraftText.set(this.htmlToPlainTextForFallback(content));
         }
 
@@ -142,6 +179,50 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
         this.cdr.markForCheck();
       }
     });
+  }
+
+  private getActiveHistoryKey(): string | null {
+    const docId = this.blockService.currentDocId();
+    const chId = this.blockService.activeChapterId();
+    return docId && chId ? `${docId}::${chId}` : null;
+  }
+
+  private cancelPendingDebounce() {
+    if (this.inputDebounceTimer) {
+      clearTimeout(this.inputDebounceTimer);
+      this.inputDebounceTimer = null;
+    }
+    this.pendingEditTarget = null;
+  }
+
+  private flushPendingDebounceToOrigin() {
+    if (this.inputDebounceTimer) {
+      clearTimeout(this.inputDebounceTimer);
+      this.inputDebounceTimer = null;
+    }
+    const pending = this.pendingEditTarget;
+    this.pendingEditTarget = null;
+    if (pending && pending.epoch === this.vaultContext.sessionEpoch()) {
+      const key = `${pending.docId}::${pending.chapterId}`;
+      this.pushHistorySnapshot(key, pending.html);
+      this.blockService.updateChapterContent(pending.docId, pending.chapterId, pending.html);
+    }
+  }
+
+  private resetTransientEditorUi() {
+    this.selectedText.set('');
+    this.savedSelectedText = '';
+    this.savedRange = null;
+    this.showFloatingPill.set(false);
+    this.showParaphraseModal.set(false);
+    this.showAiBubble.set(false);
+    this.isScanning.set(false);
+    this.scanResults.set([]);
+    this.linguixScore.set(null);
+    this.showReviewDrawer.set(false);
+    this.scanMessage.set(null);
+    this.showRedactedPreview.set(false);
+    this.extremeActionNotice.set(null);
   }
 
   private htmlToPlainTextForFallback(html: string): string {
@@ -168,9 +249,9 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
   saveExtremeDraftToChapter() {
     const plain = this.extremeDraftText();
     const html = this.formatPlainTextAsHtml(plain) || '<p></p>';
-    const chapterId = this.blockService.activeChapterId();
-    if (chapterId) {
-      this.pushHistorySnapshot(chapterId, html);
+    const historyKey = this.getActiveHistoryKey();
+    if (historyKey) {
+      this.pushHistorySnapshot(historyKey, html);
     }
     this.editorContent.set(html);
     this.blockService.updateActiveChapterContent(html);
@@ -241,10 +322,7 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy() {
-    if (this.inputDebounceTimer) {
-      clearTimeout(this.inputDebounceTimer);
-      this.inputDebounceTimer = null;
-    }
+    this.flushPendingDebounceToOrigin();
   }
 
   private ensureParagraphSeparator() {
@@ -309,18 +387,15 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
 
   undo(): boolean {
     const editor = this.editorRef?.nativeElement;
-    const chapterId = this.blockService.activeChapterId();
-    if (!editor || !chapterId) {
+    const historyKey = this.getActiveHistoryKey();
+    if (!editor || !historyKey) {
       return document.execCommand('undo');
     }
 
-    if (this.inputDebounceTimer) {
-      clearTimeout(this.inputDebounceTimer);
-      this.inputDebounceTimer = null;
-    }
+    this.cancelPendingDebounce();
 
     const currentHtml = editor.innerHTML;
-    const state = this.getOrCreateHistory(chapterId, currentHtml);
+    const state = this.getOrCreateHistory(historyKey, currentHtml);
     if (currentHtml !== state.lastSnapshot) {
       state.past.push(state.lastSnapshot);
       if (state.past.length > this.MAX_UNDO_STEPS) state.past.shift();
@@ -352,17 +427,14 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
 
   redo(): boolean {
     const editor = this.editorRef?.nativeElement;
-    const chapterId = this.blockService.activeChapterId();
-    if (!editor || !chapterId) {
+    const historyKey = this.getActiveHistoryKey();
+    if (!editor || !historyKey) {
       return document.execCommand('redo');
     }
 
-    if (this.inputDebounceTimer) {
-      clearTimeout(this.inputDebounceTimer);
-      this.inputDebounceTimer = null;
-    }
+    this.cancelPendingDebounce();
 
-    const state = this.getOrCreateHistory(chapterId, editor.innerHTML);
+    const state = this.getOrCreateHistory(historyKey, editor.innerHTML);
     if (state.future.length > 0) {
       const nextHtml = state.future.pop()!;
       state.past.push(state.lastSnapshot);
@@ -404,30 +476,38 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
   onInput(e: Event) {
     this.isTyping = true;
     const html = (e.target as HTMLElement).innerHTML;
+    const docId = this.blockService.currentDocId();
     const chapterId = this.blockService.activeChapterId();
+    const epoch = this.vaultContext.sessionEpoch();
 
-    if (this.inputDebounceTimer) clearTimeout(this.inputDebounceTimer);
+    if (!docId || !chapterId) return;
+
+    this.cancelPendingDebounce();
+    this.pendingEditTarget = { docId, chapterId, epoch, html };
     this.inputDebounceTimer = setTimeout(() => {
-      if (chapterId) {
-        this.pushHistorySnapshot(chapterId, html);
+      this.inputDebounceTimer = null;
+      this.pendingEditTarget = null;
+      if (
+        epoch !== this.vaultContext.sessionEpoch() ||
+        docId !== this.blockService.currentDocId() ||
+        chapterId !== this.blockService.activeChapterId()
+      ) {
+        return;
       }
-      this.blockService.updateActiveChapterContent(html);
+      this.pushHistorySnapshot(`${docId}::${chapterId}`, html);
+      this.blockService.updateChapterContent(docId, chapterId, html);
     }, 150);
   }
 
   onBlur() {
     this.isTyping = false;
-    if (this.inputDebounceTimer) {
-      clearTimeout(this.inputDebounceTimer);
-      this.inputDebounceTimer = null;
-    }
-    if (this.editorRef?.nativeElement) {
+    this.cancelPendingDebounce();
+    const docId = this.blockService.currentDocId();
+    const chapterId = this.blockService.activeChapterId();
+    if (this.editorRef?.nativeElement && docId && chapterId) {
       const html = this.editorRef.nativeElement.innerHTML;
-      const chapterId = this.blockService.activeChapterId();
-      if (chapterId) {
-        this.pushHistorySnapshot(chapterId, html);
-      }
-      this.blockService.updateActiveChapterContent(html);
+      this.pushHistorySnapshot(`${docId}::${chapterId}`, html);
+      this.blockService.updateChapterContent(docId, chapterId, html);
     }
   }
 
@@ -508,9 +588,9 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
 
     if (editor) {
       const updated = editor.innerHTML;
-      const chapterId = this.blockService.activeChapterId();
-      if (chapterId) {
-        this.pushHistorySnapshot(chapterId, updated);
+      const historyKey = this.getActiveHistoryKey();
+      if (historyKey) {
+        this.pushHistorySnapshot(historyKey, updated);
       }
       this.blockService.updateActiveChapterContent(updated);
     }
@@ -605,9 +685,9 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
 
     if (editor) {
       const html = editor.innerHTML;
-      const chapterId = this.blockService.activeChapterId();
-      if (chapterId) {
-        this.pushHistorySnapshot(chapterId, html);
+      const historyKey = this.getActiveHistoryKey();
+      if (historyKey) {
+        this.pushHistorySnapshot(historyKey, html);
       }
       this.blockService.updateActiveChapterContent(html);
       editor.focus();
@@ -626,6 +706,9 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
 
   // --- Linguix Style Grammar Review ---
   async runLinguixScan() {
+    const startEpoch = this.vaultContext.sessionEpoch();
+    const startDocId = this.blockService.currentDocId();
+    const startChapterId = this.blockService.activeChapterId();
     const rawContent = this.blockService.activeChapterContent();
     const plainText = rawContent.replace(/<[^>]*>/g, ' ').trim();
     
@@ -641,6 +724,13 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
 
     try {
       const suggestions = await this.aiService.reviewText(plainText);
+      if (
+        startEpoch !== this.vaultContext.sessionEpoch() ||
+        startDocId !== this.blockService.currentDocId() ||
+        startChapterId !== this.blockService.activeChapterId()
+      ) {
+        return;
+      }
       this.scanResults.set(suggestions);
 
       // Calculate Linguix score
@@ -648,8 +738,9 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
       const issues = suggestions.length;
       const computedScore = Math.max(70, Math.min(100, Math.round(100 - (issues * 100 / Math.max(wordCount, 15)))));
       this.linguixScore.set(computedScore);
-    } catch (e) {
+    } catch (e: any) {
       console.error('Linguix scan failed', e);
+      this.scanMessage.set(e?.message || 'Linguix review failed. Check your AI model settings and try again.');
     } finally {
       this.isScanning.set(false);
     }
@@ -660,8 +751,8 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
     // Replace first occurrence of original with suggestion safely
     if (current.includes(s.original)) {
       const updated = current.replace(s.original, s.suggestion);
-      const chapterId = this.blockService.activeChapterId();
-      if (chapterId) this.pushHistorySnapshot(chapterId, updated);
+      const historyKey = this.getActiveHistoryKey();
+      if (historyKey) this.pushHistorySnapshot(historyKey, updated);
       this.blockService.updateActiveChapterContent(updated);
       if (this.editorRef?.nativeElement) {
         this.editorRef.nativeElement.innerHTML = updated;
@@ -682,8 +773,8 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
         content = content.replace(s.original, s.suggestion);
       }
     }
-    const chapterId = this.blockService.activeChapterId();
-    if (chapterId) this.pushHistorySnapshot(chapterId, content);
+    const historyKey = this.getActiveHistoryKey();
+    if (historyKey) this.pushHistorySnapshot(historyKey, content);
     this.blockService.updateActiveChapterContent(content);
     if (this.editorRef?.nativeElement) {
       this.editorRef.nativeElement.innerHTML = content;
@@ -854,8 +945,8 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
     const formatted = `<p>${newText.replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>')}</p>`;
     const current = this.blockService.activeChapterContent();
     const updated = current + formatted;
-    const chapterId = this.blockService.activeChapterId();
-    if (chapterId) this.pushHistorySnapshot(chapterId, updated);
+    const historyKey = this.getActiveHistoryKey();
+    if (historyKey) this.pushHistorySnapshot(historyKey, updated);
     this.blockService.updateActiveChapterContent(updated);
     if (this.editorRef?.nativeElement) {
       this.editorRef.nativeElement.innerHTML = updated;
@@ -866,7 +957,7 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
   applyParaphraseReplacement(newText: string) {
     this.isTyping = true;
     let replaced = false;
-    const chapterId = this.blockService.activeChapterId();
+    const historyKey = this.getActiveHistoryKey();
 
     if (this.savedRange && this.editorRef?.nativeElement) {
       try {
@@ -889,7 +980,7 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
       const current = this.blockService.activeChapterContent();
       if (this.savedSelectedText && current.includes(this.savedSelectedText)) {
         const updated = current.replace(this.savedSelectedText, newText);
-        if (chapterId) this.pushHistorySnapshot(chapterId, updated);
+        if (historyKey) this.pushHistorySnapshot(historyKey, updated);
         this.blockService.updateActiveChapterContent(updated);
         if (this.editorRef?.nativeElement) {
           this.editorRef.nativeElement.innerHTML = updated;
@@ -897,7 +988,7 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
       }
     } else if (this.editorRef?.nativeElement) {
       const updated = this.editorRef.nativeElement.innerHTML;
-      if (chapterId) this.pushHistorySnapshot(chapterId, updated);
+      if (historyKey) this.pushHistorySnapshot(historyKey, updated);
       this.blockService.updateActiveChapterContent(updated);
     }
 
@@ -909,8 +1000,8 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
   applyParaphraseInsertBelow(newText: string) {
     if (this.editorRef?.nativeElement) {
       const current = this.blockService.activeChapterContent();
-      const insertHtml = `<p class="mt-4 p-3 bg-purple-50/70 dark:bg-purple-950/40 border-l-4 border-purple-500 rounded-r-xl text-purple-950 dark:text-purple-100 font-serif text-base">${newText}</p>`;
-      
+      const insertHtml = `<p class="eloqui-inserted-suggestion">${newText}</p>`;
+
       let updated = '';
       if (this.savedSelectedText && current.includes(this.savedSelectedText)) {
         updated = current.replace(this.savedSelectedText, `${this.savedSelectedText}${insertHtml}`);
@@ -918,8 +1009,8 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
         updated = current + insertHtml;
       }
 
-      const chapterId = this.blockService.activeChapterId();
-      if (chapterId) this.pushHistorySnapshot(chapterId, updated);
+      const historyKey = this.getActiveHistoryKey();
+      if (historyKey) this.pushHistorySnapshot(historyKey, updated);
       this.blockService.updateActiveChapterContent(updated);
       this.editorRef.nativeElement.innerHTML = updated;
       this.cdr.markForCheck();

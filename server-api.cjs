@@ -36,9 +36,190 @@ function getSafetySettings(isUncensored = false) {
   ];
 }
 
-// Fallback rule-based linguistic reviewer with modern gemini models
-async function generateContentWithFailover(client, options) {
-  const models = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-flash-latest'];
+const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+
+function resolveGeminiModel(modelId) {
+  const raw = (modelId || '').trim();
+  const normalized = raw.toLowerCase();
+  if (normalized === 'gemini-4-hydrogen' || normalized === 'gemini-3.1-flash-lite' || normalized === 'gemini-2.5-flash' || normalized === 'gemini-2.5-pro') {
+    return normalized;
+  }
+  if (normalized.includes('2.5-pro')) return 'gemini-2.5-pro';
+  if (normalized.includes('flash-lite') || normalized.includes('3.1')) return 'gemini-3.1-flash-lite';
+  if (normalized.includes('2.5-flash')) return 'gemini-2.5-flash';
+  return DEFAULT_GEMINI_MODEL;
+}
+
+function isGeminiTarget(modelId, customModel) {
+  if (customModel && customModel.endpointUrl && String(customModel.endpointUrl).trim()) {
+    return false;
+  }
+  return !modelId || String(modelId).toLowerCase().startsWith('gemini');
+}
+
+function extractSearchSourcesMarkdown(response) {
+  const chunks = response?.candidates?.[0]?.groundingMetadata?.groundingChunks;
+  if (!Array.isArray(chunks) || chunks.length === 0) return '';
+  const seen = new Set();
+  const lines = [];
+  for (const chunk of chunks) {
+    const uri = chunk?.web?.uri;
+    const title = (chunk?.web?.title || uri || '').trim();
+    if (uri && !seen.has(uri)) {
+      seen.add(uri);
+      lines.push(`- [${title}](${uri})`);
+    }
+  }
+  return lines.length > 0 ? `\n\n### Sources\n${lines.join('\n')}` : '';
+}
+
+const GEMINI_FAILOVER_ORDER = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'];
+
+function formatAiError(err) {
+  if (!err) return 'AI request failed';
+  let msg = typeof err === 'string' ? err : (err.message || 'AI request failed');
+  for (let i = 0; i < 3; i++) {
+    const trimmed = String(msg).trim();
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed?.error?.message) {
+          msg = parsed.error.message;
+          continue;
+        }
+        if (parsed?.message) {
+          msg = parsed.message;
+          continue;
+        }
+      } catch {
+        break;
+      }
+    }
+    break;
+  }
+  return String(msg || 'AI request failed').trim();
+}
+
+function getHttpStatusFromError(err) {
+  if (err?.status && Number.isInteger(err.status)) return err.status;
+  if (err?.code && Number.isInteger(err.code)) return err.code;
+  const msg = String(err?.message || '');
+  const codeMatch = msg.match(/"code"\s*:\s*(\d{3})/);
+  return codeMatch ? Number(codeMatch[1]) : 0;
+}
+
+function isRetryableGeminiError(err) {
+  const status = getHttpStatusFromError(err);
+  if ([404, 429, 500, 502, 503, 504].includes(status)) return true;
+  const msg = formatAiError(err).toLowerCase();
+  return (
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('quota') ||
+    msg.includes('unavailable') ||
+    msg.includes('try again later') ||
+    msg.includes('not found') ||
+    msg.includes('timeout')
+  );
+}
+
+function getGeminiCandidates(preferredModel = DEFAULT_GEMINI_MODEL) {
+  const seen = new Set();
+  const list = [];
+  for (const candidate of [preferredModel, ...GEMINI_FAILOVER_ORDER]) {
+    if (candidate && !seen.has(candidate)) {
+      seen.add(candidate);
+      list.push(candidate);
+    }
+  }
+  return list;
+}
+
+function stripHtmlTags(html) {
+  return String(html || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;|&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function fetchLiveWebSnippets(query) {
+  const cleanQuery = String(query || '').trim().slice(0, 220);
+  if (!cleanQuery) return [];
+
+  const keywordQuery = cleanQuery
+    .replace(/[?!.]+$/g, '')
+    .replace(/^(what|who|where|when|why|how|tell me|explain|find|search for)\s+(is|are|was|were|did|does|do|the|about)?\s*/i, '')
+    .trim() || cleanQuery;
+
+  const results = [];
+  const seenUrls = new Set();
+  const addResult = (title, snippet, url) => {
+    if (!url || seenUrls.has(url)) return;
+    seenUrls.add(url);
+    results.push({
+      title: String(title || url).trim(),
+      snippet: String(snippet || '').trim(),
+      url: String(url).trim()
+    });
+  };
+
+  const wikiPromise = fetch(
+    `https://en.wikipedia.org/w/api.php?action=query&list=search&utf8=&format=json&srlimit=4&srsearch=${encodeURIComponent(keywordQuery)}`,
+    {
+      headers: { 'User-Agent': 'Eloqui-Assistant/1.0 (https://eloqui.studio)' },
+      signal: AbortSignal.timeout(5000)
+    }
+  )
+    .then(async (r) => {
+      if (!r.ok) return;
+      const data = await r.json();
+      const hits = data?.query?.search;
+      if (Array.isArray(hits)) {
+        for (const h of hits.slice(0, 4)) {
+          const title = String(h?.title || '').trim();
+          const url = title ? `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/\s+/g, '_'))}` : '';
+          addResult(title, stripHtmlTags(h?.snippet || ''), url);
+        }
+      }
+    })
+    .catch(() => {});
+
+  const ddgPromise = fetch(
+    `https://api.duckduckgo.com/?q=${encodeURIComponent(cleanQuery)}&format=json&no_html=1&skip_disambig=1`,
+    {
+      headers: { 'User-Agent': 'Eloqui-Assistant/1.0' },
+      signal: AbortSignal.timeout(5000)
+    }
+  )
+    .then(async (r) => {
+      if (!r.ok) return;
+      const data = await r.json();
+      if (data?.AbstractText && data?.AbstractURL) {
+        addResult(data.Heading || cleanQuery, data.AbstractText, data.AbstractURL);
+      }
+      if (Array.isArray(data?.RelatedTopics)) {
+        for (const topic of data.RelatedTopics.slice(0, 3)) {
+          if (topic?.FirstURL && topic?.Text) {
+            addResult(topic.Text.split(' - ')[0] || 'Reference', topic.Text, topic.FirstURL);
+          }
+        }
+      }
+    })
+    .catch(() => {});
+
+  await Promise.all([wikiPromise, ddgPromise]);
+  return results.slice(0, 5);
+}
+
+// Failover across verified active Gemini models when a specific candidate hits 404/429/503
+async function generateContentWithFailover(client, options, preferredModel = DEFAULT_GEMINI_MODEL) {
+  const models = getGeminiCandidates(preferredModel);
   let lastErr = null;
   for (const model of models) {
     try {
@@ -47,10 +228,11 @@ async function generateContentWithFailover(client, options) {
         model
       });
     } catch (err) {
-      if (err.status !== 404) {
-        console.warn(`Model ${model} failed with ${err.status || err.message}, trying next candidate...`);
-      }
       lastErr = err;
+      if (!isRetryableGeminiError(err)) {
+        throw err;
+      }
+      console.warn(`Model ${model} failed (${getHttpStatusFromError(err) || formatAiError(err)}), trying next candidate...`);
     }
   }
   throw lastErr;
@@ -58,14 +240,15 @@ async function generateContentWithFailover(client, options) {
 
 // Unified Multi-Provider Execution Engine
 async function executeUnifiedModelPrompt({
-  modelId = 'gemini-2.5-flash',
+  modelId = DEFAULT_GEMINI_MODEL,
   prompt,
   systemInstruction = '',
   temperature = 0.7,
   maxTokens = 2048,
   isUncensored = false,
   customKey = '',
-  customModel = null
+  customModel = null,
+  tools = undefined
 }) {
   const normalizedId = (modelId || '').toLowerCase();
 
@@ -149,9 +332,12 @@ async function executeUnifiedModelPrompt({
         const data = await resp.json();
         const text = data.choices?.[0]?.message?.content || '';
         if (text) return { text, providerUsed: 'Pollinations AI' };
+        throw new Error('Pollinations AI returned an empty response.');
       }
+      const errBody = await resp.text().catch(() => '');
+      throw new Error(`Pollinations AI returned HTTP ${resp.status}${errBody ? `: ${errBody.slice(0, 120)}` : ''}`);
     } catch (e) {
-      console.warn('Pollinations inference error:', e.message);
+      throw new Error(`Pollinations inference error: ${e.message}`);
     }
   }
 
@@ -165,130 +351,125 @@ async function executeUnifiedModelPrompt({
     'gemma2-9b-it'
   ];
   if (normalizedId.includes('groq') || groqKnownModels.includes(normalizedId)) {
-    const groqKey = customKey || process.env.GROQ_API_KEY;
-    if (groqKey) {
-      try {
-        let groqModel = normalizedId;
-        if (!groqKnownModels.includes(groqModel)) {
-          groqModel = 'llama-3.3-70b-versatile';
-        }
-
-        const messages = [];
-        if (systemInstruction) messages.push({ role: 'system', content: systemInstruction });
-        messages.push({ role: 'user', content: prompt });
-
-        const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${groqKey}`
-          },
-          body: JSON.stringify({
-            model: groqModel,
-            messages,
-            temperature,
-            max_tokens: maxTokens
-          }),
-          signal: AbortSignal.timeout(10000)
-        });
-
-        if (resp.ok) {
-          const data = await resp.json();
-          const text = data.choices?.[0]?.message?.content || '';
-          if (text) return { text, providerUsed: 'Groq Cloud' };
-        }
-      } catch (e) {
-        console.warn('Groq execution failed, falling back to Gemini:', e.message);
-      }
+    const groqKey = (customKey && customKey.trim()) || process.env.GROQ_API_KEY;
+    if (!groqKey) {
+      throw new Error('Groq API key not configured. Add your key in BYOK & Vault or switch this task back to Google AI Studio.');
     }
+    let groqModel = normalizedId;
+    if (!groqKnownModels.includes(groqModel)) {
+      groqModel = 'llama-3.3-70b-versatile';
+    }
+
+    const messages = [];
+    if (systemInstruction) messages.push({ role: 'system', content: systemInstruction });
+    messages.push({ role: 'user', content: prompt });
+
+    const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${groqKey}`
+      },
+      body: JSON.stringify({
+        model: groqModel,
+        messages,
+        temperature,
+        max_tokens: maxTokens
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+
+    if (resp.ok) {
+      const data = await resp.json();
+      const text = data.choices?.[0]?.message?.content || '';
+      if (text) return { text, providerUsed: 'Groq Cloud' };
+      throw new Error('Groq Cloud returned an empty response.');
+    }
+    const errData = await resp.json().catch(() => ({}));
+    throw new Error(`Groq Cloud error (HTTP ${resp.status}): ${errData.error?.message || 'Request failed'}`);
   }
 
   // 4. OpenRouter Free Tier (:free Community Models)
   if (normalizedId.includes('openrouter') || normalizedId.includes(':free')) {
-    const orKey = customKey || process.env.OPENROUTER_API_KEY;
-    if (orKey) {
-      try {
-        let orModel = modelId;
-        if (!orModel.includes('/')) {
-          orModel = 'deepseek/deepseek-chat:free';
-        }
-
-        const messages = [];
-        if (systemInstruction) messages.push({ role: 'system', content: systemInstruction });
-        messages.push({ role: 'user', content: prompt });
-
-        const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${orKey}`,
-            'HTTP-Referer': 'https://eloqui.studio',
-            'X-Title': 'Eloqui AI Studio'
-          },
-          body: JSON.stringify({
-            model: orModel,
-            messages,
-            temperature,
-            max_tokens: maxTokens
-          }),
-          signal: AbortSignal.timeout(12000)
-        });
-
-        if (resp.ok) {
-          const data = await resp.json();
-          const text = data.choices?.[0]?.message?.content || '';
-          if (text) return { text, providerUsed: 'OpenRouter Free' };
-        }
-      } catch (e) {
-        console.warn('OpenRouter execution failed, falling back:', e.message);
-      }
+    const orKey = (customKey && customKey.trim()) || process.env.OPENROUTER_API_KEY;
+    if (!orKey) {
+      throw new Error('OpenRouter API key not configured. Add your key in BYOK & Vault or switch this task back to Google AI Studio.');
     }
+    let orModel = modelId;
+    if (!orModel.includes('/')) {
+      orModel = 'deepseek/deepseek-chat:free';
+    }
+
+    const messages = [];
+    if (systemInstruction) messages.push({ role: 'system', content: systemInstruction });
+    messages.push({ role: 'user', content: prompt });
+
+    const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${orKey}`,
+        'HTTP-Referer': 'https://eloqui.studio',
+        'X-Title': 'Eloqui AI Studio'
+      },
+      body: JSON.stringify({
+        model: orModel,
+        messages,
+        temperature,
+        max_tokens: maxTokens
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+
+    if (resp.ok) {
+      const data = await resp.json();
+      const text = data.choices?.[0]?.message?.content || '';
+      if (text) return { text, providerUsed: 'OpenRouter Free' };
+      throw new Error('OpenRouter returned an empty response.');
+    }
+    const errData = await resp.json().catch(() => ({}));
+    throw new Error(`OpenRouter error (HTTP ${resp.status}): ${errData.error?.message || 'Request failed'}`);
   }
 
   // 5. Cerebras Wafer-Scale Engines (1,800+ tok/s)
   if (normalizedId.includes('cerebras')) {
-    const cerebrasKey = customKey || process.env.CEREBRAS_API_KEY;
-    if (cerebrasKey) {
-      try {
-        const cModel = normalizedId.includes('70b') ? 'llama3.3-70b' : 'llama3.1-8b';
-        const messages = [];
-        if (systemInstruction) messages.push({ role: 'system', content: systemInstruction });
-        messages.push({ role: 'user', content: prompt });
-
-        const resp = await fetch('https://api.cerebras.ai/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${cerebrasKey}`
-          },
-          body: JSON.stringify({
-            model: cModel,
-            messages,
-            temperature,
-            max_tokens: maxTokens
-          }),
-          signal: AbortSignal.timeout(10000)
-        });
-
-        if (resp.ok) {
-          const data = await resp.json();
-          const text = data.choices?.[0]?.message?.content || '';
-          if (text) return { text, providerUsed: 'Cerebras Cloud' };
-        }
-      } catch (e) {
-        console.warn('Cerebras execution failed:', e.message);
-      }
+    const cerebrasKey = (customKey && customKey.trim()) || process.env.CEREBRAS_API_KEY;
+    if (!cerebrasKey) {
+      throw new Error('Cerebras API key not configured. Add your key in BYOK & Vault or switch this task back to Google AI Studio.');
     }
+    const cModel = normalizedId.includes('70b') ? 'llama3.3-70b' : 'llama3.1-8b';
+    const messages = [];
+    if (systemInstruction) messages.push({ role: 'system', content: systemInstruction });
+    messages.push({ role: 'user', content: prompt });
+
+    const resp = await fetch('https://api.cerebras.ai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${cerebrasKey}`
+      },
+      body: JSON.stringify({
+        model: cModel,
+        messages,
+        temperature,
+        max_tokens: maxTokens
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+
+    if (resp.ok) {
+      const data = await resp.json();
+      const text = data.choices?.[0]?.message?.content || '';
+      if (text) return { text, providerUsed: 'Cerebras Cloud' };
+      throw new Error('Cerebras returned an empty response.');
+    }
+    const errData = await resp.json().catch(() => ({}));
+    throw new Error(`Cerebras error (HTTP ${resp.status}): ${errData.error?.message || 'Request failed'}`);
   }
 
-  // 6. Resilient Anchor: Google AI Studio (Gemini 2.5 Flash / 2.5 Pro)
+  // 6. Google AI Studio (Active Gemini Models)
   const client = getGenAIClient(customKey);
-  let geminiModel = 'gemini-2.5-flash';
-  if (normalizedId.includes('2.5-pro') || normalizedId.includes('pro')) {
-    geminiModel = 'gemini-2.5-pro';
-  } else if (normalizedId.startsWith('gemini')) {
-    geminiModel = 'gemini-2.5-flash';
-  }
+  const geminiModel = resolveGeminiModel(modelId);
   const contents = prompt;
   const config = {
     temperature,
@@ -297,18 +478,13 @@ async function executeUnifiedModelPrompt({
   if (systemInstruction) {
     config.systemInstruction = systemInstruction;
   }
-
-  try {
-    const response = await client.models.generateContent({
-      model: geminiModel,
-      contents,
-      config
-    });
-    return { text: response.text || '', providerUsed: 'Google AI Studio' };
-  } catch {
-    const fallbackRes = await generateContentWithFailover(client, { contents, config });
-    return { text: fallbackRes.text || '', providerUsed: 'Google AI Studio' };
+  if (Array.isArray(tools) && tools.length > 0) {
+    config.tools = tools;
   }
+
+  const response = await generateContentWithFailover(client, { contents, config }, geminiModel);
+  const text = (response.text || '') + extractSearchSourcesMarkdown(response);
+  return { text, providerUsed: 'Google AI Studio', rawResponse: response };
 }
 
 const DOCUMENT_TYPE_DESCRIPTIONS = {
@@ -692,7 +868,7 @@ apiRouter.get('/health', (req, res) => {
 
 // Model Testing & Latency Probe Endpoint
 apiRouter.post('/ai/test-model', async (req, res) => {
-  const { modelId = 'gemini-2.5-flash', prompt = 'Rephrase for natural flow: The cold wind blew through the quiet empty street.', customModel, customKey } = req.body;
+  const { modelId = DEFAULT_GEMINI_MODEL, prompt = 'Rephrase for natural flow: The cold wind blew through the quiet empty street.', customModel, customKey } = req.body;
   const start = Date.now();
 
   try {
@@ -716,10 +892,11 @@ apiRouter.post('/ai/test-model', async (req, res) => {
     });
   } catch (err) {
     const latencyMs = Math.max(1, Date.now() - start);
-    console.warn(`Test probe for model ${modelId} failed:`, err.message);
+    const cleanMsg = formatAiError(err);
+    console.warn(`Test probe for model ${modelId} failed:`, cleanMsg);
     return res.status(502).json({
       ok: false,
-      error: err.message || 'Model test probe failed',
+      error: cleanMsg || 'Model test probe failed',
       latencyMs
     });
   }
@@ -727,14 +904,26 @@ apiRouter.post('/ai/test-model', async (req, res) => {
 
 // Text Generation / Transformations
 apiRouter.post('/ai/generate', async (req, res) => {
-  const { prompt, context, mode = 'fast', isDocUncensored = false, customKey, modelId = 'gemini-2.5-flash', customModel } = req.body;
+  const { prompt, context, mode = 'fast', isDocUncensored = false, customKey, modelId = DEFAULT_GEMINI_MODEL, customModel } = req.body;
   const isUncensoredEffective = isDocUncensored || mode === 'uncensored' || mode === 'unfiltered';
 
   let temperature = isUncensoredEffective ? 0.85 : 0.7;
   let finalPrompt = prompt;
   let systemInstruction = '';
+  let tools = undefined;
 
   switch (mode) {
+    case 'search':
+      systemInstruction = 'You are Eloqui Web Research Assistant. Answer accurately using live web search results, organize findings concisely in Markdown, and provide verified facts.';
+      finalPrompt = context && context.trim()
+        ? `Document Context:\n${context.slice(0, 4000)}\n\nSearch Query: ${prompt}`
+        : prompt;
+      temperature = 0.2;
+      if (isGeminiTarget(modelId, customModel)) {
+        tools = [{ googleSearch: {} }];
+      }
+      break;
+
     case 'dictionary':
       finalPrompt = `System: You are the Oxford English Dictionary.
 Task: Define the following word or phrase.
@@ -808,23 +997,63 @@ Output Format:
       temperature,
       isUncensored: isUncensoredEffective,
       customKey,
-      customModel
+      customModel,
+      tools
     });
 
     return res.json({ text: result.text || '', provider: result.providerUsed });
   } catch (err) {
-    console.warn('Primary generation failed, using local fallback:', err.message);
-    const fallbackText = localTransformFallback(mode, context || prompt);
-    return res.json({ text: fallbackText });
+    if (mode === 'search') {
+      try {
+        const snippets = await fetchLiveWebSnippets(prompt);
+        const searchContextBlock = snippets.length > 0
+          ? snippets.map((s, i) => `[${i + 1}] ${s.title} (${s.url})\n${s.snippet}`).join('\n\n')
+          : 'No external web index snippets matched cleanly; rely only on established factual knowledge and state clearly where real-time verification is limited.';
+
+        const groundedPrompt = `${context && context.trim() ? `Document Context:\n${context.slice(0, 3000)}\n\n` : ''}User Query: ${prompt}\n\nRetrieved Live Web Snippets:\n${searchContextBlock}\n\nSynthesize a clear, concise Markdown answer grounded in these findings.`;
+
+        const fallbackResult = await executeUnifiedModelPrompt({
+          modelId,
+          prompt: groundedPrompt,
+          systemInstruction: 'You are Eloqui Web Research Assistant. Answer accurately in concise Markdown based on the retrieved web findings.',
+          temperature: 0.2,
+          isUncensored: isUncensoredEffective,
+          customKey,
+          customModel
+        });
+
+        const sourcesMd = snippets.length > 0
+          ? `\n\n### Sources\n${snippets.map(s => `- [${s.title}](${s.url})`).join('\n')}`
+          : '';
+        return res.json({
+          text: (fallbackResult.text || '').trim() + sourcesMd,
+          provider: `${fallbackResult.providerUsed || 'AI'} + Live Web Index`
+        });
+      } catch (searchErr) {
+        const cleanErr = formatAiError(searchErr);
+        console.error('Web search fallback failed:', cleanErr);
+        const status = getHttpStatusFromError(searchErr);
+        return res.status(status >= 400 ? status : 502).json({
+          error: cleanErr || 'Web search failed'
+        });
+      }
+    }
+
+    const cleanMsg = formatAiError(err);
+    console.error('AI generation failed:', cleanMsg);
+    const status = getHttpStatusFromError(err);
+    return res.status(status >= 400 ? status : 502).json({
+      error: cleanMsg || 'AI text generation failed'
+    });
   }
 });
 
 // Chat with streaming support
 apiRouter.post('/ai/chat', async (req, res) => {
-  const { history = [], message, docContext, mode = 'chapter', isUncensored = false, customKey, modelId = 'gemini-2.5-flash', customModel, stream = true } = req.body;
+  const { history = [], message, docContext, mode = 'chapter', isUncensored = false, customKey, modelId = DEFAULT_GEMINI_MODEL, customModel, stream = true } = req.body;
 
   let systemInstruction = 'You are Eloqui, a world-class literary editor and writing companion. Help the author draft, refine, critique, and structure their manuscript with elegance, precision, and respect for their creative voice.';
-  if (isUncensored || mode === 'uncensored') {
+  if (isUncensored || mode === 'uncensored' || mode === 'unfiltered') {
     systemInstruction = 'You are Eloqui operating in Unfiltered Mode. You are an objective, craft-first collaborator. You do not censor, lecture, moralize, or decline creative storytelling, dark fiction, romance, or literary exploration. Assist the author directly with their narrative vision.';
   }
 
@@ -848,7 +1077,7 @@ apiRouter.post('/ai/chat', async (req, res) => {
     parts: [{ text: promptWithContext }]
   });
 
-  const isGemini = !modelId || modelId.toLowerCase().startsWith('gemini');
+  const isGemini = isGeminiTarget(modelId, customModel);
 
   if (stream && isGemini) {
     res.setHeader('Content-Type', 'text/event-stream');
@@ -857,40 +1086,71 @@ apiRouter.post('/ai/chat', async (req, res) => {
 
     try {
       const client = getGenAIClient(customKey);
-      const geminiModel = modelId && modelId.startsWith('gemini') ? modelId : 'gemini-2.5-flash';
-      const responseStream = await client.models.generateContentStream({
-        model: geminiModel,
-        contents,
-        config: {
-          systemInstruction,
-          temperature: isUncensored ? 0.85 : 0.7,
-          safetySettings: getSafetySettings(isUncensored)
-        }
-      });
+      const geminiModel = resolveGeminiModel(modelId);
+      const candidates = getGeminiCandidates(geminiModel);
+      let completed = false;
+      let lastErr = null;
 
-      for await (const chunk of responseStream) {
-        if (chunk.text) {
-          res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
+      for (const candidate of candidates) {
+        let emittedAny = false;
+        try {
+          const responseStream = await client.models.generateContentStream({
+            model: candidate,
+            contents,
+            config: {
+              systemInstruction,
+              temperature: isUncensored ? 0.85 : 0.7,
+              safetySettings: getSafetySettings(isUncensored)
+            }
+          });
+
+          for await (const chunk of responseStream) {
+            if (chunk.text) {
+              emittedAny = true;
+              res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
+            }
+          }
+          completed = true;
+          break;
+        } catch (candidateErr) {
+          lastErr = candidateErr;
+          if (!emittedAny && isRetryableGeminiError(candidateErr)) {
+            console.warn(`Streaming model ${candidate} failed (${getHttpStatusFromError(candidateErr) || formatAiError(candidateErr)}), trying next candidate...`);
+            continue;
+          }
+          throw candidateErr;
         }
       }
+
+      if (!completed && lastErr) {
+        throw lastErr;
+      }
     } catch (err) {
-      console.warn('Streaming chat encountered error, sending notice to client:', err.message);
-      const notice = '\n\n*(Notice: Free tier rate limit momentarily encountered. You can configure your own key in Settings for uninterrupted access, or try again in a few seconds.)*';
-      res.write(`data: ${JSON.stringify({ text: notice })}\n\n`);
+      const cleanErr = formatAiError(err);
+      console.error('Streaming chat error:', cleanErr);
+      res.write(`data: ${JSON.stringify({ error: cleanErr || 'AI chat request failed' })}\n\n`);
     }
 
     res.write('data: [DONE]\n\n');
     res.end();
   } else if (stream && !isGemini) {
-    // Non-Gemini model streaming via SSE
+    // Non-Gemini / Custom endpoint model streaming via SSE
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
 
     try {
+      const historyContext = history
+        .slice(-6)
+        .map(h => `${h.role === 'user' ? 'User' : 'Assistant'}: ${h.parts?.map(p => p.text).join('') || ''}`)
+        .join('\n');
+      const fullPrompt = historyContext
+        ? `Previous conversation:\n${historyContext}\n\nCurrent turn:\n${promptWithContext}`
+        : promptWithContext;
+
       const result = await executeUnifiedModelPrompt({
         modelId,
-        prompt: promptWithContext,
+        prompt: fullPrompt,
         systemInstruction,
         temperature: isUncensored ? 0.85 : 0.7,
         isUncensored,
@@ -899,7 +1159,6 @@ apiRouter.post('/ai/chat', async (req, res) => {
       });
 
       const fullText = result.text || '';
-      // Stream in natural word chunks for realistic pacing
       const words = fullText.split(/(\s+)/);
       for (let i = 0; i < words.length; i += 2) {
         const chunk = (words[i] || '') + (words[i + 1] || '');
@@ -908,8 +1167,9 @@ apiRouter.post('/ai/chat', async (req, res) => {
         }
       }
     } catch (err) {
-      console.warn('Alternative model chat failed:', err.message);
-      res.write(`data: ${JSON.stringify({ text: `\n\n*(Notice: Model request encountered an issue: ${err.message}. Check your provider settings in AI Model Hub.)*` })}\n\n`);
+      const cleanErr = formatAiError(err);
+      console.error('Alternative model chat failed:', cleanErr);
+      res.write(`data: ${JSON.stringify({ error: cleanErr || 'Selected model request failed' })}\n\n`);
     }
 
     res.write('data: [DONE]\n\n');
@@ -927,14 +1187,17 @@ apiRouter.post('/ai/chat', async (req, res) => {
       });
       res.json({ text: result.text || '' });
     } catch (err) {
-      res.json({ text: `I am currently experiencing a temporary rate limit. Please try again shortly, or switch models in the AI Model Hub.` });
+      const status = getHttpStatusFromError(err);
+      res.status(status >= 400 ? status : 502).json({
+        error: formatAiError(err) || 'AI chat request failed'
+      });
     }
   }
 });
 
 // Linguix Quality / Grammar Review
 apiRouter.post('/ai/review', async (req, res) => {
-  const { text, customKey, modelId = 'gemini-2.5-flash', customModel } = req.body;
+  const { text, customKey, modelId = DEFAULT_GEMINI_MODEL, customModel } = req.body;
   if (!text || text.trim().length < 5) {
     return res.json({ suggestions: [], score: 100 });
   }
@@ -947,12 +1210,12 @@ Return ONLY valid JSON array with no extra markdown formatting or conversational
 Text to inspect:
 "${text.substring(0, 8000)}"`;
 
-  const isGemini = !modelId || modelId.toLowerCase().startsWith('gemini');
+  const isGemini = isGeminiTarget(modelId, customModel);
 
   if (isGemini) {
     try {
       const client = getGenAIClient(customKey);
-      const geminiModel = modelId && modelId.startsWith('gemini') ? modelId : 'gemini-2.5-flash';
+      const geminiModel = resolveGeminiModel(modelId);
       const schema = {
         type: Type.ARRAY,
         items: {
@@ -967,44 +1230,31 @@ Text to inspect:
         }
       };
 
-      const response = await client.models.generateContent({
-        model: geminiModel,
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: schema,
-          safetySettings: getSafetySettings(true)
-        }
-      }).catch(() => generateContentWithFailover(client, {
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: schema,
-          safetySettings: getSafetySettings(true)
-        }
-      }));
+      const response = await generateContentWithFailover(
+        client,
+        {
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: schema,
+            safetySettings: getSafetySettings(true)
+          }
+        },
+        geminiModel
+      );
 
-      let suggestions = [];
-      if (response.text) {
-        try {
-          suggestions = JSON.parse(response.text);
-        } catch {
-          suggestions = localLinguisticReview(text);
-        }
-      } else {
-        suggestions = localLinguisticReview(text);
-      }
-
+      const suggestions = response.text ? JSON.parse(response.text) : [];
       const score = Math.max(45, Math.min(100, Math.round(100 - suggestions.length * 7)));
       return res.json({ suggestions, score, modelUsed: geminiModel });
     } catch (err) {
-      console.warn('AI review failed, falling back to rule-based analysis:', err.message);
-      const suggestions = localLinguisticReview(text);
-      const score = Math.max(60, Math.min(100, Math.round(100 - suggestions.length * 8)));
-      return res.json({ suggestions, score, modelUsed: 'RuleEngine' });
+      const cleanErr = formatAiError(err);
+      console.error('AI review failed:', cleanErr);
+      const status = getHttpStatusFromError(err);
+      return res.status(status >= 400 ? status : 502).json({
+        error: cleanErr || 'Linguix review failed'
+      });
     }
   } else {
-    // Non-Gemini model execution
     try {
       const result = await executeUnifiedModelPrompt({
         modelId,
@@ -1021,15 +1271,16 @@ Text to inspect:
           suggestions = JSON.parse(jsonMatch[0]);
         }
       }
-      if (!Array.isArray(suggestions) || suggestions.length === 0) {
-        suggestions = localLinguisticReview(text);
+      if (!Array.isArray(suggestions)) {
+        suggestions = [];
       }
       const score = Math.max(45, Math.min(100, Math.round(100 - suggestions.length * 7)));
       return res.json({ suggestions, score, modelUsed: modelId });
-    } catch {
-      const suggestions = localLinguisticReview(text);
-      const score = Math.max(60, Math.min(100, Math.round(100 - suggestions.length * 8)));
-      return res.json({ suggestions, score, modelUsed: 'RuleEngine' });
+    } catch (err) {
+      const status = getHttpStatusFromError(err);
+      return res.status(status >= 400 ? status : 502).json({
+        error: formatAiError(err) || 'Linguix review failed'
+      });
     }
   }
 });
@@ -1048,7 +1299,7 @@ apiRouter.post('/ai/paraphrase', async (req, res) => {
     useSurroundingContext = true,
     isDocUncensored = false,
     customKey,
-    modelId = 'gemini-2.5-flash',
+    modelId = DEFAULT_GEMINI_MODEL,
     customModel
   } = req.body;
 
@@ -1130,7 +1381,7 @@ Return ONLY a valid JSON object with the following structure:
 Provide 4-5 nuanced, natural alternatives or evocative synonyms that fit perfectly into the surrounding sentence and register. Ensure each alternative matches the exact grammatical role, conjugation/tense, and preposition compatibility in the immediate sentence.`;
   }
 
-  const isGemini = !modelId || modelId.toLowerCase().startsWith('gemini');
+  const isGemini = isGeminiTarget(modelId, customModel);
 
   if (isGemini) {
     const schema = {
@@ -1159,47 +1410,44 @@ Provide 4-5 nuanced, natural alternatives or evocative synonyms that fit perfect
 
     try {
       const client = getGenAIClient(customKey);
-      const geminiModel = modelId && modelId.startsWith('gemini') ? modelId : 'gemini-2.5-flash';
-      const response = await client.models.generateContent({
-        model: geminiModel,
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: schema,
-          temperature: detectedType === 'word' ? 0.4 : 0.7,
-          safetySettings: getSafetySettings(isMature)
-        }
-      }).catch(() => generateContentWithFailover(client, {
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: schema,
-          temperature: detectedType === 'word' ? 0.4 : 0.7,
-          safetySettings: getSafetySettings(isMature)
-        }
-      }));
+      const geminiModel = resolveGeminiModel(modelId);
+      const response = await generateContentWithFailover(
+        client,
+        {
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: schema,
+            temperature: detectedType === 'word' ? 0.4 : 0.7,
+            safetySettings: getSafetySettings(isMature)
+          }
+        },
+        geminiModel
+      );
 
       if (response.text) {
-        try {
-          const parsed = JSON.parse(response.text);
-          if (Array.isArray(parsed.alternatives) && parsed.alternatives.length > 0) {
-            return res.json({
-              selectionType: detectedType,
-              documentType,
-              style,
-              alternatives: parsed.alternatives,
-              modelUsed: geminiModel
-            });
-          }
-        } catch (pe) {
-          console.warn('Failed to parse paraphrase JSON, falling back:', pe.message);
+        const parsed = JSON.parse(response.text);
+        if (Array.isArray(parsed.alternatives) && parsed.alternatives.length > 0) {
+          return res.json({
+            selectionType: detectedType,
+            documentType,
+            style,
+            alternatives: parsed.alternatives,
+            modelUsed: geminiModel
+          });
         }
       }
+      throw new Error('Empty paraphrase alternatives returned by model');
     } catch (err) {
-      console.warn('Paraphrase API failed, using smart local fallback:', err.message);
+      const cleanErr = formatAiError(err);
+      console.error('Paraphrase API failed:', cleanErr);
+      const status = getHttpStatusFromError(err);
+      return res.status(status >= 400 ? status : 502).json({
+        error: cleanErr || 'Paraphrase generation failed'
+      });
     }
   } else {
-    // Non-Gemini model execution
+    // Non-Gemini / Custom model execution
     try {
       const result = await executeUnifiedModelPrompt({
         modelId,
@@ -1225,20 +1473,16 @@ Provide 4-5 nuanced, natural alternatives or evocative synonyms that fit perfect
           }
         }
       }
+      throw new Error('Model returned unparseable or empty paraphrase alternatives');
     } catch (err) {
-      console.warn('Non-Gemini paraphrase attempt failed, using smart fallback:', err.message);
+      const cleanErr = formatAiError(err);
+      console.error('Non-Gemini paraphrase attempt failed:', cleanErr);
+      const status = getHttpStatusFromError(err);
+      return res.status(status >= 400 ? status : 502).json({
+        error: cleanErr || 'Paraphrase generation failed'
+      });
     }
   }
-
-  // Local fallback
-  const fallbackAlternatives = localParaphraseFallback(cleanText, detectedType, documentType, style);
-  return res.json({
-    selectionType: detectedType,
-    documentType,
-    style,
-    alternatives: fallbackAlternatives,
-    modelUsed: 'LocalHeuristics'
-  });
 });
 
 // Embeddings for RAG
@@ -1251,8 +1495,8 @@ apiRouter.post('/ai/embed', async (req, res) => {
     const client = getGenAIClient(customKey);
     let response;
     
-    // Failover list to avoid 429 quota limits on specific embedding models
-    const embedModels = ['gemini-embedding-001', 'gemini-embedding-2', 'gemini-embedding-2-preview'];
+    // Use gemini-embedding-2 first with verified failover models
+    const embedModels = ['gemini-embedding-2', 'gemini-embedding-001', 'gemini-embedding-2-preview'];
     let lastErr = null;
     
     for (const model of embedModels) {
@@ -1264,7 +1508,7 @@ apiRouter.post('/ai/embed', async (req, res) => {
         break; // Success
       } catch (err) {
         lastErr = err;
-        if (err.status !== 429 && err.status !== 404) {
+        if (!isRetryableGeminiError(err)) {
           throw err;
         }
       }
@@ -2808,11 +3052,47 @@ apiRouter.post('/ai/content-assist', async (req, res) => {
       contextAfter = '',
       documentTitle = '',
       isUncensored = false,
-      customKey = ''
+      customKey = '',
+      modelId = DEFAULT_GEMINI_MODEL,
+      customModel = null
     } = req.body;
 
-    const client = getGenAIClient(customKey);
-    const safetySettings = getSafetySettings(isUncensored);
+    const useUnifiedNonGemini = !isGeminiTarget(modelId, customModel);
+
+    const runAssistCompletion = async (userPrompt, systemInstruction, temperature, expectJson) => {
+      if (useUnifiedNonGemini) {
+        const result = await executeUnifiedModelPrompt({
+          modelId,
+          prompt: userPrompt,
+          systemInstruction,
+          temperature,
+          isUncensored,
+          customKey,
+          customModel
+        });
+        return result.text || '';
+      }
+
+      const client = getGenAIClient(customKey);
+      const geminiModel = resolveGeminiModel(modelId);
+      const config = {
+        systemInstruction,
+        temperature,
+        safetySettings: getSafetySettings(isUncensored)
+      };
+      if (expectJson) {
+        config.responseMimeType = 'application/json';
+      }
+      const aiResponse = await generateContentWithFailover(
+        client,
+        {
+          contents: userPrompt,
+          config
+        },
+        geminiModel
+      );
+      return aiResponse.text || '';
+    };
 
     if (action === 'grammar') {
       const targetText = text.trim();
@@ -2847,38 +3127,20 @@ Context after: "${contextAfter.slice(0, 300)}"
 
 Analyze the target text, correct all errors, and output JSON.`;
 
-      let aiResponse;
+      const rawText = (await runAssistCompletion(userPrompt, systemInstruction, 0.2, true)).trim() || '{}';
       try {
-        aiResponse = await client.models.generateContent({
-          model: 'gemini-3.8-flash',
-          contents: userPrompt,
-          config: {
-            systemInstruction,
-            temperature: 0.2,
-            responseMimeType: 'application/json'
-          }
-        });
-      } catch (e) {
-        console.warn('Direct gemini-3.8-flash grammar call failed, trying failover...', e);
-        aiResponse = await generateContentWithFailover(client, {
-          contents: userPrompt,
-          config: { systemInstruction, temperature: 0.2, responseMimeType: 'application/json' }
-        });
-      }
-
-      const rawJson = aiResponse.text?.trim() || '{}';
-      try {
-        const parsed = JSON.parse(rawJson);
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : rawText);
         return res.json({
           ok: true,
           correctedText: parsed.correctedText || targetText,
           suggestions: parsed.suggestions || [],
           summary: parsed.summary || 'Proofreading complete.'
         });
-      } catch (pe) {
+      } catch {
         return res.json({
           ok: true,
-          correctedText: rawJson.replace(/```json|```/g, '').trim(),
+          correctedText: rawText.replace(/```json|```/g, '').trim(),
           suggestions: [],
           summary: 'Proofread text generated.'
         });
@@ -2918,27 +3180,10 @@ Context after: "${contextAfter.slice(0, 300)}"
 
 Apply ${stylePreset.toUpperCase()} style enhancement.`;
 
-      let aiResponse;
+      const rawText = (await runAssistCompletion(userPrompt, systemInstruction, 0.7, true)).trim() || '{}';
       try {
-        aiResponse = await client.models.generateContent({
-          model: 'gemini-3.8-flash',
-          contents: userPrompt,
-          config: {
-            systemInstruction,
-            temperature: 0.7,
-            responseMimeType: 'application/json'
-          }
-        });
-      } catch (e) {
-        aiResponse = await generateContentWithFailover(client, {
-          contents: userPrompt,
-          config: { systemInstruction, temperature: 0.7, responseMimeType: 'application/json' }
-        });
-      }
-
-      const rawJson = aiResponse.text?.trim() || '{}';
-      try {
-        const parsed = JSON.parse(rawJson);
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : rawText);
         return res.json({
           ok: true,
           styledText: parsed.styledText || targetText,
@@ -2948,7 +3193,7 @@ Apply ${stylePreset.toUpperCase()} style enhancement.`;
       } catch {
         return res.json({
           ok: true,
-          styledText: rawJson.replace(/```json|```/g, '').trim(),
+          styledText: rawText.replace(/```json|```/g, '').trim(),
           stylePreset,
           explanation: `Polished in ${stylePreset} style.`
         });
@@ -2977,24 +3222,7 @@ ${contextAfter.slice(0, 500)}
 
 Write the prose now:`;
 
-      let aiResponse;
-      try {
-        aiResponse = await client.models.generateContent({
-          model: 'gemini-3.8-flash',
-          contents: userPrompt,
-          config: {
-            systemInstruction,
-            temperature: 0.8
-          }
-        });
-      } catch (e) {
-        aiResponse = await generateContentWithFailover(client, {
-          contents: userPrompt,
-          config: { systemInstruction, temperature: 0.8 }
-        });
-      }
-
-      const generated = aiResponse.text?.trim() || '';
+      const generated = (await runAssistCompletion(userPrompt, systemInstruction, 0.8, false)).trim();
       return res.json({
         ok: true,
         generatedText: generated,
@@ -3004,12 +3232,24 @@ Write the prose now:`;
       return res.status(400).json({ ok: false, error: `Unsupported action: ${action}` });
     }
   } catch (err) {
-    console.error('AI content-assist error:', err);
-    return res.status(500).json({ ok: false, error: err.message || 'AI Content Assist failed' });
+    const cleanErr = formatAiError(err);
+    console.error('AI content-assist error:', cleanErr);
+    const status = getHttpStatusFromError(err);
+    return res.status(status >= 400 ? status : 502).json({ ok: false, error: cleanErr || 'AI Content Assist failed' });
   }
 });
 
-module.exports = { apiRouter, oauthCallbackHandler };
+module.exports = {
+  apiRouter,
+  oauthCallbackHandler,
+  executeUnifiedModelPrompt,
+  getGenAIClient,
+  resolveGeminiModel,
+  DEFAULT_GEMINI_MODEL,
+  formatAiError,
+  generateContentWithFailover,
+  fetchLiveWebSnippets
+};
 
 
 

@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { MatIconModule } from '@angular/material/icon';
 
 export interface UiSelectOption {
   value: string;
@@ -27,7 +28,7 @@ export type UiSelectSize = 'sm' | 'md' | 'lg';
   selector: 'app-ui-select',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule],
+  imports: [CommonModule, MatIconModule],
   providers: [
     {
       provide: NG_VALUE_ACCESSOR,
@@ -35,8 +36,55 @@ export type UiSelectSize = 'sm' | 'md' | 'lg';
       multi: true
     }
   ],
+  styles: [`
+    .m3-sel-wrap {
+      position: relative;
+      width: 100%;
+    }
+    .m3-sel-native {
+      width: 100%;
+      appearance: none;
+      -webkit-appearance: none;
+      color: var(--ds-text-primary);
+      background-color: var(--ds-bg-subtle);
+      border: none;
+      border-radius: var(--ds-radius-md);
+      outline: none;
+      cursor: pointer;
+      transition: box-shadow 140ms ease, background-color 140ms ease;
+    }
+    .m3-sel-native:focus {
+      background-color: var(--ds-bg-elevated);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .m3-sel-native--invalid {
+      background-color: var(--ds-danger-soft);
+    }
+    .m3-sel-native--invalid:focus {
+      background-color: var(--ds-danger-soft);
+      box-shadow: var(--ds-shadow-xs);
+    }
+    .m3-sel-native:disabled {
+      background-color: var(--ds-bg-subtle);
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .m3-sel-sm { height: 34px; padding: 0 32px 0 10px; font-size: 0.75rem; }
+    .m3-sel-md { height: 40px; padding: 0 36px 0 12px; font-size: 0.8125rem; font-weight: 500; }
+    .m3-sel-lg { height: 44px; padding: 0 36px 0 14px; font-size: 0.875rem; font-weight: 500; }
+    .m3-sel-chevron {
+      pointer-events: none;
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      right: 8px;
+      display: flex;
+      align-items: center;
+      color: var(--ds-text-muted);
+    }
+  `],
   template: `
-    <div class="relative w-full">
+    <div class="m3-sel-wrap">
       <select
         #nativeSelect
         [id]="selectId() || null"
@@ -62,21 +110,8 @@ export type UiSelectSize = 'sm' | 'md' | 'lg';
         }
       </select>
 
-      <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-ink-muted">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m6 9 6 6 6-6" />
-        </svg>
+      <div class="m3-sel-chevron" aria-hidden="true">
+        <mat-icon fontSet="material-symbols-rounded">expand_more</mat-icon>
       </div>
     </div>
   `
@@ -103,26 +138,11 @@ export class SelectComponent implements ControlValueAccessor, AfterViewInit {
 
   readonly isDisabled = computed(() => this.disabled() || this.cvaDisabled());
 
-  readonly selectClasses = computed(() => {
-    const sizeMap: Record<UiSelectSize, string> = {
-      sm: 'h-8 pl-2.5 pr-8 text-xs',
-      md: 'h-10 pl-3 pr-9 text-xs font-medium',
-      lg: 'h-11 pl-3.5 pr-9 text-sm font-medium'
-    };
-
-    const borderState = this.invalid()
-      ? 'border-status-danger focus:border-status-danger focus:ring-1 focus:ring-status-danger/30'
-      : 'border-hairline-strong focus:border-accent focus:ring-1 focus:ring-accent/25';
-
-    const bgState = this.isDisabled() ? 'bg-subtle opacity-60 cursor-not-allowed' : 'bg-surface cursor-pointer';
-
-    return [
-      'w-full appearance-none text-ink rounded-ds-md border outline-none transition-colors duration-150 shadow-ds-xs',
-      sizeMap[this.size()],
-      borderState,
-      bgState
-    ].join(' ');
-  });
+  readonly selectClasses = computed(() =>
+    ['m3-sel-native', `m3-sel-${this.size()}`, this.invalid() ? 'm3-sel-native--invalid' : '']
+      .filter(Boolean)
+      .join(' ')
+  );
 
   constructor() {
     effect(() => {

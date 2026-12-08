@@ -1,7 +1,11 @@
 const express = require('express');
 const { apiRouter, oauthCallbackHandler } = require('./server-api.cjs');
+const { obmlRouter } = require('./server-obml.cjs');
 
 const app = express();
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: '15mb' }));
+
 // Enable CORS for safety
 app.use((req, res, next) => {
   res.header('Access-Control-Allow-Origin', '*');
@@ -14,6 +18,7 @@ app.use((req, res, next) => {
 });
 
 app.use('/api', apiRouter);
+app.use('/obml', obmlRouter);
 app.get(['/auth/callback', '/auth/callback/'], oauthCallbackHandler);
 
 try {
@@ -31,6 +36,11 @@ try {
 
 module.exports = {
   '/api': {
+    target: 'http://127.0.0.1:3001',
+    changeOrigin: true,
+    secure: false
+  },
+  '/obml': {
     target: 'http://127.0.0.1:3001',
     changeOrigin: true,
     secure: false
