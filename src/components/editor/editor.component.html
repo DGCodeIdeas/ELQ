@@ -341,6 +341,16 @@
       </div>
     </div>
 
+    <div style="padding: 8px 16px; background-color: var(--ds-bg-elevated); display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+      <app-ui-model-picker
+        label="Model"
+        [compact]="true"
+        [modelId]="modelService.taskRoles().grammarModelId"
+        (modelIdChange)="onLinguixModelChange($event)"
+        ariaLabel="Linguix review AI model"
+      ></app-ui-model-picker>
+    </div>
+
     <div class="linguix-body custom-scrollbar">
       @if (scanResults().length > 0) {
         <div class="linguix-summary-row">

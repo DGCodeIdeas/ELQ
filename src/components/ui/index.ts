@@ -7,3 +7,5 @@ export * from './container.component';
 export * from './modal.component';
 export * from './segmented-tabs.component';
 export * from './alert-callout.component';
+export * from './model-picker.component';
+

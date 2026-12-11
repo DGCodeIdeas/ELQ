@@ -10,6 +10,9 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(express.json({ limit: '15mb' }));
 
 app.use('/api', apiRouter);
+app.use('/api', (req, res) => {
+  res.status(404).json({ ok: false, error: `Unknown API route: ${req.method} ${req.originalUrl}` });
+});
 app.use('/obml', obmlRouter);
 app.get(['/auth/callback', '/auth/callback/'], oauthCallbackHandler);
 
@@ -35,7 +38,24 @@ app.get('/{*path}', (req, res) => {
   res.sendFile(path.join(distPath, 'index.html'));
 });
 
+// Express 5 JSON error handler so /api/* never emits HTML error pages
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const isApi = (req.originalUrl || req.path || '').startsWith('/api') || err?.type === 'entity.parse.failed';
+  if (!isApi) return next(err);
+  if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    return res.status(400).json({ ok: false, error: 'Malformed JSON request body' });
+  }
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    return res.status(413).json({ ok: false, error: 'Request payload too large' });
+  }
+  const status = Number(err?.status || err?.statusCode || 500);
+  const safeStatus = (status === 403) ? 401 : ([502, 503, 504].includes(status) ? 500 : (status >= 400 && status < 600 ? status : 500));
+  return res.status(safeStatus).json({ ok: false, error: err?.message || 'Internal API error' });
+});
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server listening on port ${PORT}`);
 });
+
 

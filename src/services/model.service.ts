@@ -191,6 +191,180 @@ export class ModelService {
       recommendedFor: 'grammar'
     },
     {
+      id: 'gemini-3.8-flash',
+      name: 'Gemini 3.8 Flash',
+      provider: 'Google AI Studio',
+      category: 'gemini',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Gemini 3.8 Flash',
+      version: 'v3.8-flash',
+      description: 'Versatile Gemini 3.8 flagship Flash model with crisp structured JSON accuracy and strong literary style nuance.',
+      contextWindow: '1,048,576 tokens',
+      contextNum: 1048576,
+      speedTokPerSec: '260 tok/s',
+      latencyTier: 'Fast (~160ms)',
+      isFree: true,
+      keyRequirement: 'built-in',
+      authSummary: 'Built-in Server Key (Zero Setup)',
+      rateLimitSummary: 'Standard AI Studio free quota',
+      freeTierDetails: 'Pre-configured in Eloqui • Ready immediately',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'Gemini 3.8', badgeColor: 'accent' },
+        { name: '1M Context', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Subject to standard free tier RPM/RPD quotas'
+      ],
+      recommendedFor: 'paraphrase'
+    },
+    {
+      id: 'gemini-3.7-flash',
+      name: 'Gemini 3.7 Flash',
+      provider: 'Google AI Studio',
+      category: 'gemini',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Gemini 3.7 Flash',
+      version: 'v3.7-flash',
+      description: 'Balanced Gemini 3.7 generation model tuned for reliable chapter drafting and multi-turn chat.',
+      contextWindow: '1,048,576 tokens',
+      contextNum: 1048576,
+      speedTokPerSec: '250 tok/s',
+      latencyTier: 'Fast (~170ms)',
+      isFree: true,
+      keyRequirement: 'built-in',
+      authSummary: 'Built-in Server Key (Zero Setup)',
+      rateLimitSummary: 'Standard AI Studio free quota',
+      freeTierDetails: 'Pre-configured in Eloqui',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'Gemini 3.7', badgeColor: 'info' },
+        { name: 'Balanced Prose', badgeColor: 'success' }
+      ],
+      limitations: [
+        'Subject to standard free tier quotas'
+      ],
+      recommendedFor: 'drafting'
+    },
+    {
+      id: 'gemini-3.6-flash',
+      name: 'Gemini 3.6 Flash',
+      provider: 'Google AI Studio',
+      category: 'gemini',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Gemini 3.6 Flash',
+      version: 'v3.6-flash',
+      description: 'Dependable fast-response Flash model ideal for grammar auditing and rapid failover.',
+      contextWindow: '1,048,576 tokens',
+      contextNum: 1048576,
+      speedTokPerSec: '270 tok/s',
+      latencyTier: 'Instant (<150ms)',
+      isFree: true,
+      keyRequirement: 'built-in',
+      authSummary: 'Built-in Server Key (Zero Setup)',
+      rateLimitSummary: 'Standard AI Studio free quota',
+      freeTierDetails: 'Pre-configured in Eloqui',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'Low Latency', badgeColor: 'success' },
+        { name: '1M Context', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Subject to standard free tier quotas'
+      ],
+      recommendedFor: 'grammar'
+    },
+    {
+      id: 'gemini-3.5-flash',
+      name: 'Gemini 3.5 Flash',
+      provider: 'Google AI Studio',
+      category: 'gemini',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Gemini 3.5 Flash',
+      version: 'v3.5-flash',
+      description: 'Established Gemini 3.5 workhorse delivering steady literary rewriting and dialogue synthesis.',
+      contextWindow: '1,048,576 tokens',
+      contextNum: 1048576,
+      speedTokPerSec: '240 tok/s',
+      latencyTier: 'Fast (~170ms)',
+      isFree: true,
+      keyRequirement: 'built-in',
+      authSummary: 'Built-in Server Key (Zero Setup)',
+      rateLimitSummary: 'Standard AI Studio free quota',
+      freeTierDetails: 'Pre-configured in Eloqui',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'Gemini 3.5', badgeColor: 'info' },
+        { name: '1M Context', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Subject to standard free tier quotas'
+      ],
+      recommendedFor: 'chat'
+    },
+    {
+      id: 'gemini-3.5-flash-lite',
+      name: 'Gemini 3.5 Flash-Lite',
+      provider: 'Google AI Studio',
+      category: 'gemini',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Gemini 3.5 Flash-Lite',
+      version: 'v3.5-flash-lite',
+      description: 'Ultra-light Gemini 3.5 tier built for high-frequency proofing and crisp inline phrasing.',
+      contextWindow: '1,048,576 tokens',
+      contextNum: 1048576,
+      speedTokPerSec: '310 tok/s',
+      latencyTier: 'Instant (<120ms)',
+      isFree: true,
+      keyRequirement: 'built-in',
+      authSummary: 'Built-in Server Key (Zero Setup)',
+      rateLimitSummary: 'High-throughput AI Studio free quota',
+      freeTierDetails: 'Pre-configured in Eloqui',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'Ultra Fast', badgeColor: 'success' },
+        { name: '1M Context', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Lightweight capacity tuned for quick edits'
+      ],
+      recommendedFor: 'grammar'
+    },
+    {
+      id: 'gemini-2.5-flash',
+      name: 'Gemini 2.5 Flash',
+      provider: 'Google AI Studio',
+      category: 'gemini',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Gemini 2.5 Flash',
+      version: 'v2.5-flash',
+      description: 'Stable Gemini 2.5 Flash model favored for consistent structured output and calm prose voice.',
+      contextWindow: '1,048,576 tokens',
+      contextNum: 1048576,
+      speedTokPerSec: '230 tok/s',
+      latencyTier: 'Fast (~180ms)',
+      isFree: true,
+      keyRequirement: 'built-in',
+      authSummary: 'Built-in Server Key (Zero Setup)',
+      rateLimitSummary: 'Standard AI Studio free quota',
+      freeTierDetails: 'Pre-configured in Eloqui',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'Stable Release', badgeColor: 'success' },
+        { name: '1M Context', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Subject to standard free tier quotas'
+      ],
+      recommendedFor: 'all'
+    },
+    {
       id: 'gemini-3.8-flash-lite-tts',
       name: 'Gemini 3.8 Flash-Lite TTS',
       provider: 'Google AI Studio (v1beta Speech)',
@@ -1344,6 +1518,35 @@ export class ModelService {
       recommendedFor: 'paraphrase'
     },
     {
+      id: 'gemini-2.5-pro',
+      name: 'Gemini 2.5 Pro',
+      provider: 'Google AI Studio (Paid Key)',
+      category: 'gemini-paid',
+      tier: 'paid',
+      modality: 'text',
+      architecture: 'Gemini 2.5 Pro',
+      version: 'v2.5-pro',
+      description: 'Deep reasoning Gemini 2.5 Pro flagship suited for intricate manuscript structure, thematic depth, and long-context continuity.',
+      contextWindow: '1,048,576 tokens',
+      contextNum: 1048576,
+      speedTokPerSec: '140 tok/s',
+      latencyTier: 'Deep Reasoning',
+      isFree: false,
+      keyRequirement: 'paid-key',
+      authSummary: 'Billing-Enabled Paid Gemini Key',
+      rateLimitSummary: 'Paid AI Studio tier • Select billing key before probing',
+      freeTierDetails: 'Requires Paid Gemini API Key',
+      privacyTier: 'paid-cloud',
+      capabilities: [
+        { name: 'Gemini 2.5 Pro', badgeColor: 'accent' },
+        { name: '1M Context', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Requires a billing-enabled Gemini API key'
+      ],
+      recommendedFor: 'drafting'
+    },
+    {
       id: 'gemini-3.1-flash-lite-image',
       name: 'Gemini 3.1 Flash-Lite Image',
       provider: 'Google AI Studio (Paid Key)',
@@ -1632,13 +1835,12 @@ export class ModelService {
 
   private isLegacyOrDeprecatedId(id?: string): boolean {
     if (!id) return true;
-    return [
-      'gemini-2.0-flash-free',
-      'google/gemini-2.0-flash-exp:free',
-      'gemini-2.5-flash',
-      'gemini-2.5-pro',
-      'google/gemini-2.5-flash'
-    ].includes(id);
+    const lower = id.trim().toLowerCase();
+    return (
+      lower === 'gemini-2.0-flash-free' ||
+      lower === 'google/gemini-2.0-flash-exp:free' ||
+      /^gemini-(1\.0|1\.5|2\.0|pro$|pro-vision)/.test(lower)
+    );
   }
 
   private loadTaskRoles(namespace: string): TaskModelConfig {
@@ -1659,6 +1861,89 @@ export class ModelService {
       paraphraseModelId: 'gemini-4-hydrogen',
       chatModelId: 'gemini-4-hydrogen'
     };
+  }
+
+  normalizeModelIdWithProvider(provider: string, rawId: string): string {
+    const clean = (rawId || '').trim();
+    if (!clean) return '';
+    const lower = clean.toLowerCase();
+    if (provider === 'auto' || !provider) {
+      return clean;
+    }
+    if (provider === 'gemini') {
+      return lower.startsWith('gemini:') ? clean.slice(7).trim() : clean;
+    }
+    if (provider === 'openrouter') {
+      if (lower.startsWith('openrouter:') || lower.startsWith('openrouter/')) return clean;
+      return `openrouter:${clean}`;
+    }
+    if (provider === 'groq') {
+      return lower.startsWith('groq:') ? clean : `groq:${clean}`;
+    }
+    if (provider === 'github') {
+      return lower.startsWith('github:') ? clean : `github:${clean}`;
+    }
+    if (provider === 'huggingface') {
+      return lower.startsWith('hf:') ? clean : `hf:${clean}`;
+    }
+    if (provider === 'mistral') {
+      return lower.startsWith('mistral-api:') ? clean : `mistral-api:${clean}`;
+    }
+    if (provider === 'cohere') {
+      return lower.startsWith('cohere:') ? clean : `cohere:${clean}`;
+    }
+    if (provider === 'cerebras') {
+      return lower.startsWith('cerebras:') ? clean : `cerebras:${clean}`;
+    }
+    if (provider === 'together') {
+      return lower.startsWith('together:') ? clean : `together:${clean}`;
+    }
+    if (provider === 'pollinations') {
+      return lower.startsWith('pollinations-') ? clean : `pollinations-${clean}`;
+    }
+    return clean;
+  }
+
+  addQuickModelById(provider: string, rawModelId: string, displayName?: string, apiKey?: string): CustomModel | null {
+    const normalizedId = this.normalizeModelIdWithProvider(provider, rawModelId);
+    if (!normalizedId) return null;
+
+    // If it matches an existing curated or custom model ID, return or reuse it cleanly
+    const existingCurated = this.allModels.find(m => m.id.toLowerCase() === normalizedId.toLowerCase());
+    if (existingCurated) {
+      return null;
+    }
+
+    const existingCustom = this.customModels().find(
+      m => m.id.toLowerCase() === normalizedId.toLowerCase() || m.name.toLowerCase() === normalizedId.toLowerCase()
+    );
+    if (existingCustom) {
+      if (apiKey && apiKey.trim()) {
+        const updated: CustomModel = { ...existingCustom, apiKey: apiKey.trim() };
+        this.saveCustomModel(updated);
+        return updated;
+      }
+      return existingCustom;
+    }
+
+    const cleanLabel = (displayName || '').trim() || normalizedId;
+    const isGemini = normalizedId.toLowerCase().startsWith('gemini');
+    const customEntry: CustomModel = {
+      id: normalizedId,
+      name: cleanLabel === normalizedId ? normalizedId : `${cleanLabel} (${normalizedId})`,
+      version: 'custom-id',
+      description: `User-selected ${provider === 'auto' ? 'cloud' : provider} model (${normalizedId})`,
+      architecture: provider === 'auto' ? 'Direct Model ID' : provider.toUpperCase(),
+      providerType: isGemini ? 'gemini-finetuned' : 'openai-compatible',
+      endpointUrl: '',
+      apiKey: apiKey?.trim() || undefined,
+      contextWindow: 128000,
+      temperature: 0.7,
+      assignedTasks: { grammar: true, drafting: true, paraphrase: true, chat: true },
+      createdAt: Date.now()
+    };
+    this.saveCustomModel(customEntry);
+    return customEntry;
   }
 
   saveCustomModel(model: CustomModel) {
@@ -1686,15 +1971,21 @@ export class ModelService {
     if (curated?.vaultProvider) {
       return this.crypto.getActiveKeyForProvider(curated.vaultProvider);
     }
-    const lower = (modelId || '').toLowerCase();
+    const lower = (modelId || '').toLowerCase().trim();
     if (lower.startsWith('groq:') || lower.includes('groq')) return this.crypto.getActiveKeyForProvider('groq');
-    if (lower.startsWith('openrouter') || lower.includes(':free')) return this.crypto.getActiveKeyForProvider('openrouter');
     if (lower.startsWith('cerebras')) return this.crypto.getActiveKeyForProvider('cerebras');
     if (lower.startsWith('github:')) return this.crypto.getActiveKeyForProvider('github');
     if (lower.startsWith('mistral-api:')) return this.crypto.getActiveKeyForProvider('mistral');
     if (lower.startsWith('cohere:')) return this.crypto.getActiveKeyForProvider('cohere');
     if (lower.startsWith('hf:')) return this.crypto.getActiveKeyForProvider('huggingface');
     if (lower.startsWith('together:')) return this.crypto.getActiveKeyForProvider('together');
+    if (
+      lower.startsWith('openrouter') ||
+      lower.includes(':free') ||
+      (lower.includes('/') && !['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3-32b', 'moonshotai/kimi-k2-instruct'].includes(lower))
+    ) {
+      return this.crypto.getActiveKeyForProvider('openrouter');
+    }
     return undefined;
   }
 
@@ -1925,10 +2216,12 @@ export class ModelService {
   }
 
   getModelNameById(id: string): string {
-    const curated = this.allModels.find(m => m.id === id);
+    const clean = (id || '').trim();
+    if (!clean) return 'Gemini 4 Hydrogen';
+    const curated = this.allModels.find(m => m.id === clean);
     if (curated) return curated.name;
-    const custom = this.customModels().find(m => m.id === id);
+    const custom = this.customModels().find(m => m.id === clean);
     if (custom) return custom.name;
-    return 'Gemini 4 Hydrogen';
+    return clean;
   }
 }

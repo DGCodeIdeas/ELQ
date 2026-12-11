@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Output, computed, inject, input } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, EventEmitter, OnDestroy, Output, ViewChild, computed, inject, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
@@ -325,6 +325,7 @@ export class ModalFooterComponent {
   `],
   template: `
     <div
+      #modalRoot
       [class]="rootClasses()"
       [style.zIndex]="resolvedZIndex()"
       role="dialog"
@@ -352,8 +353,10 @@ export class ModalFooterComponent {
     </div>
   `
 })
-export class ModalShellComponent {
+export class ModalShellComponent implements AfterViewInit, OnDestroy {
   designSystemService = inject(DesignSystemService, { optional: true });
+
+  @ViewChild('modalRoot') modalRootEl?: ElementRef<HTMLDivElement>;
 
   maxWidth = input<UiModalMaxWidth>('lg');
   bodyPadding = input<UiModalBodyPadding>('md');
@@ -388,6 +391,21 @@ export class ModalShellComponent {
       .filter(Boolean)
       .join(' ')
   );
+
+  ngAfterViewInit() {
+    if (typeof document !== 'undefined' && this.modalRootEl?.nativeElement) {
+      const el = this.modalRootEl.nativeElement;
+      if (el.parentElement !== document.body) {
+        document.body.appendChild(el);
+      }
+    }
+  }
+
+  ngOnDestroy() {
+    if (this.modalRootEl?.nativeElement?.parentElement === document.body) {
+      this.modalRootEl.nativeElement.remove();
+    }
+  }
 
   onBackdropClick() {
     if (this.closeOnBackdrop()) {

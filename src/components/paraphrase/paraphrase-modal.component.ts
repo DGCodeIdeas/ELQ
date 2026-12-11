@@ -9,7 +9,7 @@ import { AiService } from '../../services/ai.service';
 import { BlockService } from '../../services/block.service';
 import { ModelService } from '../../services/model.service';
 import { copyTextSafely } from '../../utils/clipboard.util';
-import { ModalShellComponent, ModalHeaderComponent, ModalFooterComponent } from '../ui';
+import { ModalShellComponent, ModalHeaderComponent, ModalFooterComponent, ModelPickerComponent } from '../ui';
 import {
   DOCUMENT_TYPES,
   PARAPHRASE_STYLES,
@@ -35,7 +35,8 @@ interface DiffToken {
     MatProgressSpinnerModule,
     ModalShellComponent,
     ModalHeaderComponent,
-    ModalFooterComponent
+    ModalFooterComponent,
+    ModelPickerComponent
   ],
   styles: [`
     .pm-stack {
@@ -219,28 +220,12 @@ interface DiffToken {
         </div>
 
         <div modal-header-actions style="display: flex; align-items: center; gap: 8px;">
-          <div class="pm-model-select-box">
-            <span class="m3-section-label" style="margin: 0;">Model:</span>
-            <select
-              [ngModel]="modelService.taskRoles().paraphraseModelId"
-              (ngModelChange)="onModelChange($event)"
-              class="pm-model-select"
-              title="Change the AI model used for this paraphrasing session"
-            >
-              <optgroup label="Curated Text Models">
-                @for (m of modelService.assignableTextModels(); track m.id) {
-                  <option [value]="m.id">{{ m.name }} ({{ m.provider }})</option>
-                }
-              </optgroup>
-              @if (modelService.customModels().length > 0) {
-                <optgroup label="Custom Endpoints">
-                  @for (cm of modelService.customModels(); track cm.id) {
-                    <option [value]="cm.id">{{ cm.name }}</option>
-                  }
-                </optgroup>
-              }
-            </select>
-          </div>
+          <app-ui-model-picker
+            label="Model"
+            [modelId]="modelService.taskRoles().paraphraseModelId"
+            (modelIdChange)="onModelChange($event)"
+            ariaLabel="Paraphrase AI model"
+          ></app-ui-model-picker>
 
           @if (hasReplaced()) {
             <button matButton="tonal" type="button" (click)="onUndo()">

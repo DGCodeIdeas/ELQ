@@ -8,8 +8,10 @@ import { AuthService } from '../../services/auth.service';
 import { FontService } from '../../services/font.service';
 import { OfflineService } from '../../services/offline.service';
 import { VaultContextService } from '../../services/vault-context.service';
+import { ModelService } from '../../services/model.service';
 import { ParaphraseModalComponent } from '../paraphrase/paraphrase-modal.component';
 import { EditorAiBubbleComponent } from './editor-ai-bubble.component';
+import { ModelPickerComponent } from '../ui';
 import { copyTextSafely } from '../../utils/clipboard.util';
 
 import { MatButtonModule } from '@angular/material/button';
@@ -33,7 +35,8 @@ interface ChapterHistoryState {
     MatIconModule,
     MatProgressSpinnerModule,
     ParaphraseModalComponent,
-    EditorAiBubbleComponent
+    EditorAiBubbleComponent,
+    ModelPickerComponent
   ],
   host: {
     '(window:keydown)': 'onWindowKeyDown($event)',
@@ -48,6 +51,7 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
   authService = inject(AuthService);
   fontService = inject(FontService);
   offlineService = inject(OfflineService);
+  modelService = inject(ModelService);
   private vaultContext = inject(VaultContextService);
   sanitizer = inject(DomSanitizer);
   cdr = inject(ChangeDetectorRef);
@@ -705,6 +709,14 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
   }
 
   // --- Linguix Style Grammar Review ---
+  onLinguixModelChange(newModelId: string) {
+    this.modelService.setTaskRole('grammarModelId', newModelId);
+    const plainText = this.blockService.activeChapterContent().replace(/<[^>]*>/g, ' ').trim();
+    if (plainText.length >= 5) {
+      this.runLinguixScan();
+    }
+  }
+
   async runLinguixScan() {
     const startEpoch = this.vaultContext.sessionEpoch();
     const startDocId = this.blockService.currentDocId();

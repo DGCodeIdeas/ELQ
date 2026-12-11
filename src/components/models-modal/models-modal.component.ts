@@ -20,6 +20,7 @@ import {
   ModalFooterComponent,
   ModalHeaderComponent,
   ModalShellComponent,
+  ModelPickerComponent,
   SegmentedTabsComponent,
   UiSegmentedTab
 } from '../ui';
@@ -47,6 +48,7 @@ interface VaultProviderCard {
     ContainerComponent,
     ButtonComponent,
     InputComponent,
+    ModelPickerComponent,
     SegmentedTabsComponent,
     AlertCalloutComponent
   ],
@@ -643,6 +645,64 @@ interface VaultProviderCard {
 
         @if (activeTab() === 'custom') {
           <div class="models-stack">
+            <!-- Quick Add Any Cloud Model ID (Zero URL Required) -->
+            <app-ui-container surface="elevated" padding="md" radius="lg" border="none">
+              <div class="models-stack">
+                <div class="model-row-between">
+                  <div>
+                    <h3 class="model-title">Add Any Cloud Model by ID</h3>
+                    <span class="model-sub">Use any model from Google AI Studio, OpenRouter, Groq, GitHub Models, Hugging Face, Mistral, Cohere, Cerebras, Together, or Pollinations without entering a server URL.</span>
+                  </div>
+                </div>
+
+                @if (quickAddNotice()) {
+                  <app-ui-alert-callout tone="success" [compact]="true" [description]="quickAddNotice()!"></app-ui-alert-callout>
+                }
+
+                <div class="m3-grid-2">
+                  <div class="m3-field-group">
+                    <label class="m3-field-label">Cloud Provider</label>
+                    <select [(ngModel)]="quickProvider" class="m3-select-input">
+                      <option value="auto">Auto / Direct ID (Gemini or org/model)</option>
+                      <option value="gemini">Google AI Studio (Gemini ID)</option>
+                      <option value="openrouter">OpenRouter (any org/model)</option>
+                      <option value="groq">Groq Cloud (groq:...)</option>
+                      <option value="github">GitHub Models (github:...)</option>
+                      <option value="huggingface">Hugging Face Router (hf:...)</option>
+                      <option value="mistral">Mistral La Plateforme (mistral-api:...)</option>
+                      <option value="cohere">Cohere Trial (cohere:...)</option>
+                      <option value="cerebras">Cerebras Cloud (cerebras:...)</option>
+                      <option value="together">Together AI (together:...)</option>
+                      <option value="pollinations">Pollinations (pollinations-...)</option>
+                    </select>
+                  </div>
+
+                  <div class="m3-field-group">
+                    <label class="m3-field-label">Model Identifier</label>
+                    <input
+                      type="text"
+                      [(ngModel)]="quickModelId"
+                      (keydown.enter)="saveQuickCloudModel()"
+                      placeholder="e.g. gemini-2.5-pro or anthropic/claude-3.7-sonnet"
+                      class="m3-text-input m3-mono-input"
+                    />
+                  </div>
+                </div>
+
+                <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+                  <app-ui-button
+                    variant="primary"
+                    size="sm"
+                    [disabled]="!quickModelId.trim()"
+                    (click)="saveQuickCloudModel()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">add_circle</mat-icon>
+                    <span>Add & Make Selectable</span>
+                  </app-ui-button>
+                </div>
+              </div>
+            </app-ui-container>
+
             <div class="model-row-between">
               <div>
                 <h3 class="model-title">Self-Hosted & Private Custom Endpoints</h3>
@@ -807,29 +867,12 @@ interface VaultProviderCard {
                     <p class="model-desc" style="margin-top:0;">{{ roleDef.description }}</p>
                     <div class="m3-field-group">
                       <label class="m3-field-label">Assigned Model</label>
-                      <select
-                        [ngModel]="getRoleModelId(roleDef.key)"
-                        (ngModelChange)="assignRole(roleDef.key, $event)"
-                        class="m3-select-input"
-                      >
-                        <optgroup label="Free Tier Text Models">
-                          @for (m of freeTextModels(); track m.id) {
-                            <option [value]="m.id">{{ m.name }} ({{ m.provider }})</option>
-                          }
-                        </optgroup>
-                        <optgroup label="Paid Tier Gemini 4 (Requires Billing Key)">
-                          @for (m of paidTextModels(); track m.id) {
-                            <option [value]="m.id">{{ m.name }}</option>
-                          }
-                        </optgroup>
-                        @if (modelService.customModels().length > 0) {
-                          <optgroup label="Custom Endpoints">
-                            @for (cm of modelService.customModels(); track cm.id) {
-                              <option [value]="cm.id">{{ cm.name }}</option>
-                            }
-                          </optgroup>
-                        }
-                      </select>
+                      <app-ui-model-picker
+                        label=""
+                        [modelId]="getRoleModelId(roleDef.key)"
+                        (modelIdChange)="assignRole(roleDef.key, $event)"
+                        [ariaLabel]="roleDef.title + ' assigned model'"
+                      ></app-ui-model-picker>
                     </div>
                   </div>
                 }
@@ -913,7 +956,10 @@ export class ModelsModalComponent {
   confirmDeleteId = signal<string | null>(null);
   customFormError = signal<string | null>(null);
   vaultNotice = signal<string | null>(null);
+  quickAddNotice = signal<string | null>(null);
   allowPollinationsFallback = signal<boolean>(true);
+  quickProvider = 'auto';
+  quickModelId = '';
 
   readonly freeCategoryFilters: { id: ModelCategory | 'all'; label: string }[] = [
     { id: 'all', label: 'All Free' },
@@ -1201,6 +1247,19 @@ export class ModelsModalComponent {
   confirmDeleteModel(id: string) {
     this.modelService.deleteCustomModel(id);
     this.confirmDeleteId.set(null);
+  }
+
+  saveQuickCloudModel() {
+    const raw = this.quickModelId.trim();
+    if (!raw) return;
+    const normalized = this.modelService.normalizeModelIdWithProvider(this.quickProvider, raw);
+    const created = this.modelService.addQuickModelById(this.quickProvider, raw);
+    this.quickModelId = '';
+    this.quickAddNotice.set(
+      created
+        ? `Added "${normalized}" to Custom Models. You can test it below or assign it to any writing tool.`
+        : `"${normalized}" is already available in your Curated or Custom model roster.`
+    );
   }
 
   saveNewCustomModel() {

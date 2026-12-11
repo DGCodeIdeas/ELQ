@@ -9,13 +9,15 @@ import { AiService } from '../../services/ai.service';
 import { BlockService } from '../../services/block.service';
 import { RagService } from '../../services/rag.service';
 import { VaultContextService } from '../../services/vault-context.service';
+import { ModelService } from '../../services/model.service';
+import { ModelPickerComponent } from '../ui';
 import { marked } from 'marked';
 
 @Component({
   selector: 'app-chat',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule, MatProgressBarModule, MatProgressSpinnerModule],
+  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule, MatProgressBarModule, MatProgressSpinnerModule, ModelPickerComponent],
   styles: [`
     :host {
       display: block;
@@ -445,6 +447,16 @@ import { marked } from 'marked';
             </div>
           </div>
 
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <app-ui-model-picker
+              label="Model"
+              [compact]="true"
+              [modelId]="modelService.taskRoles().chatModelId"
+              (modelIdChange)="onChatModelChange($event)"
+              ariaLabel="Chat assistant model"
+            ></app-ui-model-picker>
+          </div>
+
           <div class="chat-tabs no-scrollbar">
             <button
               type="button"
@@ -731,7 +743,12 @@ export class ChatComponent implements AfterViewChecked {
   private aiService = inject(AiService);
   blockService = inject(BlockService);
   ragService = inject(RagService);
+  modelService = inject(ModelService);
   private vaultContext = inject(VaultContextService);
+
+  onChatModelChange(newModelId: string) {
+    this.modelService.setTaskRole('chatModelId', newModelId);
+  }
 
   @Output() closeChat = new EventEmitter<void>();
 

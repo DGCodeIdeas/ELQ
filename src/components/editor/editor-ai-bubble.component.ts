@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject, signal, input, output, computed } from '@angular/core';
+import { AfterViewInit, Component, ChangeDetectionStrategy, ElementRef, OnDestroy, ViewChild, inject, signal, input, output, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -6,7 +6,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { AiService, Suggestion } from '../../services/ai.service';
 import { BlockService } from '../../services/block.service';
-import { SegmentedTabsComponent, UiSegmentedTab } from '../ui';
+import { ModelService } from '../../services/model.service';
+import { SegmentedTabsComponent, UiSegmentedTab, ModelPickerComponent } from '../ui';
 
 export type AssistTab = 'grammar' | 'style' | 'prompt';
 export type StylePreset = 'vivid' | 'concise' | 'dramatic' | 'poetic' | 'academic' | 'dialogue';
@@ -15,7 +16,7 @@ export type StylePreset = 'vivid' | 'concise' | 'dramatic' | 'poetic' | 'academi
   selector: 'app-editor-ai-bubble',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, SegmentedTabsComponent],
+  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, SegmentedTabsComponent, ModelPickerComponent],
   styles: [`
     .ai-bubble {
       position: fixed;
@@ -150,20 +151,29 @@ export type StylePreset = 'vivid' | 'concise' | 'dramatic' | 'poetic' | 'academi
     }
   `],
   template: `
-    <div class="ai-bubble" [style.top.px]="top()" [style.left.px]="adjustedLeft()">
+    <div #bubbleRoot class="ai-bubble" [style.top.px]="top()" [style.left.px]="adjustedLeft()">
       <div class="ai-bubble-header">
         <div class="ai-bubble-title-group">
           <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
-          <span>AI Content Assist</span>
+          <span>AI Assist</span>
           @if (selectedWordCount() > 0) {
             <span class="eloqui-mono" style="color: var(--ds-text-muted); font-weight: 500;">
-              · {{ selectedWordCount() }} words
+              · {{ selectedWordCount() }}w
             </span>
           }
         </div>
-        <button mat-icon-button type="button" (click)="close.emit()" title="Close" aria-label="Close AI Assist">
-          <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
-        </button>
+        <div style="display: flex; align-items: center; gap: 4px;">
+          <app-ui-model-picker
+            label=""
+            [compact]="true"
+            [modelId]="activeRoleModelId()"
+            (modelIdChange)="onBubbleModelChange($event)"
+            ariaLabel="AI Assist model"
+          ></app-ui-model-picker>
+          <button mat-icon-button type="button" (click)="close.emit()" title="Close" aria-label="Close AI Assist">
+            <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+          </button>
+        </div>
       </div>
 
       <div class="ai-bubble-tabs">
@@ -297,15 +307,33 @@ export type StylePreset = 'vivid' | 'concise' | 'dramatic' | 'poetic' | 'academi
     </div>
   `
 })
-export class EditorAiBubbleComponent {
+export class EditorAiBubbleComponent implements AfterViewInit, OnDestroy {
   aiService = inject(AiService);
   blockService = inject(BlockService);
+  modelService = inject(ModelService);
+
+  @ViewChild('bubbleRoot') bubbleRootEl?: ElementRef<HTMLDivElement>;
 
   text = input<string>('');
   contextBefore = input<string>('');
   contextAfter = input<string>('');
   top = input<number>(100);
   left = input<number>(100);
+
+  ngAfterViewInit() {
+    if (typeof document !== 'undefined' && this.bubbleRootEl?.nativeElement) {
+      const el = this.bubbleRootEl.nativeElement;
+      if (el.parentElement !== document.body) {
+        document.body.appendChild(el);
+      }
+    }
+  }
+
+  ngOnDestroy() {
+    if (this.bubbleRootEl?.nativeElement?.parentElement === document.body) {
+      this.bubbleRootEl.nativeElement.remove();
+    }
+  }
 
   close = output<void>();
   applyText = output<string>();
@@ -371,6 +399,20 @@ export class EditorAiBubbleComponent {
     if (tab === 'style') return this.styleResult();
     return this.generateResult();
   });
+
+  activeRoleModelId = computed(() => {
+    const roles = this.modelService.taskRoles();
+    const tab = this.activeTab();
+    if (tab === 'grammar') return roles.grammarModelId;
+    if (tab === 'style') return roles.paraphraseModelId;
+    return roles.draftingModelId;
+  });
+
+  onBubbleModelChange(newModelId: string) {
+    const tab = this.activeTab();
+    const key = tab === 'grammar' ? 'grammarModelId' : tab === 'style' ? 'paraphraseModelId' : 'draftingModelId';
+    this.modelService.setTaskRole(key, newModelId);
+  }
 
   setAssistTab(tab: string) {
     if (tab === 'grammar' || tab === 'style' || tab === 'prompt') {

@@ -18,8 +18,24 @@ app.use((req, res, next) => {
 });
 
 app.use('/api', apiRouter);
+app.use('/api', (req, res) => {
+  res.status(404).json({ ok: false, error: `Unknown API route: ${req.method} ${req.originalUrl}` });
+});
 app.use('/obml', obmlRouter);
 app.get(['/auth/callback', '/auth/callback/'], oauthCallbackHandler);
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    return res.status(400).json({ ok: false, error: 'Malformed JSON request body' });
+  }
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    return res.status(413).json({ ok: false, error: 'Request payload too large' });
+  }
+  const status = Number(err?.status || err?.statusCode || 500);
+  const safeStatus = (status === 403) ? 401 : ([502, 503, 504].includes(status) ? 500 : (status >= 400 && status < 600 ? status : 500));
+  return res.status(safeStatus).json({ ok: false, error: err?.message || 'Internal API error' });
+});
 
 try {
   const server = app.listen(3001, '127.0.0.1', () => {

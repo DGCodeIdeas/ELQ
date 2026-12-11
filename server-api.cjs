@@ -1,5 +1,5 @@
 const express = require('express');
-const { GoogleGenAI, HarmCategory, HarmBlockThreshold, Type } = require('@google/genai');
+const { GoogleGenAI, HarmCategory, HarmBlockThreshold, Type, ThinkingLevel } = require('@google/genai');
 
 const apiRouter = express.Router();
 apiRouter.use(express.json({ limit: '15mb' }));
@@ -113,6 +113,18 @@ function isGemini4Model(modelId) {
   return String(modelId || '').toLowerCase().startsWith('gemini-4-');
 }
 
+function isGemini3Or4TextModel(modelId) {
+  const lower = String(modelId || '').toLowerCase();
+  return (
+    (lower.startsWith('gemini-3') || lower.startsWith('gemini-4')) &&
+    !lower.includes('-tts') &&
+    !lower.includes('-image') &&
+    !lower.includes('transcribe') &&
+    !lower.includes('embedding') &&
+    !lower.includes('omni')
+  );
+}
+
 function sanitizeGeminiConfig(modelId, rawConfig = {}) {
   const config = { ...rawConfig };
   if (isGemini4Model(modelId)) {
@@ -125,12 +137,25 @@ function sanitizeGeminiConfig(modelId, rawConfig = {}) {
       config.thinkingConfig = restThinking;
     }
   }
+  if (config.thinkingConfig && 'thinkingLevel' in config.thinkingConfig && !isGemini3Or4TextModel(modelId)) {
+    const { thinkingLevel, ...restThinking } = config.thinkingConfig;
+    if (Object.keys(restThinking).length > 0) {
+      config.thinkingConfig = restThinking;
+    } else {
+      delete config.thinkingConfig;
+    }
+  }
   return config;
 }
+
+const PROHIBITED_LEGACY_GEMINI_REGEX = /^gemini-(1\.0|1\.5|2\.0|pro$|pro-vision)/;
 
 function resolveGeminiModel(modelId) {
   const raw = (modelId || '').trim();
   const normalized = raw.toLowerCase();
+  if (!normalized || PROHIBITED_LEGACY_GEMINI_REGEX.test(normalized)) {
+    return DEFAULT_GEMINI_MODEL;
+  }
   if (ACTIVE_GEMINI_TEXT_MODELS.has(normalized)) {
     return normalized;
   }
@@ -146,6 +171,15 @@ function resolveGeminiModel(modelId) {
   ) {
     return normalized;
   }
+  // Allow any non-deprecated Gemini / Gemma / Lyria / Genie model ID explicitly requested by user
+  if (
+    normalized.startsWith('gemini-') ||
+    normalized.startsWith('gemma-') ||
+    normalized.startsWith('lyria-') ||
+    normalized === 'genie-4'
+  ) {
+    return raw;
+  }
   if (normalized.includes('4-neon')) return 'gemini-4-neon';
   if (normalized.includes('4-carbon')) return 'gemini-4-carbon';
   if (normalized.includes('4-argon')) return 'gemini-4-argon';
@@ -159,18 +193,46 @@ function resolveGeminiModel(modelId) {
   if (normalized.includes('3.6-flash')) return 'gemini-3.6-flash';
   if (normalized.includes('3.5-flash-lite')) return 'gemini-3.5-flash-lite';
   if (normalized.includes('3.5-flash')) return 'gemini-3.5-flash';
+  if (normalized.includes('2.5-pro')) return 'gemini-2.5-pro';
   if (normalized.includes('2.5-flash')) return 'gemini-2.5-flash';
   if (normalized.includes('flash-lite') || normalized.includes('3.1')) return 'gemini-3.1-flash-lite';
   return DEFAULT_GEMINI_MODEL;
 }
 
+const NON_GEMINI_EXACT_SLUGS = new Set([
+  'llama-3.3-70b-versatile',
+  'llama-3.1-8b-instant',
+  'deepseek-r1-distill-llama-70b',
+  'qwen-2.5-32b',
+  'mixtral-8x7b-32768',
+  'gemma2-9b-it'
+]);
+
 function isGeminiTarget(modelId, customModel) {
   if (customModel && customModel.endpointUrl && String(customModel.endpointUrl).trim()) {
     return false;
   }
-  const lower = String(modelId || '').toLowerCase();
+  const effectiveId = (customModel && !customModel.endpointUrl && customModel.name) ? customModel.name : modelId;
+  const lower = String(effectiveId || '').toLowerCase().trim();
   if (!lower) return true;
-  if (lower.startsWith('pollinations-') || lower.includes('/')) return false;
+  if (
+    lower.startsWith('pollinations-') ||
+    lower.startsWith('openrouter:') ||
+    lower.startsWith('openrouter/') ||
+    lower.startsWith('groq:') ||
+    lower.includes('groq') ||
+    lower.startsWith('cerebras') ||
+    lower.startsWith('github:') ||
+    lower.startsWith('mistral-api:') ||
+    lower.startsWith('cohere:') ||
+    lower.startsWith('hf:') ||
+    lower.startsWith('together:') ||
+    lower.includes(':free') ||
+    lower.includes('/') ||
+    NON_GEMINI_EXACT_SLUGS.has(lower)
+  ) {
+    return false;
+  }
   return (
     lower.startsWith('gemini') ||
     lower.startsWith('lyria-') ||
@@ -357,7 +419,7 @@ function getPollinationsCooldownRemainingSec() {
 }
 
 // Failover across verified active Gemini models when a specific candidate hits 404/429/503
-async function generateContentWithFailover(client, options, preferredModel = DEFAULT_GEMINI_MODEL, allowFailover = true, timeoutMs = 22000) {
+async function generateContentWithFailover(client, options, preferredModel = DEFAULT_GEMINI_MODEL, allowFailover = true, timeoutMs = 14000) {
   const models = getGeminiCandidates(preferredModel, allowFailover);
   const attemptsPerModel = models.length === 1 ? 2 : 1;
   let lastErr = null;
@@ -501,12 +563,17 @@ async function executeUnifiedModelPrompt({
   tools = undefined,
   allowPollinationsFallback = true,
   allowGeminiFailover = true,
-  messagesOverride = null
+  messagesOverride = null,
+  thinkingLevel = undefined
 }) {
-  const normalizedId = (modelId || '').toLowerCase();
+  const effectiveModelId = (customModel && !customModel.endpointUrl && customModel.name)
+    ? String(customModel.name).trim()
+    : String(modelId || DEFAULT_GEMINI_MODEL).trim();
+  const effectiveKey = (customModel && customModel.apiKey) ? customModel.apiKey : customKey;
+  const normalizedId = effectiveModelId.toLowerCase();
 
   // 1. Custom / Local Endpoint (Ollama, LM Studio, vLLM, private HTTP)
-  if (customModel && customModel.endpointUrl) {
+  if (customModel && customModel.endpointUrl && String(customModel.endpointUrl).trim()) {
     try {
       let endpoint = customModel.endpointUrl.trim();
       if (customModel.providerType === 'ollama') {
@@ -520,7 +587,7 @@ async function executeUnifiedModelPrompt({
       return await callOpenAiCompatibleChat({
         providerLabel: 'Custom Node',
         endpointUrl: endpoint,
-        apiKey: customModel.apiKey || customKey || '',
+        apiKey: effectiveKey || '',
         modelName: customModel.name || 'default',
         prompt,
         systemInstruction: customModel.systemPrompt || systemInstruction,
@@ -632,13 +699,13 @@ async function executeUnifiedModelPrompt({
     'gemma2-9b-it'
   ];
   if (normalizedId.startsWith('groq:') || normalizedId.includes('groq') || groqKnownModels.includes(normalizedId)) {
-    const groqKey = (customKey && customKey.trim()) || process.env.GROQ_API_KEY;
+    const groqKey = (effectiveKey && effectiveKey.trim()) || process.env.GROQ_API_KEY;
     if (!groqKey) {
       const err = new Error('Groq API key not configured. Add a free key (console.groq.com/keys) in Free Key Vault.');
       err.status = 401;
       throw err;
     }
-    const groqModel = modelId.startsWith('groq:') ? modelId.slice(5) : modelId;
+    const groqModel = effectiveModelId.toLowerCase().startsWith('groq:') ? effectiveModelId.slice(5) : effectiveModelId;
     return await callOpenAiCompatibleChat({
       providerLabel: 'Groq Cloud',
       endpointUrl: 'https://api.groq.com/openai/v1/chat/completions',
@@ -653,43 +720,131 @@ async function executeUnifiedModelPrompt({
     });
   }
 
-  // 4. OpenRouter Free Tier (:free Community Models & openrouter/free)
-  if (normalizedId.startsWith('openrouter/') || normalizedId.includes(':free') || normalizedId.startsWith('openrouter:')) {
-    const orKey = (customKey && customKey.trim()) || process.env.OPENROUTER_API_KEY;
-    if (!orKey) {
-      const err = new Error('OpenRouter API key not configured. Add a free key (openrouter.ai/keys) in Free Key Vault.');
+  // 4. GitHub Models Free Inference (github:*)
+  if (normalizedId.startsWith('github:')) {
+    const ghKey = (effectiveKey && effectiveKey.trim()) || process.env.GITHUB_MODELS_TOKEN || process.env.GITHUB_TOKEN;
+    if (!ghKey) {
+      const err = new Error('GitHub PAT not configured. Add a free GitHub personal access token with models:read scope in Free Key Vault.');
       err.status = 401;
       throw err;
     }
-    const orModel = modelId.startsWith('openrouter:') ? modelId.slice(11) : modelId;
+    const ghModel = effectiveModelId.slice(7);
     return await callOpenAiCompatibleChat({
-      providerLabel: 'OpenRouter Free',
-      endpointUrl: 'https://openrouter.ai/api/v1/chat/completions',
-      apiKey: orKey,
-      modelName: orModel,
+      providerLabel: 'GitHub Models',
+      endpointUrl: 'https://models.inference.ai.azure.com/chat/completions',
+      apiKey: ghKey,
+      modelName: ghModel,
       prompt,
       systemInstruction,
       temperature,
       maxTokens,
-      extraHeaders: {
-        'HTTP-Referer': 'https://eloqui.studio',
-        'X-Title': 'Eloqui AI Studio'
-      },
+      timeoutMs: 16000,
+      messagesOverride
+    });
+  }
+
+  // 5. Mistral La Plateforme Free Tier (mistral-api:*)
+  if (normalizedId.startsWith('mistral-api:')) {
+    const mistralKey = (effectiveKey && effectiveKey.trim()) || process.env.MISTRAL_API_KEY;
+    if (!mistralKey) {
+      const err = new Error('Mistral API key not configured. Create a free Experiment tier key at console.mistral.ai in Free Key Vault.');
+      err.status = 401;
+      throw err;
+    }
+    const mistralModel = effectiveModelId.slice(12);
+    return await callOpenAiCompatibleChat({
+      providerLabel: 'Mistral La Plateforme',
+      endpointUrl: 'https://api.mistral.ai/v1/chat/completions',
+      apiKey: mistralKey,
+      modelName: mistralModel,
+      prompt,
+      systemInstruction,
+      temperature,
+      maxTokens,
+      timeoutMs: 15000,
+      messagesOverride
+    });
+  }
+
+  // 6. Cohere Trial API (cohere:*)
+  if (normalizedId.startsWith('cohere:')) {
+    const cohereKey = (effectiveKey && effectiveKey.trim()) || process.env.COHERE_API_KEY;
+    if (!cohereKey) {
+      const err = new Error('Cohere Trial API key not configured. Add a free trial key (dashboard.cohere.com) in Free Key Vault.');
+      err.status = 401;
+      throw err;
+    }
+    const cohereModel = effectiveModelId.slice(7);
+    return await callOpenAiCompatibleChat({
+      providerLabel: 'Cohere Trial',
+      endpointUrl: 'https://api.cohere.ai/compatibility/v1/chat/completions',
+      apiKey: cohereKey,
+      modelName: cohereModel,
+      prompt,
+      systemInstruction,
+      temperature,
+      maxTokens,
+      timeoutMs: 16000,
+      messagesOverride
+    });
+  }
+
+  // 7. Hugging Face Inference Router (hf:*)
+  if (normalizedId.startsWith('hf:')) {
+    const hfKey = (effectiveKey && effectiveKey.trim()) || process.env.HF_TOKEN;
+    if (!hfKey) {
+      const err = new Error('Hugging Face token (HF_TOKEN) not configured. Add a token with Inference Providers credit at huggingface.co/settings/tokens.');
+      err.status = 401;
+      throw err;
+    }
+    const hfModel = effectiveModelId.slice(3);
+    return await callOpenAiCompatibleChat({
+      providerLabel: 'Hugging Face Router',
+      endpointUrl: 'https://router.huggingface.co/v1/chat/completions',
+      apiKey: hfKey,
+      modelName: hfModel,
+      prompt,
+      systemInstruction,
+      temperature,
+      maxTokens,
       timeoutMs: 18000,
       messagesOverride
     });
   }
 
-  // 5. Cerebras Wafer-Scale Cloud
+  // 8. Together AI (together:*)
+  if (normalizedId.startsWith('together:')) {
+    const togetherKey = (effectiveKey && effectiveKey.trim()) || process.env.TOGETHER_API_KEY;
+    if (!togetherKey) {
+      const err = new Error('Together AI key not configured. Add your API key (api.together.ai) in Free Key Vault.');
+      err.status = 401;
+      throw err;
+    }
+    const togetherModel = effectiveModelId.slice(9);
+    return await callOpenAiCompatibleChat({
+      providerLabel: 'Together AI',
+      endpointUrl: 'https://api.together.xyz/v1/chat/completions',
+      apiKey: togetherKey,
+      modelName: togetherModel,
+      prompt,
+      systemInstruction,
+      temperature,
+      maxTokens,
+      timeoutMs: 16000,
+      messagesOverride
+    });
+  }
+
+  // 9. Cerebras Wafer-Scale Cloud
   if (normalizedId.startsWith('cerebras')) {
-    const cerebrasKey = (customKey && customKey.trim()) || process.env.CEREBRAS_API_KEY;
+    const cerebrasKey = (effectiveKey && effectiveKey.trim()) || process.env.CEREBRAS_API_KEY;
     if (!cerebrasKey) {
       const err = new Error('Cerebras API key not configured. Add a key (cloud.cerebras.ai) in Free Key Vault.');
       err.status = 401;
       throw err;
     }
     let cModel = 'llama3.1-8b';
-    if (normalizedId.startsWith('cerebras:')) cModel = modelId.slice(9);
+    if (normalizedId.startsWith('cerebras:')) cModel = effectiveModelId.slice(9);
     else if (normalizedId.includes('gpt-oss-120b')) cModel = 'gpt-oss-120b';
     else if (normalizedId.includes('qwen')) cModel = 'qwen-3-32b';
     else if (normalizedId.includes('70b')) cModel = 'llama-3.3-70b';
@@ -708,124 +863,41 @@ async function executeUnifiedModelPrompt({
     });
   }
 
-  // 6. GitHub Models Free Inference (github:*)
-  if (normalizedId.startsWith('github:')) {
-    const ghKey = (customKey && customKey.trim()) || process.env.GITHUB_MODELS_TOKEN || process.env.GITHUB_TOKEN;
-    if (!ghKey) {
-      const err = new Error('GitHub PAT not configured. Add a free GitHub personal access token with models:read scope in Free Key Vault.');
+  // 10. OpenRouter (openrouter:*, :free, or any org/model slug)
+  if (
+    normalizedId.startsWith('openrouter/') ||
+    normalizedId.startsWith('openrouter:') ||
+    normalizedId.includes(':free') ||
+    normalizedId.includes('/')
+  ) {
+    const orKey = (effectiveKey && effectiveKey.trim()) || process.env.OPENROUTER_API_KEY;
+    if (!orKey) {
+      const err = new Error('OpenRouter API key not configured. Add a free or paid key (openrouter.ai/keys) in Free Key Vault.');
       err.status = 401;
       throw err;
     }
-    const ghModel = modelId.slice(7);
+    const orModel = effectiveModelId.toLowerCase().startsWith('openrouter:') ? effectiveModelId.slice(11) : effectiveModelId;
     return await callOpenAiCompatibleChat({
-      providerLabel: 'GitHub Models',
-      endpointUrl: 'https://models.inference.ai.azure.com/chat/completions',
-      apiKey: ghKey,
-      modelName: ghModel,
+      providerLabel: 'OpenRouter',
+      endpointUrl: 'https://openrouter.ai/api/v1/chat/completions',
+      apiKey: orKey,
+      modelName: orModel,
       prompt,
       systemInstruction,
       temperature,
       maxTokens,
-      timeoutMs: 16000,
-      messagesOverride
-    });
-  }
-
-  // 7. Mistral La Plateforme Free Tier (mistral-api:*)
-  if (normalizedId.startsWith('mistral-api:')) {
-    const mistralKey = (customKey && customKey.trim()) || process.env.MISTRAL_API_KEY;
-    if (!mistralKey) {
-      const err = new Error('Mistral API key not configured. Create a free Experiment tier key at console.mistral.ai in Free Key Vault.');
-      err.status = 401;
-      throw err;
-    }
-    const mistralModel = modelId.slice(12);
-    return await callOpenAiCompatibleChat({
-      providerLabel: 'Mistral La Plateforme',
-      endpointUrl: 'https://api.mistral.ai/v1/chat/completions',
-      apiKey: mistralKey,
-      modelName: mistralModel,
-      prompt,
-      systemInstruction,
-      temperature,
-      maxTokens,
-      timeoutMs: 15000,
-      messagesOverride
-    });
-  }
-
-  // 8. Cohere Trial API (cohere:*)
-  if (normalizedId.startsWith('cohere:')) {
-    const cohereKey = (customKey && customKey.trim()) || process.env.COHERE_API_KEY;
-    if (!cohereKey) {
-      const err = new Error('Cohere Trial API key not configured. Add a free trial key (dashboard.cohere.com) in Free Key Vault.');
-      err.status = 401;
-      throw err;
-    }
-    const cohereModel = modelId.slice(7);
-    return await callOpenAiCompatibleChat({
-      providerLabel: 'Cohere Trial',
-      endpointUrl: 'https://api.cohere.ai/compatibility/v1/chat/completions',
-      apiKey: cohereKey,
-      modelName: cohereModel,
-      prompt,
-      systemInstruction,
-      temperature,
-      maxTokens,
-      timeoutMs: 16000,
-      messagesOverride
-    });
-  }
-
-  // 9. Hugging Face Inference Router (hf:*)
-  if (normalizedId.startsWith('hf:')) {
-    const hfKey = (customKey && customKey.trim()) || process.env.HF_TOKEN;
-    if (!hfKey) {
-      const err = new Error('Hugging Face token (HF_TOKEN) not configured. Add a token with Inference Providers credit at huggingface.co/settings/tokens.');
-      err.status = 401;
-      throw err;
-    }
-    const hfModel = modelId.slice(3);
-    return await callOpenAiCompatibleChat({
-      providerLabel: 'Hugging Face Router',
-      endpointUrl: 'https://router.huggingface.co/v1/chat/completions',
-      apiKey: hfKey,
-      modelName: hfModel,
-      prompt,
-      systemInstruction,
-      temperature,
-      maxTokens,
+      extraHeaders: {
+        'HTTP-Referer': 'https://eloqui.studio',
+        'X-Title': 'Eloqui AI Studio'
+      },
       timeoutMs: 18000,
       messagesOverride
     });
   }
 
-  // 10. Together AI (together:*)
-  if (normalizedId.startsWith('together:')) {
-    const togetherKey = (customKey && customKey.trim()) || process.env.TOGETHER_API_KEY;
-    if (!togetherKey) {
-      const err = new Error('Together AI key not configured. Add your API key (api.together.ai) in Free Key Vault.');
-      err.status = 401;
-      throw err;
-    }
-    const togetherModel = modelId.slice(9);
-    return await callOpenAiCompatibleChat({
-      providerLabel: 'Together AI',
-      endpointUrl: 'https://api.together.xyz/v1/chat/completions',
-      apiKey: togetherKey,
-      modelName: togetherModel,
-      prompt,
-      systemInstruction,
-      temperature,
-      maxTokens,
-      timeoutMs: 16000,
-      messagesOverride
-    });
-  }
-
   // 11. Google AI Studio (Active Gemini Models)
-  const client = getGenAIClient(customKey);
-  const geminiModel = resolveGeminiModel(modelId);
+  const client = getGenAIClient(effectiveKey);
+  const geminiModel = resolveGeminiModel(effectiveModelId);
   const contents = messagesOverride
     ? messagesOverride.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content || '') }] }))
     : prompt;
@@ -833,6 +905,9 @@ async function executeUnifiedModelPrompt({
     temperature,
     safetySettings: getSafetySettings(isUncensored)
   };
+  if (thinkingLevel) {
+    rawConfig.thinkingConfig = { thinkingLevel };
+  }
   if (systemInstruction) {
     rawConfig.systemInstruction = systemInstruction;
   }
@@ -851,7 +926,7 @@ async function executeUnifiedModelPrompt({
   return {
     text,
     providerUsed: 'Google AI Studio',
-    modelUsed: geminiModel,
+    modelUsed: response.modelUsed || geminiModel,
     rawResponse: response
   };
 }
@@ -1248,7 +1323,7 @@ apiRouter.post('/ai/test-model', async (req, res) => {
     customKey,
     allowPollinationsFallback = true,
     allowGeminiFailover = false
-  } = req.body;
+  } = req.body || {};
   const start = Date.now();
 
   try {
@@ -1261,7 +1336,8 @@ apiRouter.post('/ai/test-model', async (req, res) => {
       customKey,
       customModel,
       allowPollinationsFallback,
-      allowGeminiFailover
+      allowGeminiFailover,
+      thinkingLevel: ThinkingLevel.LOW
     });
 
     const latencyMs = Math.max(1, Date.now() - start);
@@ -1293,7 +1369,7 @@ apiRouter.post('/ai/test-model', async (req, res) => {
 
 // Text Generation / Transformations
 apiRouter.post('/ai/generate', async (req, res) => {
-  const { prompt, context, mode = 'fast', isDocUncensored = false, customKey, modelId = DEFAULT_GEMINI_MODEL, customModel } = req.body;
+  const { prompt, context, mode = 'fast', isDocUncensored = false, customKey, modelId = DEFAULT_GEMINI_MODEL, customModel } = req.body || {};
   const isUncensoredEffective = isDocUncensored || mode === 'uncensored' || mode === 'unfiltered';
 
   let temperature = isUncensoredEffective ? 0.85 : 0.7;
@@ -1387,10 +1463,11 @@ Output Format:
       isUncensored: isUncensoredEffective,
       customKey,
       customModel,
-      tools
+      tools,
+      thinkingLevel: mode === 'fast' || mode === 'dictionary' ? ThinkingLevel.LOW : undefined
     });
 
-    return res.json({ text: result.text || '', provider: result.providerUsed });
+    return res.json({ text: result.text || '', provider: result.providerUsed, modelUsed: result.modelUsed || modelId });
   } catch (err) {
     if (mode === 'search') {
       try {
@@ -1439,7 +1516,7 @@ Output Format:
 
 // Chat with streaming support
 apiRouter.post('/ai/chat', async (req, res) => {
-  const { history = [], message, docContext, mode = 'chapter', isUncensored = false, customKey, modelId = DEFAULT_GEMINI_MODEL, customModel, stream = true } = req.body;
+  const { history = [], message, docContext, mode = 'chapter', isUncensored = false, customKey, modelId = DEFAULT_GEMINI_MODEL, customModel, stream = true } = req.body || {};
 
   let systemInstruction = 'You are Eloqui, a world-class literary editor and writing companion. Help the author draft, refine, critique, and structure their manuscript with elegance, precision, and respect for their creative voice.';
   if (isUncensored || mode === 'uncensored' || mode === 'unfiltered') {
@@ -1587,7 +1664,7 @@ apiRouter.post('/ai/chat', async (req, res) => {
 
 // Linguix Quality / Grammar Review
 apiRouter.post('/ai/review', async (req, res) => {
-  const { text, customKey, modelId = DEFAULT_GEMINI_MODEL, customModel } = req.body;
+  const { text, customKey, modelId = DEFAULT_GEMINI_MODEL, customModel } = req.body || {};
   if (!text || text.trim().length < 5) {
     return res.json({ suggestions: [], score: 100 });
   }
@@ -1627,6 +1704,7 @@ Text to inspect:
           config: {
             responseMimeType: 'application/json',
             responseSchema: schema,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             safetySettings: getSafetySettings(true)
           }
         },
@@ -1640,7 +1718,7 @@ Text to inspect:
           ? parsedSuggestions.suggestions
           : [];
       const score = Math.max(45, Math.min(100, Math.round(100 - suggestions.length * 7)));
-      return res.json({ suggestions, score, modelUsed: geminiModel });
+      return res.json({ suggestions, score, modelUsed: response.modelUsed || geminiModel });
     } catch (err) {
       const cleanErr = formatAiError(err);
       console.error('AI review failed:', cleanErr);
@@ -1692,7 +1770,7 @@ apiRouter.post('/ai/paraphrase', async (req, res) => {
     customKey,
     modelId = DEFAULT_GEMINI_MODEL,
     customModel
-  } = req.body;
+  } = req.body || {};
 
   if (!text || !text.trim()) {
     return res.json({ alternatives: [] });
@@ -1810,6 +1888,7 @@ Provide 4-5 nuanced, natural alternatives or evocative synonyms that fit perfect
             responseMimeType: 'application/json',
             responseSchema: schema,
             temperature: detectedType === 'word' ? 0.4 : 0.7,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             safetySettings: getSafetySettings(isMature)
           }
         },
@@ -1825,7 +1904,7 @@ Provide 4-5 nuanced, natural alternatives or evocative synonyms that fit perfect
             documentType,
             style,
             alternatives,
-            modelUsed: geminiModel
+            modelUsed: response.modelUsed || geminiModel
           });
         }
       }
@@ -1910,7 +1989,7 @@ async function generateEmbeddingVector(text, customKey, preferredModel = 'gemini
 // Embeddings for RAG
 apiRouter.post('/ai/embed', async (req, res) => {
   try {
-    const { text, customKey, modelId } = req.body;
+    const { text, customKey, modelId } = req.body || {};
     if (!text || !text.trim()) {
       return res.json({ embedding: [], dimensions: 0 });
     }
@@ -1940,7 +2019,7 @@ apiRouter.post('/ai/tts', async (req, res) => {
     style = 'Clear, natural literary narrator',
     dialogueMode = false,
     customKey
-  } = req.body;
+  } = req.body || {};
 
   const cleanText = String(text || '').trim().slice(0, 3000);
   if (!cleanText) {
@@ -2202,7 +2281,7 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
     customKey,
     customModel,
     allowPollinationsFallback = true
-  } = req.body;
+  } = req.body || {};
 
   const suiteStart = Date.now();
   const checks = [];
@@ -2490,7 +2569,8 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
           customKey,
           customModel,
           allowPollinationsFallback,
-          allowGeminiFailover: false
+          allowGeminiFailover: false,
+          thinkingLevel: ThinkingLevel.LOW
         });
         const parsed = parseJsonPayloadLoose(r.text);
         if (!Array.isArray(parsed) || parsed.length === 0 || !parsed[0]?.original || !parsed[0]?.suggestion) {
@@ -2514,7 +2594,8 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
             customKey,
             customModel,
             allowPollinationsFallback,
-            allowGeminiFailover: false
+            allowGeminiFailover: false,
+            thinkingLevel: ThinkingLevel.LOW
           });
           const parsed = parseJsonPayloadLoose(r.text);
           if (!parsed || !Array.isArray(parsed.alternatives) || parsed.alternatives.length < 2 || !parsed.alternatives[0]?.text) {
@@ -2537,7 +2618,8 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
             customKey,
             customModel,
             allowPollinationsFallback,
-            allowGeminiFailover: false
+            allowGeminiFailover: false,
+            thinkingLevel: ThinkingLevel.LOW
           });
           const clean = String(r.text || '').trim();
           if (clean.length < 25) {
@@ -3249,7 +3331,7 @@ function getS3SigningKey(key, dateStamp, regionName, serviceName) {
 // 2. GitHub Remote Upload (Repo or Gist)
 apiRouter.post('/backup/remote/github', async (req, res) => {
   try {
-    const { token, owner, repo, branch = 'main', path = 'backups', filename, content, commitMessage, isGist, gistId, description } = req.body;
+    const { token, owner, repo, branch = 'main', path = 'backups', filename, content, commitMessage, isGist, gistId, description } = req.body || {};
     if (!token) return res.status(400).json({ ok: false, error: 'GitHub token required' });
     if (!filename || content === undefined) return res.status(400).json({ ok: false, error: 'Filename and content required' });
 
@@ -3367,7 +3449,7 @@ apiRouter.post('/backup/remote/github', async (req, res) => {
 // 3. S3 / S3-Compatible Remote Upload
 apiRouter.post('/backup/remote/s3', async (req, res) => {
   try {
-    const { endpoint, region = 'us-east-1', bucket, accessKeyId, secretAccessKey, prefix = 'eloqui-backups', filename, content, isBase64, contentType = 'application/json' } = req.body;
+    const { endpoint, region = 'us-east-1', bucket, accessKeyId, secretAccessKey, prefix = 'eloqui-backups', filename, content, isBase64, contentType = 'application/json' } = req.body || {};
     if (!bucket || !accessKeyId || !secretAccessKey || !filename) {
       return res.status(400).json({ ok: false, error: 'Missing required S3 credentials, bucket, or filename' });
     }
@@ -3431,7 +3513,7 @@ apiRouter.post('/backup/remote/s3', async (req, res) => {
 // 4. WebDAV / Nextcloud Remote Upload
 apiRouter.post('/backup/remote/webdav', async (req, res) => {
   try {
-    const { serverUrl, username, password, token, path = 'Backups/Eloqui', filename, content, isBase64, contentType = 'application/octet-stream' } = req.body;
+    const { serverUrl, username, password, token, path = 'Backups/Eloqui', filename, content, isBase64, contentType = 'application/octet-stream' } = req.body || {};
     if (!serverUrl || !filename) {
       return res.status(400).json({ ok: false, error: 'Server URL and filename are required' });
     }
@@ -3490,7 +3572,7 @@ apiRouter.post('/backup/remote/webdav', async (req, res) => {
 // 5. Custom Webhook Remote Upload
 apiRouter.post('/backup/remote/webhook', async (req, res) => {
   try {
-    const { endpointUrl, method = 'POST', headers = {}, secret, payload, filename } = req.body;
+    const { endpointUrl, method = 'POST', headers = {}, secret, payload, filename } = req.body || {};
     if (!endpointUrl) return res.status(400).json({ ok: false, error: 'Endpoint URL required' });
 
     const bodyString = typeof payload === 'string' ? payload : JSON.stringify(payload);
@@ -4156,11 +4238,11 @@ apiRouter.post('/ai/content-assist', async (req, res) => {
       customKey = '',
       modelId = DEFAULT_GEMINI_MODEL,
       customModel = null
-    } = req.body;
+    } = req.body || {};
 
     const useUnifiedNonGemini = !isGeminiTarget(modelId, customModel);
 
-    const runAssistCompletion = async (userPrompt, systemInstruction, temperature, expectJson) => {
+    const runAssistCompletion = async (userPrompt, systemInstruction, temperature, expectJson, fastThinking = false) => {
       if (useUnifiedNonGemini) {
         const result = await executeUnifiedModelPrompt({
           modelId,
@@ -4169,7 +4251,8 @@ apiRouter.post('/ai/content-assist', async (req, res) => {
           temperature,
           isUncensored,
           customKey,
-          customModel
+          customModel,
+          thinkingLevel: fastThinking ? ThinkingLevel.LOW : undefined
         });
         return result.text || '';
       }
@@ -4183,6 +4266,9 @@ apiRouter.post('/ai/content-assist', async (req, res) => {
       };
       if (expectJson) {
         config.responseMimeType = 'application/json';
+      }
+      if (fastThinking) {
+        config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
       }
       const aiResponse = await generateContentWithFailover(
         client,
@@ -4228,7 +4314,7 @@ Context after: "${contextAfter.slice(0, 300)}"
 
 Analyze the target text, correct all errors, and output JSON.`;
 
-      const rawText = (await runAssistCompletion(userPrompt, systemInstruction, 0.2, true)).trim() || '{}';
+      const rawText = (await runAssistCompletion(userPrompt, systemInstruction, 0.2, true, true)).trim() || '{}';
       const parsed = parseJsonPayloadLoose(rawText);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         return res.json({
@@ -4279,7 +4365,7 @@ Context after: "${contextAfter.slice(0, 300)}"
 
 Apply ${stylePreset.toUpperCase()} style enhancement.`;
 
-      const rawText = (await runAssistCompletion(userPrompt, systemInstruction, 0.7, true)).trim() || '{}';
+      const rawText = (await runAssistCompletion(userPrompt, systemInstruction, 0.7, true, true)).trim() || '{}';
       const parsed = parseJsonPayloadLoose(rawText);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         return res.json({
@@ -4334,6 +4420,16 @@ Write the prose now:`;
     const status = getHttpStatusFromError(err);
     return res.status(status >= 400 ? status : 502).json({ ok: false, error: cleanErr || 'AI Content Assist failed' });
   }
+});
+
+// Router-level JSON error safeguard
+apiRouter.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = getHttpStatusFromError(err) || err?.status || 500;
+  return res.status(status >= 400 && status < 600 ? status : 500).json({
+    ok: false,
+    error: formatAiError(err) || 'API route error'
+  });
 });
 
 module.exports = {
