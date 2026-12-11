@@ -4,6 +4,26 @@ const { GoogleGenAI, HarmCategory, HarmBlockThreshold, Type } = require('@google
 const apiRouter = express.Router();
 apiRouter.use(express.json({ limit: '15mb' }));
 
+// Cloud Run nginx intercepts 403, 502, 503, and 504 on upstream responses (`proxy_intercept_errors on`)
+// and replaces their JSON error bodies with HTTP 200 HTML (/forbidden.html, /warmup.html).
+// Remap those statuses on JSON API routes so structured error JSON always reaches the browser intact.
+apiRouter.use((req, res, next) => {
+  const originalStatus = res.status.bind(res);
+  res.status = (code) => {
+    const numeric = Number(code);
+    if (numeric === 403) {
+      res.setHeader('X-Upstream-Status', '403');
+      return originalStatus(401);
+    }
+    if (numeric === 502 || numeric === 503 || numeric === 504) {
+      res.setHeader('X-Upstream-Status', String(numeric));
+      return originalStatus(500);
+    }
+    return originalStatus(code);
+  };
+  next();
+});
+
 function getGenAIClient(customKey, apiVersion) {
   const apiKey = (customKey && customKey.trim()) || process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -64,7 +84,13 @@ const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
 
 const ACTIVE_GEMINI_TEXT_MODELS = new Set([
   'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.7-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
   'gemini-4-neon',
   'gemini-4-carbon',
   'gemini-4-argon'
@@ -128,6 +154,12 @@ function resolveGeminiModel(modelId) {
   if (normalized.includes('3.8-flash-lite-tts') || normalized.includes('tts')) return 'gemini-3.8-flash-lite-tts';
   if (normalized.includes('3.5-transcribe') || normalized.includes('transcribe')) return 'gemini-3.5-transcribe';
   if (normalized.includes('embedding')) return 'gemini-embedding-2';
+  if (normalized.includes('3.8-flash')) return 'gemini-3.8-flash';
+  if (normalized.includes('3.7-flash')) return 'gemini-3.7-flash';
+  if (normalized.includes('3.6-flash')) return 'gemini-3.6-flash';
+  if (normalized.includes('3.5-flash-lite')) return 'gemini-3.5-flash-lite';
+  if (normalized.includes('3.5-flash')) return 'gemini-3.5-flash';
+  if (normalized.includes('2.5-flash')) return 'gemini-2.5-flash';
   if (normalized.includes('flash-lite') || normalized.includes('3.1')) return 'gemini-3.1-flash-lite';
   return DEFAULT_GEMINI_MODEL;
 }
@@ -162,7 +194,14 @@ function extractSearchSourcesMarkdown(response) {
   return lines.length > 0 ? `\n\n### Sources\n${lines.join('\n')}` : '';
 }
 
-const GEMINI_FAILOVER_ORDER = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+const GEMINI_FAILOVER_ORDER = [
+  'gemini-4-hydrogen',
+  'gemini-3.6-flash',
+  'gemini-2.5-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite'
+];
 
 function formatAiError(err) {
   if (!err) return 'AI request failed';
@@ -320,10 +359,11 @@ function getPollinationsCooldownRemainingSec() {
 // Failover across verified active Gemini models when a specific candidate hits 404/429/503
 async function generateContentWithFailover(client, options, preferredModel = DEFAULT_GEMINI_MODEL, allowFailover = true, timeoutMs = 22000) {
   const models = getGeminiCandidates(preferredModel, allowFailover);
+  const attemptsPerModel = models.length === 1 ? 2 : 1;
   let lastErr = null;
   for (const model of models) {
     const baseConfig = options?.config ? sanitizeGeminiConfig(model, options.config) : {};
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < attemptsPerModel; attempt++) {
       const controller = new AbortController();
       let timerId;
       try {
@@ -342,13 +382,16 @@ async function generateContentWithFailover(client, options, preferredModel = DEF
         });
         const result = await Promise.race([callPromise, timeoutPromise]);
         clearTimeout(timerId);
+        if (result && typeof result === 'object') {
+          result.modelUsed = model;
+        }
         return result;
       } catch (err) {
         clearTimeout(timerId);
         lastErr = err;
         const status = getHttpStatusFromError(err);
-        if (attempt === 0 && [500, 502, 503, 504].includes(status)) {
-          await new Promise(r => setTimeout(r, 800));
+        if (attempt + 1 < attemptsPerModel && [500, 502, 503, 504].includes(status)) {
+          await new Promise(r => setTimeout(r, 450));
           continue;
         }
         if (!isRetryableGeminiError(err) || models.length === 1) {
