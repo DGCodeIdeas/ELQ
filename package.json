@@ -7,7 +7,7 @@
     "dev": "ng serve",
     "build": "ng build",
     "lint": "eslint firestore.rules",
-    "start": "node server.cjs",
+    "start": "node server.ts",
     "preview": "ng serve --configuration=production"
   },
   "dependencies": {

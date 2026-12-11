@@ -49,12 +49,12 @@ export class AiService {
       const titleMatch = trimmed.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
       const htmlTitle = titleMatch ? titleMatch[1].replace(/\s+/g, ' ').trim().slice(0, 80) : '';
       let htmlKind: 'warmup' | 'forbidden' | 'spa_index' | 'unknown' = 'unknown';
-      if (lower.includes('<app-root') || lower.includes('eloqui') || lower.includes('main-')) {
-        htmlKind = 'spa_index';
-      } else if (lower.includes('starting up') || lower.includes('warming up') || lower.includes('please wait') || lower.includes('warmup')) {
+      if (lower.includes('starting up') || lower.includes('warming up') || lower.includes('please wait') || lower.includes('warmup')) {
         htmlKind = 'warmup';
       } else if (lower.includes('forbidden') || lower.includes('access denied')) {
         htmlKind = 'forbidden';
+      } else if (lower.includes('<app-root') || lower.includes('eloqui - private ai') || /src=["']\.?\/?main-[a-z0-9]+\.js/i.test(lower)) {
+        htmlKind = 'spa_index';
       }
       return { data: null, rawText, isHtml: true, htmlKind, htmlTitle };
     }
@@ -224,10 +224,16 @@ export class AiService {
         max_tokens: 1800
       })
     });
-    if (!resp.ok) return null;
+    if (!resp.ok) {
+      const errJson = await resp.json().catch(() => null);
+      const errMsg = errJson?.error?.message || errJson?.message || `${target.providerLabel} returned HTTP ${resp.status}`;
+      throw new Error(errMsg);
+    }
     const json = await resp.json().catch(() => null);
     const content = String(json?.choices?.[0]?.message?.content || '').trim();
-    if (!content) return null;
+    if (!content) {
+      throw new Error(`${target.providerLabel} returned an empty response.`);
+    }
 
     if (url.endsWith('/paraphrase')) {
       const cleaned = content.replace(/```json\s*/gi, '').replace(/```/g, '').trim();
@@ -298,12 +304,10 @@ export class AiService {
 
       // If /api/* returned the static SPA index.html (static-only deployment), check CORS non-Gemini fallback
       if (htmlKind === 'spa_index') {
-        try {
-          const directFallback = await this.tryStaticSpaExternalFallback(url, body);
-          if (directFallback) {
-            return directFallback as T;
-          }
-        } catch {}
+        const directFallback = await this.tryStaticSpaExternalFallback(url, body);
+        if (directFallback) {
+          return directFallback as T;
+        }
         break;
       }
 
