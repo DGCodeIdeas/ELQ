@@ -278,10 +278,10 @@ export class ModalFooterComponent {
         width: 40px;
         height: 5px;
         border-radius: 999px;
-        background-color: var(--ds-border-strong);
+        background-color: var(--ds-text-muted);
         margin: 10px auto 4px;
         cursor: pointer;
-        opacity: 0.8;
+        opacity: 0.36;
         flex-shrink: 0;
       }
 

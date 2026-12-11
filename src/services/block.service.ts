@@ -12,6 +12,7 @@ import { CryptoService } from './crypto.service';
 import { PrivacyService } from './privacy.service';
 import { ModelService } from './model.service';
 import { AiService } from './ai.service';
+import { stripLeadingDuplicateChapterTitle } from '../utils/chapter-title.util';
 import JSZip from 'jszip';
 
 export const DEFAULT_SENSITIVE_TERMS = [
@@ -633,8 +634,15 @@ export class BlockService {
       const mergedMap = new Map<string, Document>();
 
       // 1. Pull remote documents and resolve conflicts against local copies
-      for (const remoteDoc of remoteDocs) {
+      for (const rawRemoteDoc of remoteDocs) {
         if (isStale()) return;
+        const remoteDoc: Document = {
+          ...rawRemoteDoc,
+          chapters: (rawRemoteDoc.chapters || []).map((ch) => ({
+            ...ch,
+            content: stripLeadingDuplicateChapterTitle(ch.content || '', ch.title || '')
+          }))
+        };
         const localDoc = localMap.get(remoteDoc.id);
         if (!localDoc) {
           await this.storage.saveDocument(remoteDoc, startNs);
@@ -736,7 +744,7 @@ export class BlockService {
     const firstChapter: Chapter = {
       id: crypto.randomUUID(),
       title: 'Chapter 1',
-      content: '<h1>Chapter 1</h1><p>Start writing here...</p>',
+      content: '<p>Start writing here...</p>',
       lastModified: Date.now()
     };
 
@@ -778,11 +786,16 @@ export class BlockService {
       timestamp: Date.now()
     };
 
+    const sanitizedChapters: Chapter[] = (chapters || []).map((ch) => ({
+      ...ch,
+      content: stripLeadingDuplicateChapterTitle(ch.content || '', ch.title || '')
+    }));
+
     const newDoc: Document = {
       id: crypto.randomUUID(),
       title: title,
       lastModified: Date.now(),
-      chapters: chapters,
+      chapters: sanitizedChapters,
       chatSessions: [defaultSession],
       isUncensored: false,
       censorshipConfig: {
@@ -1166,7 +1179,7 @@ export class BlockService {
           const blankChapter: Chapter = {
               id: crypto.randomUUID(),
               title: 'Chapter 1',
-              content: '<h1>Chapter 1</h1><p>Start writing here...</p>',
+              content: '<p>Start writing here...</p>',
               lastModified: Date.now()
           };
           nextChapters = [blankChapter];
@@ -1598,6 +1611,14 @@ export class BlockService {
   async restoreVault(restoredDocs: Document[], mode: 'merge' | 'replace'): Promise<void> {
     if (!restoredDocs || restoredDocs.length === 0) return;
 
+    const normalizedDocs = restoredDocs.map((d) => ({
+      ...d,
+      chapters: (d.chapters || []).map((ch) => ({
+        ...ch,
+        content: stripLeadingDuplicateChapterTitle(ch.content || '', ch.title || '')
+      }))
+    }));
+
     if (mode === 'replace') {
       // Delete existing documents
       const current = this.documents();
@@ -1605,19 +1626,19 @@ export class BlockService {
         await this.storage.deleteDocument(d.id);
       }
       // Save all restored documents
-      for (const d of restoredDocs) {
+      for (const d of normalizedDocs) {
         await this.storage.saveDocument(d);
       }
-      this.documents.set(restoredDocs);
-      if (restoredDocs.length > 0) {
-        this.selectDocument(restoredDocs[0].id);
+      this.documents.set(normalizedDocs);
+      if (normalizedDocs.length > 0) {
+        this.selectDocument(normalizedDocs[0].id);
       }
     } else {
       // Merge mode
       const existing = [...this.documents()];
       const existingMap = new Map(existing.map(d => [d.id, d]));
 
-      for (const d of restoredDocs) {
+      for (const d of normalizedDocs) {
         if (existingMap.has(d.id)) {
           // If already exists, generate a new ID or replace if newer
           const existingDoc = existingMap.get(d.id)!;
@@ -1642,8 +1663,8 @@ export class BlockService {
 
       const merged = Array.from(existingMap.values());
       this.documents.set(merged);
-      if (restoredDocs.length > 0) {
-        this.selectDocument(restoredDocs[0].id);
+      if (normalizedDocs.length > 0) {
+        this.selectDocument(normalizedDocs[0].id);
       }
     }
   }

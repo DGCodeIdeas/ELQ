@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import JSZip from 'jszip';
 import { marked } from 'marked';
 import { Chapter } from './storage.service';
+import { normalizeChapterTitleText, stripLeadingDuplicateChapterTitle } from '../utils/chapter-title.util';
 
 @Injectable({
   providedIn: 'root'
@@ -103,16 +104,25 @@ export class ImportService {
         });
       }
     } else {
-      const parsedHtml = sanitizeHtml(marked.parse(raw, { async: false }) as string);
+      const singleBodyLines =
+        firstNonEmptyIdx !== -1 && /^#\s+(.+)$/.test(lines[firstNonEmptyIdx].trim())
+          ? lines.filter((_, idx) => idx !== firstNonEmptyIdx)
+          : lines;
+      const parsedHtml = sanitizeHtml(marked.parse(singleBodyLines.join('\n'), { async: false }) as string);
       chapters.push({
         id: crypto.randomUUID(),
         title: docTitle,
-        content: parsedHtml || '<p></p>',
+        content: stripLeadingDuplicateChapterTitle(parsedHtml || '<p></p>', docTitle),
         lastModified: Date.now()
       });
     }
 
-    return { title: docTitle, chapters };
+    const dedupedChapters = chapters.map((ch) => ({
+      ...ch,
+      content: stripLeadingDuplicateChapterTitle(ch.content, ch.title)
+    }));
+
+    return { title: docTitle, chapters: dedupedChapters };
   }
 
   private async importEpub(file: File): Promise<{ title: string, chapters: Chapter[] }> {
@@ -150,8 +160,24 @@ export class ImportService {
       manifest.set(items[i].getAttribute('id') || '', items[i].getAttribute('href') || '');
     }
 
-    // TOC mapping (src -> Chapter Title)
+    // TOC mapping (src -> Chapter Title) supporting both NCX and EPUB 3 XHTML nav
     const tocMap = new Map<string, string>();
+    const addTocMapping = (rawSrc: string, label: string) => {
+      const cleanLabel = (label || '').replace(/\s+/g, ' ').trim();
+      if (!rawSrc || !cleanLabel) return;
+      const cleanSrc = rawSrc.split('#')[0];
+      let decodedSrc = cleanSrc;
+      try {
+        decodedSrc = decodeURIComponent(cleanSrc);
+      } catch {}
+      const basename = decodedSrc.split('/').pop() || decodedSrc;
+      for (const key of [cleanSrc, decodedSrc, basename]) {
+        if (key && !tocMap.has(key)) {
+          tocMap.set(key, cleanLabel);
+        }
+      }
+    };
+
     const ncxCandidates = [rootDir + 'toc.ncx', 'toc.ncx', rootDir + 'toc.xhtml', 'toc.xhtml'];
     for (const cand of ncxCandidates) {
       const content = await zip.file(cand)?.async('string');
@@ -160,15 +186,18 @@ export class ImportService {
           const ncxDoc = parser.parseFromString(content, 'application/xml');
           const navPoints = ncxDoc.getElementsByTagName('navPoint');
           for (let i = 0; i < navPoints.length; i++) {
-            const text = navPoints[i].getElementsByTagName('text')[0]?.textContent?.trim();
+            const text = navPoints[i].getElementsByTagName('text')[0]?.textContent?.trim() || '';
             const src = navPoints[i].getElementsByTagName('content')[0]?.getAttribute('src') || '';
-            const cleanSrc = src.split('#')[0];
-            if (text && cleanSrc) {
-              tocMap.set(cleanSrc, text);
-            }
+            addTocMapping(src, text);
           }
+        } else {
+          const navDoc = parser.parseFromString(content, 'text/html');
+          const links = navDoc.querySelectorAll('nav a[href]');
+          links.forEach((a) => {
+            addTocMapping(a.getAttribute('href') || '', a.textContent || '');
+          });
         }
-        break;
+        if (tocMap.size > 0) break;
       }
     }
 
@@ -353,17 +382,34 @@ export class ImportService {
           (item.doc.querySelector('.byline') && item.doc.querySelector('blockquote.userstuff') && !item.doc.querySelector('.userstuff2'));
         if (isPrefaceOrCover) continue;
 
-        let chapterTitle = tocMap.get(item.filename) || tocMap.get(item.href) || '';
-        const headingEl = item.doc.querySelector('h1, h2.heading, h2, h3.heading, h3');
-        if (!chapterTitle && headingEl) {
-          chapterTitle = headingEl.textContent?.trim() || '';
+        let decodedFilename = item.filename;
+        let decodedHref = item.href;
+        try {
+          decodedFilename = decodeURIComponent(item.filename);
+          decodedHref = decodeURIComponent(item.href);
+        } catch {}
+
+        let chapterTitle =
+          tocMap.get(item.filename) ||
+          tocMap.get(decodedFilename) ||
+          tocMap.get(item.href) ||
+          tocMap.get(decodedHref) ||
+          '';
+        const headingEls = Array.from(item.doc.querySelectorAll('h1, h2.heading, h2, h3.heading, h3, h4'));
+        if (!chapterTitle && headingEls.length > 0) {
+          chapterTitle = headingEls[0].textContent?.trim() || '';
         }
         if (!chapterTitle) {
           chapterTitle = `Chapter ${chapters.length}`;
         }
 
-        // Remove heading so it is not duplicated in editor
-        if (headingEl) headingEl.remove();
+        // Remove heading elements that duplicate the extracted chapter title
+        const normalizedChTitle = normalizeChapterTitleText(chapterTitle);
+        headingEls.forEach((el, idx) => {
+          if (idx === 0 || normalizeChapterTitleText(el.textContent || '') === normalizedChTitle) {
+            el.remove();
+          }
+        });
 
         // Check for Chapter Notes
         let notesHtml = '';
@@ -394,7 +440,8 @@ export class ImportService {
           });
         }
 
-        const chapterContent = (notesHtml + paragraphs.join('')).trim() || '<p>No content in chapter.</p>';
+        const rawChapterContent = (notesHtml + paragraphs.join('')).trim() || '<p>No content in chapter.</p>';
+        const chapterContent = stripLeadingDuplicateChapterTitle(rawChapterContent, chapterTitle);
 
         chapters.push({
           id: crypto.randomUUID(),
@@ -407,15 +454,32 @@ export class ImportService {
       // Standard Non-AO3 EPUB
       for (let i = 0; i < fileEntries.length; i++) {
         const item = fileEntries[i];
-        let chapterTitle = tocMap.get(item.filename) || tocMap.get(item.href) || '';
-        const headingEl = item.doc.querySelector('h1, h2, h3');
-        if (!chapterTitle && headingEl) {
-          chapterTitle = headingEl.textContent?.trim() || '';
+        let decodedFilename = item.filename;
+        let decodedHref = item.href;
+        try {
+          decodedFilename = decodeURIComponent(item.filename);
+          decodedHref = decodeURIComponent(item.href);
+        } catch {}
+
+        let chapterTitle =
+          tocMap.get(item.filename) ||
+          tocMap.get(decodedFilename) ||
+          tocMap.get(item.href) ||
+          tocMap.get(decodedHref) ||
+          '';
+        const headingEls = Array.from(item.doc.querySelectorAll('h1, h2, h3, h4'));
+        if (!chapterTitle && headingEls.length > 0) {
+          chapterTitle = headingEls[0].textContent?.trim() || '';
         }
         if (!chapterTitle) {
           chapterTitle = `Chapter ${i + 1}`;
         }
-        if (headingEl) headingEl.remove();
+        const normalizedChTitle = normalizeChapterTitleText(chapterTitle);
+        headingEls.forEach((el, idx) => {
+          if (idx === 0 || normalizeChapterTitleText(el.textContent || '') === normalizedChTitle) {
+            el.remove();
+          }
+        });
 
         const paragraphs: string[] = [];
         const body = item.doc.body || item.doc;
@@ -431,7 +495,8 @@ export class ImportService {
           }
         });
 
-        const content = paragraphs.join('') || '<p>No content found.</p>';
+        const rawContent = paragraphs.join('') || '<p>No content found.</p>';
+        const content = stripLeadingDuplicateChapterTitle(rawContent, chapterTitle);
         chapters.push({
           id: crypto.randomUUID(),
           title: chapterTitle,

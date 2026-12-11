@@ -3,6 +3,7 @@ import { CryptoService } from './crypto.service';
 import { PrivacyService } from './privacy.service';
 import { OfflineService } from './offline.service';
 import { VaultContextService } from './vault-context.service';
+import { stripLeadingDuplicateChapterTitle } from '../utils/chapter-title.util';
 
 export interface Block {
   id: string;
@@ -280,10 +281,13 @@ export class StorageService {
 
     if (cloned.chapters.length > 0) {
       cloned.chapters = await Promise.all(
-        cloned.chapters.map(async (ch: Chapter) => ({
-          ...ch,
-          content: await this.crypto.decryptText(ch.content, ns)
-        }))
+        cloned.chapters.map(async (ch: Chapter) => {
+          const decrypted = await this.crypto.decryptText(ch.content, ns);
+          return {
+            ...ch,
+            content: stripLeadingDuplicateChapterTitle(decrypted, ch.title || '')
+          };
+        })
       );
     }
 

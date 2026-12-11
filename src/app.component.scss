@@ -742,59 +742,6 @@
   gap: 8px;
 }
 
-/* M3 Menu Popover Card */
-.tools-menu-panel {
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-  padding: 6px 8px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tools-menu-mode-card {
-  padding: 10px;
-  border-radius: var(--ds-radius-md);
-  background-color: var(--ds-bg-subtle);
-  border: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.tools-menu-mode-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--ds-text-primary);
-}
-
-.tools-menu-mode-sub {
-  font-size: 0.6875rem;
-  font-weight: 400;
-  color: var(--ds-text-muted);
-}
-
-.tools-menu-label {
-  padding: 6px 10px 2px;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--ds-text-muted);
-}
-
-.tools-menu-item-meta {
-  margin-left: auto;
-  font-size: 0.6875rem;
-  font-family: var(--eloqui-font-mono);
-  color: var(--ds-text-muted);
-}
-
 /* Mobile Bottom Navigation Bar */
 .m3-mobile-nav {
   display: flex;

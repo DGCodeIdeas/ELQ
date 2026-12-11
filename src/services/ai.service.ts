@@ -1,8 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { CryptoService } from './crypto.service';
 import { PrivacyService } from './privacy.service';
 import { ModelService } from './model.service';
-import { ParaphraseRequest, ParaphraseResponse, ParaphraseAlternative } from './paraphrase.types';
+import { ParaphraseRequest, ParaphraseResponse } from './paraphrase.types';
 
 export interface Suggestion {
   original: string;
@@ -17,7 +16,6 @@ export type AiMode = 'fast' | 'think' | 'search' | 'dictionary' | 'uncensored' |
   providedIn: 'root'
 })
 export class AiService {
-  private crypto = inject(CryptoService);
   private privacy = inject(PrivacyService);
   private modelService = inject(ModelService);
 
@@ -27,9 +25,84 @@ export class AiService {
     this.linguixScore.set(null);
   }
 
-  private getCustomKey(): string | undefined {
-    const key = this.crypto.getActiveKeyForProvider('gemini');
-    return key && key.trim().length > 0 ? key : undefined;
+  private async safeParseJsonResponse<T = any>(resp: Response): Promise<{
+    data: T | null;
+    rawText: string;
+    isHtml: boolean;
+  }> {
+    const rawText = await resp.text();
+    const trimmed = rawText.replace(/^\uFEFF/, '').trim();
+    const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+    const isHtml =
+      contentType.includes('text/html') ||
+      /^<!doctype\s+html/i.test(trimmed) ||
+      /^<html[\s>]/i.test(trimmed);
+
+    if (!trimmed || isHtml) {
+      return { data: null, rawText, isHtml };
+    }
+
+    try {
+      return { data: JSON.parse(trimmed) as T, rawText, isHtml: false };
+    } catch {
+      const unfenced = trimmed
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/```$/i, '')
+        .trim();
+      try {
+        return { data: JSON.parse(unfenced) as T, rawText, isHtml: false };
+      } catch {
+        return { data: null, rawText, isHtml: false };
+      }
+    }
+  }
+
+  private async postJsonApi<T = any>(url: string, body: unknown, operationLabel: string): Promise<T> {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new Error(`You appear to be offline. Reconnect to run ${operationLabel}.`);
+    }
+
+    let lastStatus = 0;
+    let lastWasHtml = false;
+    let lastErrorMessage = '';
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify(body)
+      });
+
+      lastStatus = resp.status;
+      const { data, isHtml } = await this.safeParseJsonResponse<T & { error?: string; message?: string }>(resp);
+      lastWasHtml = isHtml;
+
+      if (resp.ok && data !== null) {
+        return data;
+      }
+
+      if (data && (data.error || data.message)) {
+        lastErrorMessage = data.error || data.message || '';
+        throw new Error(lastErrorMessage);
+      }
+
+      const shouldRetry = attempt === 0 && (isHtml || !data || [502, 503, 504].includes(resp.status));
+      if (shouldRetry) {
+        await new Promise(resolve => setTimeout(resolve, 450));
+        continue;
+      }
+
+      break;
+    }
+
+    if (lastWasHtml) {
+      throw new Error(`${operationLabel} received an unexpected HTML response instead of JSON (HTTP ${lastStatus}). The AI backend may still be starting up—please retry.`);
+    }
+    throw new Error(lastErrorMessage || `${operationLabel} returned invalid or empty JSON (HTTP ${lastStatus || 502}).`);
   }
 
   private resolveModelPayload(taskRole: 'generation' | 'chat' | 'review' | 'paraphrase') {
@@ -43,31 +116,7 @@ export class AiService {
     const modelId = roles[roleKeyMap[taskRole]] || 'gemini-4-hydrogen';
     const customModel = this.modelService.customModels().find(m => m.id === modelId);
 
-    let customKey: string | undefined = undefined;
-
-    const curated = this.modelService.freeModels.find(m => m.id === modelId);
-
-    if (customModel && customModel.apiKey) {
-      customKey = customModel.apiKey;
-    } else if (curated) {
-      if (curated.category === 'gemini') {
-        customKey = this.crypto.getActiveKeyForProvider('gemini') || undefined;
-      } else if (curated.category === 'groq') {
-        customKey = this.crypto.getActiveKeyForProvider('groq') || undefined;
-      } else if (curated.category === 'openrouter') {
-        customKey = this.crypto.getActiveKeyForProvider('openrouter') || undefined;
-      } else if (curated.category === 'cerebras') {
-        customKey = this.crypto.getActiveKeyForProvider('cerebras') || undefined;
-      }
-    } else if (modelId.startsWith('gemini')) {
-      customKey = this.crypto.getActiveKeyForProvider('gemini') || undefined;
-    } else if (modelId.includes('groq')) {
-      customKey = this.crypto.getActiveKeyForProvider('groq') || undefined;
-    } else if (modelId.includes('openrouter') || modelId.includes(':free')) {
-      customKey = this.crypto.getActiveKeyForProvider('openrouter') || undefined;
-    } else if (modelId.includes('cerebras')) {
-      customKey = this.crypto.getActiveKeyForProvider('cerebras') || undefined;
-    }
+    const customKey = customModel?.apiKey || this.modelService.resolveVaultKeyForModel(modelId);
 
     return {
       modelId,
@@ -157,22 +206,32 @@ export class AiService {
   async getEmbedding(text: string): Promise<number[]> {
     if (!text || !text.trim()) return [];
     try {
-      const resp = await fetch('/api/ai/embed', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text,
-          customKey: this.getCustomKey()
-        })
-      });
-      if (resp.ok) {
-        const data = await resp.json();
-        return data.embedding || [];
-      }
+      const data = await this.postJsonApi<{ embedding?: number[] }>('/api/ai/embed', { text }, 'Embeddings');
+      return Array.isArray(data?.embedding) ? data.embedding : [];
     } catch (e) {
       console.warn('Embedding request failed', e);
     }
     return [];
+  }
+
+  // --- Gemini 3.8 Speech Synthesis (TTS) ---
+  async synthesizeSpeech(params: {
+    text: string;
+    modelId?: 'gemini-3.8-flash-lite-tts' | 'gemini-3.8-flash-tts';
+    voiceName?: string;
+    style?: string;
+    dialogueMode?: boolean;
+  }): Promise<{ audioBase64: string; mimeType: string; bytes: number; modelUsed: string }> {
+    const data = await this.postJsonApi<{ audioBase64?: string; mimeType?: string; bytes?: number; modelUsed?: string; error?: string }>('/api/ai/tts', params, 'Speech synthesis');
+    if (!data?.audioBase64) {
+      throw new Error(data?.error || 'Speech synthesis returned no audio payload.');
+    }
+    return {
+      audioBase64: data.audioBase64,
+      mimeType: data.mimeType || 'audio/wav',
+      bytes: data.bytes || 0,
+      modelUsed: data.modelUsed || params.modelId || 'gemini-3.8-flash-lite-tts'
+    };
   }
 
   async getBatchEmbeddings(texts: string[], concurrency = 3): Promise<number[][]> {
@@ -200,27 +259,16 @@ export class AiService {
   async generateText(prompt: string, context: string, mode: AiMode = 'fast', isDocUncensored: boolean = false): Promise<string> {
     const taskRole = mode === 'search' || mode === 'dictionary' ? 'chat' : 'generation';
     const modelPayload = this.resolveModelPayload(taskRole);
-    const resp = await fetch('/api/ai/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        prompt,
-        context,
-        mode,
-        isDocUncensored,
-        modelId: modelPayload.modelId,
-        customKey: modelPayload.customKey,
-        customModel: modelPayload.customModel
-      })
-    });
-
-    if (resp.ok) {
-      const data = await resp.json();
-      return data.text || '';
-    }
-
-    const errData = await resp.json().catch(() => ({}));
-    throw new Error(errData.error || `AI service error (HTTP ${resp.status})`);
+    const data = await this.postJsonApi<{ text?: string }>('/api/ai/generate', {
+      prompt,
+      context,
+      mode,
+      isDocUncensored,
+      modelId: modelPayload.modelId,
+      customKey: modelPayload.customKey,
+      customModel: modelPayload.customModel
+    }, 'AI generation');
+    return data.text || '';
   }
 
   // --- Quality & Grammar Review ---
@@ -232,35 +280,27 @@ export class AiService {
 
     const modelPayload = this.resolveModelPayload('review');
     try {
-      const resp = await fetch('/api/ai/review', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text,
-          modelId: modelPayload.modelId,
-          customKey: modelPayload.customKey,
-          customModel: modelPayload.customModel
-        })
-      });
+      const data = await this.postJsonApi<{ score?: number; suggestions?: Suggestion[] }>('/api/ai/review', {
+        text,
+        modelId: modelPayload.modelId,
+        customKey: modelPayload.customKey,
+        customModel: modelPayload.customModel
+      }, 'Linguix review');
 
-      if (resp.ok) {
-        const data = await resp.json();
-        if (typeof data.score === 'number') {
-          this.linguixScore.set(data.score);
-        }
-        if (Array.isArray(data.suggestions)) {
-          this.privacy.logEvent({
-            category: 'ai_inference',
-            action: 'Linguix Quality Review',
-            details: `Completed review (${text.length} chars). ${data.suggestions.length} suggestions found.`,
-            userEmail: 'current_user',
-            status: 'processed'
-          });
-          return data.suggestions;
-        }
+      if (typeof data.score === 'number') {
+        this.linguixScore.set(data.score);
       }
-      const errData = await resp.json().catch(() => ({}));
-      throw new Error(errData.error || `Linguix review failed (HTTP ${resp.status})`);
+      if (Array.isArray(data.suggestions)) {
+        this.privacy.logEvent({
+          category: 'ai_inference',
+          action: 'Linguix Quality Review',
+          details: `Completed review (${text.length} chars). ${data.suggestions.length} suggestions found.`,
+          userEmail: 'current_user',
+          status: 'processed'
+        });
+        return data.suggestions;
+      }
+      return [];
     } catch (err) {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         const fallback = this.localLinguisticReview(text);
@@ -276,24 +316,18 @@ export class AiService {
     if (!text || text.length < 3) return [];
     const modelPayload = this.resolveModelPayload('paraphrase');
     try {
-      const resp = await fetch('/api/ai/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: `Identify 1-3 weak or repetitive words in this text and suggest stronger alternatives. Return as JSON array with properties: original, suggestion, type ('Alternative'), explanation.`,
-          context: text,
-          mode: 'fast',
-          modelId: modelPayload.modelId,
-          customKey: modelPayload.customKey,
-          customModel: modelPayload.customModel
-        })
-      });
-      if (resp.ok) {
-        const data = await resp.json();
-        const jsonMatch = data.text?.match(/\[[\s\S]*\]/);
-        if (jsonMatch) {
-          return JSON.parse(jsonMatch[0]);
-        }
+      const data = await this.postJsonApi<{ text?: string }>('/api/ai/generate', {
+        prompt: `Identify 1-3 weak or repetitive words in this text and suggest stronger alternatives. Return as JSON array with properties: original, suggestion, type ('Alternative'), explanation.`,
+        context: text,
+        mode: 'fast',
+        modelId: modelPayload.modelId,
+        customKey: modelPayload.customKey,
+        customModel: modelPayload.customModel
+      }, 'Alternatives');
+      const jsonMatch = data?.text?.match(/\[[\s\S]*\]/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]);
+        return Array.isArray(parsed) ? parsed : [];
       }
     } catch (e) {
       console.warn('Alternatives failed', e);
@@ -310,27 +344,18 @@ export class AiService {
     isDocUncensored: boolean = false
   ): Promise<string> {
     const modelPayload = this.resolveModelPayload('chat');
-    const resp = await fetch('/api/ai/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        history,
-        message,
-        docContext: context,
-        mode,
-        isUncensored: isDocUncensored || mode === 'uncensored' || mode === 'unfiltered',
-        stream: false,
-        modelId: modelPayload.modelId,
-        customKey: modelPayload.customKey,
-        customModel: modelPayload.customModel
-      })
-    });
-    if (resp.ok) {
-      const data = await resp.json();
-      return data.text || '';
-    }
-    const errData = await resp.json().catch(() => ({}));
-    throw new Error(errData.error || `Chat request failed (HTTP ${resp.status})`);
+    const data = await this.postJsonApi<{ text?: string }>('/api/ai/chat', {
+      history,
+      message,
+      docContext: context,
+      mode,
+      isUncensored: isDocUncensored || mode === 'uncensored' || mode === 'unfiltered',
+      stream: false,
+      modelId: modelPayload.modelId,
+      customKey: modelPayload.customKey,
+      customModel: modelPayload.customModel
+    }, 'AI chat');
+    return data.text || '';
   }
 
   // --- Streaming Chat ---
@@ -361,8 +386,8 @@ export class AiService {
     });
 
     if (!resp.ok) {
-      const errData = await resp.json().catch(() => ({}));
-      throw new Error(errData.error || `AI chat service error (HTTP ${resp.status})`);
+      const { data: errData } = await this.safeParseJsonResponse<{ error?: string }>(resp);
+      throw new Error(errData?.error || `AI chat service error (HTTP ${resp.status})`);
     }
 
     if (!resp.body) {
@@ -405,31 +430,26 @@ export class AiService {
   // --- Document-Type & Register Aware Paraphrasing ---
   async paraphraseText(params: ParaphraseRequest): Promise<ParaphraseResponse> {
     const modelPayload = this.resolveModelPayload('paraphrase');
-    const resp = await fetch('/api/ai/paraphrase', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text: params.text,
-        selectionType: params.selectionType,
-        documentType: params.documentType || 'novel_sfw',
-        style: params.style || 'natural',
-        customInstruction: params.customInstruction,
-        surroundingContext: params.surroundingContext,
-        contextBefore: params.contextBefore,
-        contextAfter: params.contextAfter,
-        useSurroundingContext: params.useSurroundingContext,
-        isDocUncensored: params.isDocUncensored,
-        modelId: modelPayload.modelId,
-        customKey: modelPayload.customKey,
-        customModel: modelPayload.customModel
-      })
-    });
+    const data = await this.postJsonApi<ParaphraseResponse>('/api/ai/paraphrase', {
+      text: params.text,
+      selectionType: params.selectionType,
+      documentType: params.documentType || 'novel_sfw',
+      style: params.style || 'natural',
+      customInstruction: params.customInstruction,
+      surroundingContext: params.surroundingContext,
+      contextBefore: params.contextBefore,
+      contextAfter: params.contextAfter,
+      useSurroundingContext: params.useSurroundingContext,
+      isDocUncensored: params.isDocUncensored,
+      modelId: modelPayload.modelId,
+      customKey: modelPayload.customKey,
+      customModel: modelPayload.customModel
+    }, 'Paraphrase');
 
-    if (resp.ok) {
-      return await resp.json();
+    if (!data || !Array.isArray(data.alternatives)) {
+      throw new Error('Paraphrase service returned an unexpected payload without alternatives.');
     }
-    const errData = await resp.json().catch(() => ({}));
-    throw new Error(errData.error || `Paraphrase request failed (HTTP ${resp.status})`);
+    return data;
   }
 
   /**
@@ -460,42 +480,35 @@ export class AiService {
     const modelPayload = this.resolveModelPayload(taskRole);
 
     try {
-      const resp = await fetch('/api/ai/content-assist', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: req.action,
-          text: req.text,
-          prompt: req.prompt,
-          stylePreset: req.stylePreset || 'vivid',
-          contextBefore: req.contextBefore,
-          contextAfter: req.contextAfter,
-          documentTitle: req.documentTitle,
-          isUncensored: req.isUncensored,
-          modelId: modelPayload.modelId,
-          customKey: modelPayload.customKey,
-          customModel: modelPayload.customModel
-        })
-      });
-
-      const data = await resp.json().catch(() => ({}));
-      if (resp.ok) {
-        return data;
-      }
-      return {
-        ok: false,
-        error: data.error || `Content assist failed (HTTP ${resp.status})`
-      };
+      const data = await this.postJsonApi<{
+        ok: boolean;
+        correctedText?: string;
+        suggestions?: Suggestion[];
+        summary?: string;
+        styledText?: string;
+        stylePreset?: string;
+        explanation?: string;
+        generatedText?: string;
+        prompt?: string;
+        error?: string;
+      }>('/api/ai/content-assist', {
+        action: req.action,
+        text: req.text,
+        prompt: req.prompt,
+        stylePreset: req.stylePreset || 'vivid',
+        contextBefore: req.contextBefore,
+        contextAfter: req.contextAfter,
+        documentTitle: req.documentTitle,
+        isUncensored: req.isUncensored,
+        modelId: modelPayload.modelId,
+        customKey: modelPayload.customKey,
+        customModel: modelPayload.customModel
+      }, 'AI Content Assist');
+      return data;
     } catch (err: any) {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        return {
-          ok: false,
-          error: 'You appear to be offline. Reconnect to run AI Content Assist.'
-        };
-      }
       return {
         ok: false,
-        error: err?.message || 'Network error connecting to AI Content Assist.'
+        error: err?.message || 'Error connecting to AI Content Assist.'
       };
     }
   }

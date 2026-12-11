@@ -6,6 +6,7 @@ import { PrivacyService } from './privacy.service';
 import { StorageProviderService } from './storage-provider.service';
 import { AuthService } from './auth.service';
 import { VaultContextService } from './vault-context.service';
+import { stripLeadingDuplicateChapterTitle } from '../utils/chapter-title.util';
 import JSZip from 'jszip';
 
 export type BackupMethod =
@@ -1608,17 +1609,20 @@ export class BackupService {
   private generateDisasterHtmlReader(docs: Document[], timestamp: number): string {
     const dateStr = new Date(timestamp).toLocaleString();
     const docsHtml = docs.map((doc, dIdx) => {
-      const chaptersHtml = (doc.chapters || []).map((ch, cIdx) => `
+      const chaptersHtml = (doc.chapters || []).map((ch, cIdx) => {
+        const cleanBody = stripLeadingDuplicateChapterTitle(ch.content || '', ch.title || '');
+        return `
         <article class="chapter" id="doc-${dIdx}-ch-${cIdx}">
           <header class="chapter-header">
             <span class="chapter-num">Chapter ${cIdx + 1}</span>
             <h2 class="chapter-title">${ch.title || 'Untitled Chapter'}</h2>
           </header>
           <div class="chapter-body">
-            ${ch.content || '<p><em>Empty chapter content.</em></p>'}
+            ${cleanBody || '<p><em>Empty chapter content.</em></p>'}
           </div>
         </article>
-      `).join('');
+      `;
+      }).join('');
 
       return `
         <section class="document-section" id="doc-${dIdx}">
@@ -1799,7 +1803,8 @@ export class BackupService {
   // --- HTML to Clean Markdown ---
 
   private htmlToCleanMarkdown(html: string, title: string): string {
-    let text = html
+    const cleanHtml = stripLeadingDuplicateChapterTitle(html || '', title || '');
+    let text = cleanHtml
       .replace(/<h1[^>]*>(.*?)<\/h1>/gi, '# $1\n\n')
       .replace(/<h2[^>]*>(.*?)<\/h2>/gi, '## $1\n\n')
       .replace(/<h3[^>]*>(.*?)<\/h3>/gi, '### $1\n\n')

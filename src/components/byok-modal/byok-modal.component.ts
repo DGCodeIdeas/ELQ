@@ -201,7 +201,7 @@ import {
             <div class="byok-row">
               <div>
                 <h3 class="byok-eyebrow" style="margin:0;">Bring Your Own API Keys (BYOK)</h3>
-                <p class="byok-desc" style="color:var(--ds-text-muted);">Configure personal API tokens for OpenAI, Anthropic, Groq, or OpenRouter</p>
+                <p class="byok-desc" style="color:var(--ds-text-muted);">Configure personal API tokens for third-party providers (OpenRouter, Groq, GitHub Models, Mistral, Cohere, Hugging Face, Cerebras, OpenAI, Anthropic)</p>
               </div>
               <app-ui-button variant="primary" size="sm" (click)="toggleAddKeyForm()">
                 {{ isAddingKey() ? 'Close Form' : '+ Add Key' }}
@@ -311,11 +311,16 @@ export class ByokModalComponent {
   keyFormError = signal<string>('');
 
   readonly providerOptions: UiSelectOption[] = [
-    { value: 'gemini', label: 'Google Gemini' },
-    { value: 'openai', label: 'OpenAI (GPT-4o)' },
-    { value: 'groq', label: 'Groq (Ultra-fast Llama-3)' },
+    { value: 'openrouter', label: 'OpenRouter (:free & Paid)' },
+    { value: 'groq', label: 'Groq (Ultra-Fast LPU)' },
+    { value: 'github', label: 'GitHub Models (Free PAT)' },
+    { value: 'mistral', label: 'Mistral La Plateforme' },
+    { value: 'cohere', label: 'Cohere Trial' },
+    { value: 'cerebras', label: 'Cerebras Wafer Cloud' },
+    { value: 'huggingface', label: 'Hugging Face Router' },
+    { value: 'together', label: 'Together AI' },
+    { value: 'openai', label: 'OpenAI' },
     { value: 'anthropic', label: 'Anthropic Claude' },
-    { value: 'openrouter', label: 'OpenRouter' },
     { value: 'custom', label: 'Custom Endpoint' }
   ];
 

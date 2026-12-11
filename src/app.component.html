@@ -515,7 +515,10 @@
             <button
               mat-icon-button
               type="button"
-              [matMenuTriggerFor]="toolsMenu"
+              id="toolsSheetTriggerBtn"
+              (click)="toggleToolsSheet()"
+              [attr.aria-expanded]="showToolsSheet()"
+              aria-haspopup="dialog"
               title="Tools & Settings"
               aria-label="Tools and Settings"
             >
@@ -569,127 +572,6 @@
           </div>
         </mat-toolbar>
       }
-
-      <!-- M3 Tools Menu -->
-      <mat-menu #toolsMenu="matMenu" xPosition="before" class="eloqui-tools-menu">
-        <div class="tools-menu-panel" (click)="$event.stopPropagation()">
-          <div class="tools-menu-mode-card">
-            <div class="tools-menu-mode-head">
-              <span>Processing Mode</span>
-              <span class="tools-menu-mode-sub">Unbiased Engine</span>
-            </div>
-
-            <app-ui-segmented-tabs
-              [tabs]="processingModeTabs"
-              [activeId]="blockService.isUnfiltered() ? 'unfiltered' : 'filtered'"
-              [fullWidth]="true"
-              size="sm"
-              ariaLabel="Processing mode"
-              (activeIdChange)="setProcessingModeTab($event)"
-            ></app-ui-segmented-tabs>
-
-            @if (!blockService.isUnfiltered()) {
-              <app-ui-select
-                size="sm"
-                [value]="blockService.censorshipConfig().redactionStyle"
-                (valueChange)="blockService.setCensorshipRedactionStyle($any($event))"
-                [options]="redactionStyleOptions"
-                ariaLabel="Redaction style"
-              ></app-ui-select>
-            } @else {
-              <div class="tools-menu-mode-sub">
-                Direct, unmoderated processing with zero redactions.
-              </div>
-            }
-          </div>
-
-          <div class="tools-menu-mode-card" style="margin-top: 10px;">
-            <div class="tools-menu-mode-head">
-              <span>Orientation Lock</span>
-              <span class="tools-menu-mode-sub">
-                {{ orientationService.isPortrait() ? 'Portrait' : 'Landscape' }}
-                {{ orientationService.userLockPreference() === 'auto' ? '(Auto)' : '(Locked)' }}
-              </span>
-            </div>
-
-            <app-ui-segmented-tabs
-              [tabs]="orientationModeTabs"
-              [activeId]="orientationService.userLockPreference()"
-              [fullWidth]="true"
-              size="sm"
-              ariaLabel="Orientation lock mode"
-              (activeIdChange)="setOrientationLockTab($any($event))"
-            ></app-ui-segmented-tabs>
-          </div>
-        </div>
-
-        <div class="tools-menu-label">Tools & Settings</div>
-
-        <button mat-menu-item type="button" (click)="openModal('design-system')">
-          <mat-icon fontSet="material-symbols-rounded">palette</mat-icon>
-          <span>Material 3 Theme & Tokens</span>
-          <span class="tools-menu-item-meta">⇧⌘Y</span>
-        </button>
-
-        <button mat-menu-item type="button" (click)="themeService.toggleTheme()">
-          <mat-icon fontSet="material-symbols-rounded">
-            {{ themeService.isDark() ? 'light_mode' : 'dark_mode' }}
-          </mat-icon>
-          <span>{{ themeService.isDark() ? 'Switch to Light Mode' : 'Switch to Dark Mode' }}</span>
-        </button>
-
-        <button mat-menu-item type="button" (click)="openModal('models')">
-          <mat-icon fontSet="material-symbols-rounded">smart_toy</mat-icon>
-          <span>Language Models</span>
-        </button>
-
-        <button mat-menu-item type="button" (click)="openModal('byok')">
-          <mat-icon fontSet="material-symbols-rounded">key</mat-icon>
-          <span>BYOK & AES-256 Vault</span>
-        </button>
-
-        <button mat-menu-item type="button" (click)="openModal('privacy')">
-          <mat-icon fontSet="material-symbols-rounded">shield</mat-icon>
-          <span>Privacy & Audit Logs</span>
-        </button>
-
-        <button mat-menu-item type="button" (click)="openModal('metrics')">
-          <mat-icon fontSet="material-symbols-rounded">analytics</mat-icon>
-          <span>Writing Goals & Readability</span>
-        </button>
-
-        <button mat-menu-item type="button" (click)="openModal('history')">
-          <mat-icon fontSet="material-symbols-rounded">history</mat-icon>
-          <span>Version History</span>
-        </button>
-
-        <button mat-menu-item type="button" (click)="openModal('backup')">
-          <mat-icon fontSet="material-symbols-rounded">cloud_upload</mat-icon>
-          <span>Backup Hub & Remotes</span>
-        </button>
-
-        <button mat-menu-item type="button" (click)="openModal('font')">
-          <mat-icon fontSet="material-symbols-rounded">text_fields</mat-icon>
-          <span>Typography & Font Studio</span>
-        </button>
-
-        <button mat-menu-item type="button" (click)="openModal('offline')">
-          <mat-icon fontSet="material-symbols-rounded">offline_bolt</mat-icon>
-          <span>Offline Mode & PWA</span>
-        </button>
-
-        <button mat-menu-item type="button" (click)="openModal('export')">
-          <mat-icon fontSet="material-symbols-rounded">download</mat-icon>
-          <span>Export Manuscript</span>
-        </button>
-
-        <mat-divider></mat-divider>
-
-        <button mat-menu-item type="button" (click)="openModal('auth')">
-          <mat-icon fontSet="material-symbols-rounded">manage_accounts</mat-icon>
-          <span>{{ authService.currentUser().name }} · Vault & Account</span>
-        </button>
-      </mat-menu>
 
       <!-- Main Editor Canvas -->
       <main class="app-main-canvas custom-scrollbar">
@@ -769,6 +651,15 @@
 
 <!-- Account Transition & Vault Wipe Consent Dialogs -->
 <app-vault-consent-modal></app-vault-consent-modal>
+
+<!-- Tools & Settings Bottom Sheet -->
+@if (showToolsSheet()) {
+  <app-tools-bottom-sheet
+    (close)="showToolsSheet.set(false)"
+    (openModal)="openModal($event)"
+    (orientationChanged)="onToolsOrientationChanged($event)"
+  ></app-tools-bottom-sheet>
+}
 
 <!-- Feature Modals -->
 @if (showMetricsModal()) {

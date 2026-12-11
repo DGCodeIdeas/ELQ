@@ -5,7 +5,6 @@ import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { BlockService } from './services/block.service';
@@ -33,12 +32,9 @@ import { DesignSystemModalComponent } from './components/design-system-modal/des
 import { DeleteChaptersModalComponent } from './components/delete-chapters-modal/delete-chapters-modal.component';
 import { PwaOverlayComponent } from './components/pwa-overlay/pwa-overlay.component';
 import { VaultConsentModalComponent } from './components/vault-consent-modal/vault-consent-modal.component';
+import { ToolsBottomSheetComponent } from './components/tools-bottom-sheet/tools-bottom-sheet.component';
 import {
-  ButtonComponent,
-  SegmentedTabsComponent,
-  SelectComponent,
-  UiSegmentedTab,
-  UiSelectOption
+  ButtonComponent
 } from './components/ui';
 import { BackupService } from './services/backup.service';
 import { FontService } from './services/font.service';
@@ -66,7 +62,6 @@ declare global {
     MatToolbarModule,
     MatButtonModule,
     MatIconModule,
-    MatMenuModule,
     MatDividerModule,
     MatTooltipModule,
     EditorComponent,
@@ -85,9 +80,8 @@ declare global {
     DeleteChaptersModalComponent,
     PwaOverlayComponent,
     VaultConsentModalComponent,
-    ButtonComponent,
-    SegmentedTabsComponent,
-    SelectComponent
+    ToolsBottomSheetComponent,
+    ButtonComponent
   ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss',
@@ -161,7 +155,8 @@ export class AppComponent implements OnInit {
     return this.isDesktopRightMode() ? this.showRightSidebar() : this.showMobileChat();
   });
 
-  // Modal Control Signals
+  // Modal & Bottom Sheet Control Signals
+  showToolsSheet = signal(false);
   showMetricsModal = signal(false);
   showModelsModal = signal(false);
   showByokModal = signal(false);
@@ -305,7 +300,7 @@ export class AppComponent implements OnInit {
         .replace(/"/g, '&quot;');
 
     const title = payload.title || 'Shared Clip';
-    const blocks: string[] = [`<h1>${escapeHtml(title)}</h1>`];
+    const blocks: string[] = [];
 
     if (payload.text) {
       const paragraphs = payload.text
@@ -370,37 +365,13 @@ export class AppComponent implements OnInit {
     return chapters.length > 0 && this.selectedChapterCount() === chapters.length;
   });
 
-  readonly processingModeTabs: UiSegmentedTab[] = [
-    { id: 'filtered', label: 'Filtered' },
-    { id: 'unfiltered', label: 'Unfiltered' }
-  ];
-
-  readonly redactionStyleOptions: UiSelectOption[] = [
-    { value: 'spoiler', label: 'Spoiler (Hover/tap reveal)' },
-    { value: 'blackbar', label: 'Black Bar (Masked)' },
-    { value: 'blur', label: 'Gaussian Blur' },
-    { value: 'asterisks', label: 'Asterisks (***)' },
-    { value: 'redact_pill', label: '[REDACTED] Pill' }
-  ];
-
-  setProcessingModeTab(mode: string) {
-    if (mode === 'filtered' || mode === 'unfiltered') {
-      this.blockService.setProcessingMode(mode);
-    }
+  toggleToolsSheet() {
+    this.showToolsSheet.update(v => !v);
   }
 
-  readonly orientationModeTabs: UiSegmentedTab[] = [
-    { id: 'auto', label: 'Auto' },
-    { id: 'portrait', label: 'Portrait' },
-    { id: 'landscape', label: 'Landscape' }
-  ];
-
-  setOrientationLockTab(pref: string) {
-    if (pref === 'auto' || pref === 'portrait' || pref === 'landscape') {
-      this.orientationService.setOrientationLock(pref);
-      const label = pref === 'auto' ? 'Auto (Sync with device)' : (pref === 'portrait' ? 'Portrait Mode Locked' : 'Landscape Mode Locked');
-      this.showToast(`Orientation set to ${label}.`);
-    }
+  onToolsOrientationChanged(pref: OrientationLockPreference) {
+    const label = pref === 'auto' ? 'Auto (Sync with device)' : (pref === 'portrait' ? 'Portrait Mode Locked' : 'Landscape Mode Locked');
+    this.showToast(`Orientation set to ${label}.`);
   }
 
   cycleOrientation() {
@@ -411,6 +382,7 @@ export class AppComponent implements OnInit {
 
   openModal(modal: 'metrics' | 'models' | 'byok' | 'privacy' | 'auth' | 'export' | 'backup' | 'font' | 'offline' | 'history' | 'design-system') {
     this.showMobileMenu.set(false);
+    this.showToolsSheet.set(false);
     if (modal === 'metrics') this.showMetricsModal.set(true);
     if (modal === 'models') this.showModelsModal.set(true);
     if (modal === 'byok') this.showByokModal.set(true);
@@ -500,6 +472,10 @@ export class AppComponent implements OnInit {
       }
       if (this.isChapterSelectMode()) {
         this.exitChapterSelectMode();
+        return;
+      }
+      if (this.showToolsSheet()) {
+        this.showToolsSheet.set(false);
         return;
       }
       if (this.showMobileMenu()) {

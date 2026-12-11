@@ -1,5 +1,5 @@
-import { Injectable, signal, inject } from '@angular/core';
-import { CryptoService } from './crypto.service';
+import { Injectable, signal, computed, inject } from '@angular/core';
+import { CryptoService, ByokProviderId } from './crypto.service';
 import { VaultContextService } from './vault-context.service';
 
 export type ModelCapabilityTone = 'accent' | 'info' | 'success' | 'warning' | 'danger' | 'neutral';
@@ -9,13 +9,59 @@ export interface ModelCapability {
   badgeColor: ModelCapabilityTone;
 }
 
-export type ModelCategory = 'instant-free' | 'groq' | 'openrouter' | 'cerebras' | 'local' | 'gemini';
+export type ModelCategory =
+  | 'gemini'
+  | 'instant-free'
+  | 'openrouter'
+  | 'groq'
+  | 'github'
+  | 'mistral'
+  | 'cohere'
+  | 'cerebras'
+  | 'huggingface'
+  | 'together'
+  | 'local'
+  | 'gemini-paid';
+
+export type ModelTier = 'free' | 'paid';
+export type ModelModality = 'text' | 'embedding' | 'tts' | 'transcribe' | 'image' | 'video' | 'music' | 'world';
+export type KeyRequirement = 'built-in' | 'none' | 'free-key' | 'trial-credits' | 'paid-key' | 'local';
+
+export interface DiagnosticTaskCheck {
+  taskId: string;
+  label: string;
+  status: 'passed' | 'degraded' | 'failed';
+  latencyMs: number;
+  detail: string;
+}
+
+export interface ModelDiagnosticSuiteResult {
+  ok: boolean;
+  status: 'untested' | 'running' | 'passed' | 'degraded' | 'failed';
+  totalLatencyMs?: number;
+  passedCount?: number;
+  degradedCount?: number;
+  failedCount?: number;
+  fallbackUsed?: boolean;
+  fallbackModelId?: string;
+  fallbackReason?: string;
+  cooldownRemainingSec?: number;
+  snippet?: string;
+  audioBase64?: string;
+  audioMimeType?: string;
+  imageDataUrl?: string;
+  error?: string;
+  checks: DiagnosticTaskCheck[];
+  lastRunAt?: number;
+}
 
 export interface CuratedModel {
   id: string;
   name: string;
   provider: string;
   category: ModelCategory;
+  tier: ModelTier;
+  modality: ModelModality;
   architecture: string;
   version: string;
   description: string;
@@ -24,16 +70,21 @@ export interface CuratedModel {
   speedTokPerSec: string;
   latencyTier: string;
   isFree: boolean;
-  keyRequirement: 'none' | 'free-key' | 'local';
+  keyRequirement: KeyRequirement;
+  vaultProvider?: ByokProviderId;
+  authSummary: string;
+  rateLimitSummary: string;
   freeTierDetails: string;
   keySetupUrl?: string;
-  privacyTier: 'zero-leak-local' | 'zero-retention' | 'free-cloud';
+  cooldownSeconds?: number;
+  privacyTier: 'zero-leak-local' | 'zero-retention' | 'free-cloud' | 'paid-cloud';
   capabilities: ModelCapability[];
   limitations: string[];
-  recommendedFor: 'grammar' | 'drafting' | 'paraphrase' | 'chat' | 'all';
+  recommendedFor: 'grammar' | 'drafting' | 'paraphrase' | 'chat' | 'audio' | 'embedding' | 'media' | 'all';
   testedLatencyMs?: number;
-  testStatus?: 'untested' | 'success' | 'failed' | 'testing';
+  testStatus?: 'untested' | 'success' | 'degraded' | 'failed' | 'testing';
   lastTestedSnippet?: string;
+  lastTestedError?: string;
 }
 
 export interface CustomModel {
@@ -41,7 +92,7 @@ export interface CustomModel {
   name: string;
   version: string;
   description: string;
-  architecture: string; // e.g., 'Llama-3', 'Mistral', 'Qwen', 'Custom'
+  architecture: string;
   providerType: 'openai-compatible' | 'ollama' | 'gemini-finetuned' | 'custom-endpoint';
   endpointUrl: string;
   apiKey?: string;
@@ -49,8 +100,9 @@ export interface CustomModel {
   temperature: number;
   systemPrompt?: string;
   testedLatencyMs?: number;
-  testStatus?: 'untested' | 'success' | 'failed' | 'testing';
+  testStatus?: 'untested' | 'success' | 'degraded' | 'failed' | 'testing';
   lastTestedSnippet?: string;
+  lastTestedError?: string;
   assignedTasks: {
     grammar: boolean;
     drafting: boolean;
@@ -76,861 +128,1423 @@ export class ModelService {
   private crypto = inject(CryptoService, { optional: true });
   private vaultContext = inject(VaultContextService);
 
-  // Curated Free Pre-Trained Language Models
+  // --- CURATED FREE TIER ROSTER ---
   readonly freeModels: CuratedModel[] = [
-    // --- 1. ZERO-CONFIG INSTANT FREE (POLLINATIONS) ---
+    // 1. GOOGLE GEMINI FREE & SPEECH / EMBEDDINGS (PRE-CONFIGURED SERVER KEY)
     {
-      id: 'pollinations-openai-fast',
-      name: 'OpenAI Fast (Free Public)',
-      provider: 'Pollinations AI',
-      category: 'instant-free',
-      architecture: 'GPT-4o-Mini Base',
-      version: 'v4.1-fast',
-      description: 'Zero-configuration, instant public inference with no API key or sign-up needed. Fast, reliable grammar and sentence expansion.',
-      contextWindow: '32,768 tokens',
-      contextNum: 32768,
-      speedTokPerSec: '180 tok/s',
-      latencyTier: 'Instant (<180ms)',
+      id: 'gemini-4-hydrogen',
+      name: 'Gemini 4 Hydrogen',
+      provider: 'Google AI Studio',
+      category: 'gemini',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Gemini 4 Hydrogen',
+      version: 'v4-hydrogen',
+      description: 'Eloqui default engine: fast reasoning, creative drafting, structured JSON grammar auditing, web search grounding, and dialogue nuance.',
+      contextWindow: '1,048,576 tokens',
+      contextNum: 1048576,
+      speedTokPerSec: '280 tok/s',
+      latencyTier: 'Instant (<140ms)',
       isFree: true,
-      keyRequirement: 'none',
-      freeTierDetails: '100% Free Public Router • No API Key or Account Required',
+      keyRequirement: 'built-in',
+      authSummary: 'Built-in Server Key (Zero Setup)',
+      rateLimitSummary: 'Standard AI Studio free quota',
+      freeTierDetails: 'Pre-configured in Eloqui • Ready immediately with no extra keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'No Key Required', badgeColor: 'success' },
-        { name: 'Instant Latency', badgeColor: 'info' },
-        { name: 'Grammar & Tone', badgeColor: 'accent' }
+        { name: 'Default Core', badgeColor: 'success' },
+        { name: '1M Context', badgeColor: 'info' },
+        { name: 'JSON Schema + Web Search', badgeColor: 'accent' }
       ],
       limitations: [
-        'Public router with variable peak-hour capacity',
-        '32k token context window ceiling'
-      ],
-      recommendedFor: 'grammar'
-    },
-    {
-      id: 'pollinations-deepseek',
-      name: 'DeepSeek R1 / V3 (Free Public)',
-      provider: 'DeepSeek / Pollinations',
-      category: 'instant-free',
-      architecture: 'DeepSeek 671B MoE',
-      version: 'r1-v3-public',
-      description: 'Massive open reasoning model accessible without API keys. Unbeatable for complex plot problem-solving, worldbuilding logic, and intricate character motivation.',
-      contextWindow: '64,000 tokens',
-      contextNum: 64000,
-      speedTokPerSec: '120 tok/s',
-      latencyTier: 'Fast (~350ms)',
-      isFree: true,
-      keyRequirement: 'none',
-      freeTierDetails: '100% Free Public Inference • Zero Credit Card Needed',
-      privacyTier: 'free-cloud',
-      capabilities: [
-        { name: 'Deep Plot Reasoning', badgeColor: 'info' },
-        { name: 'No Key Needed', badgeColor: 'success' },
-        { name: 'Creative Subtext', badgeColor: 'info' }
-      ],
-      limitations: [
-        'Multi-step reasoning may add slight output latency'
-      ],
-      recommendedFor: 'drafting'
-    },
-    {
-      id: 'pollinations-mistral',
-      name: 'Mistral Large (Free Public)',
-      provider: 'Mistral AI / Pollinations',
-      category: 'instant-free',
-      architecture: 'Mistral Large 2',
-      version: 'v2-123b',
-      description: 'Sophisticated European flagship LLM known for exquisite literary prose, sharp dialogue rhythm, and natural multilingual fluency.',
-      contextWindow: '128,000 tokens',
-      contextNum: 128000,
-      speedTokPerSec: '140 tok/s',
-      latencyTier: 'Fast (~300ms)',
-      isFree: true,
-      keyRequirement: 'none',
-      freeTierDetails: '100% Free Public Router • No Setup Required',
-      privacyTier: 'free-cloud',
-      capabilities: [
-        { name: 'Literary Prose', badgeColor: 'accent' },
-        { name: '128K Context', badgeColor: 'info' },
-        { name: 'No Key Needed', badgeColor: 'success' }
-      ],
-      limitations: [
-        'Shared public routing queue'
-      ],
-      recommendedFor: 'paraphrase'
-    },
-    {
-      id: 'pollinations-qwen',
-      name: 'Qwen 2.5 32B (Free Public)',
-      provider: 'Alibaba / Pollinations',
-      category: 'instant-free',
-      architecture: 'Qwen 2.5',
-      version: '2.5-32b',
-      description: 'Exceptional open-weights model excelling in non-fiction, academic clarity, dense technical vocabulary, and structural outline creation.',
-      contextWindow: '64,000 tokens',
-      contextNum: 64000,
-      speedTokPerSec: '160 tok/s',
-      latencyTier: 'Fast (~250ms)',
-      isFree: true,
-      keyRequirement: 'none',
-      freeTierDetails: '100% Free Public Inference Node',
-      privacyTier: 'free-cloud',
-      capabilities: [
-        { name: 'Academic Rigor', badgeColor: 'warning' },
-        { name: '29+ Languages', badgeColor: 'success' },
-        { name: 'No Key Needed', badgeColor: 'success' }
-      ],
-      limitations: [
-        'Medium-length context window compared to 1M models'
-      ],
-      recommendedFor: 'drafting'
-    },
-    {
-      id: 'pollinations-llama',
-      name: 'Llama 3.3 70B (Free Public)',
-      provider: 'Meta / Pollinations',
-      category: 'instant-free',
-      architecture: 'Llama 3.3',
-      version: '3.3-70b',
-      description: 'Flagship Meta open model running on public cluster. Ideal for character arcs, realistic dialogue, and fiction drafting without key requirements.',
-      contextWindow: '128,000 tokens',
-      contextNum: 128000,
-      speedTokPerSec: '130 tok/s',
-      latencyTier: 'Fast (~320ms)',
-      isFree: true,
-      keyRequirement: 'none',
-      freeTierDetails: '100% Free Public Router Access',
-      privacyTier: 'free-cloud',
-      capabilities: [
-        { name: 'Novel Drafting', badgeColor: 'accent' },
-        { name: 'Character Voices', badgeColor: 'info' },
-        { name: 'No Key Needed', badgeColor: 'success' }
-      ],
-      limitations: [
-        'Subject to community traffic spikes'
-      ],
-      recommendedFor: 'drafting'
-    },
-    {
-      id: 'pollinations-gemini',
-      name: 'Gemini 2.5 Flash (Free Public)',
-      provider: 'Google / Pollinations',
-      category: 'instant-free',
-      architecture: 'Gemini 2.5 Flash',
-      version: 'v2.5-flash-public',
-      description: 'Google multimodal foundation model accessible via public zero-key router. Excels at high-speed literary comprehension, dialogue polish, and structural consistency.',
-      contextWindow: '128,000 tokens',
-      contextNum: 128000,
-      speedTokPerSec: '200 tok/s',
-      latencyTier: 'Instant (<150ms)',
-      isFree: true,
-      keyRequirement: 'none',
-      freeTierDetails: '100% Free Public Endpoint • Zero Configuration',
-      privacyTier: 'free-cloud',
-      capabilities: [
-        { name: 'Google Multimodal Base', badgeColor: 'info' },
-        { name: '128K Context', badgeColor: 'info' },
-        { name: 'Zero Setup', badgeColor: 'success' }
-      ],
-      limitations: [
-        'Shared public community throughput'
+        'Subject to standard free tier RPM/RPD quotas'
       ],
       recommendedFor: 'all'
     },
     {
-      id: 'pollinations-phi',
-      name: 'Microsoft Phi-4 (Free Public)',
-      provider: 'Microsoft / Pollinations',
-      category: 'instant-free',
-      architecture: 'Phi-4 14B',
-      version: 'v4-reasoning',
-      description: 'High-density synthetic reasoning model. Outperforms many larger models on logical narrative consistency, chapter outline symmetry, and cause-and-effect plausibility.',
-      contextWindow: '32,768 tokens',
-      contextNum: 32768,
-      speedTokPerSec: '150 tok/s',
-      latencyTier: 'Fast (~220ms)',
+      id: 'gemini-3.1-flash-lite',
+      name: 'Gemini 3.1 Flash-Lite',
+      provider: 'Google AI Studio',
+      category: 'gemini',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Gemini 3.1 Flash-Lite',
+      version: 'v3.1-flash-lite',
+      description: 'High-throughput lightweight model optimized for rapid grammar checks, spelling correction, and concise paraphrasing.',
+      contextWindow: '1,048,576 tokens',
+      contextNum: 1048576,
+      speedTokPerSec: '320 tok/s',
+      latencyTier: 'Instant (<110ms)',
       isFree: true,
-      keyRequirement: 'none',
-      freeTierDetails: '100% Free Public Router • Zero Setup Required',
+      keyRequirement: 'built-in',
+      authSummary: 'Built-in Server Key (Zero Setup)',
+      rateLimitSummary: 'High-throughput AI Studio free quota',
+      freeTierDetails: 'Pre-configured Free Tier Model',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Logical Consistency', badgeColor: 'info' },
-        { name: 'Plot Twist Coherence', badgeColor: 'accent' },
-        { name: 'No Key Needed', badgeColor: 'success' }
+        { name: 'High Throughput', badgeColor: 'success' },
+        { name: '1M Context', badgeColor: 'info' }
       ],
       limitations: [
-        '32k token context ceiling'
+        'Optimized for speed over deep narrative reasoning'
       ],
       recommendedFor: 'grammar'
     },
     {
-      id: 'pollinations-searchgpt',
-      name: 'SearchGPT Web-Grounded (Free Public)',
-      provider: 'OpenAI / Pollinations',
-      category: 'instant-free',
-      architecture: 'Search-Augmented LLM',
-      version: 'v4-web',
-      description: 'Real-time web-grounded writing assistant for historical fiction accuracy checks, scientific facts, period-accurate slang, and contemporary cultural references.',
-      contextWindow: '32,768 tokens',
+      id: 'gemini-3.8-flash-lite-tts',
+      name: 'Gemini 3.8 Flash-Lite TTS',
+      provider: 'Google AI Studio (v1beta Speech)',
+      category: 'gemini',
+      tier: 'free',
+      modality: 'tts',
+      architecture: 'Gemini 3.8 Audio',
+      version: '3.8-flash-lite-tts',
+      description: 'Low-latency Gemini 3.8 text-to-speech synthesis returning 24kHz WAV audio with natural style direction for chapter read-aloud.',
+      contextWindow: 'Audio Synthesis',
       contextNum: 32768,
-      speedTokPerSec: '110 tok/s',
-      latencyTier: 'Web Search (~800ms)',
+      speedTokPerSec: 'Real-time WAV',
+      latencyTier: 'Fast (~400ms)',
       isFree: true,
-      keyRequirement: 'none',
-      freeTierDetails: '100% Free Web-Grounded Router • No Keys Needed',
+      keyRequirement: 'built-in',
+      authSummary: 'Built-in Server Key (v1beta Speech)',
+      rateLimitSummary: 'Standard AI Studio free quota',
+      freeTierDetails: 'Pre-configured Gemini 3.8 Speech • 24kHz RIFF WAV output',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Live Web Citations', badgeColor: 'success' },
-        { name: 'Fact-Checking', badgeColor: 'info' },
-        { name: 'Worldbuilding Lore', badgeColor: 'warning' }
+        { name: 'Gemini 3.8 TTS', badgeColor: 'accent' },
+        { name: '24kHz WAV Audio', badgeColor: 'success' },
+        { name: 'Style Prompting', badgeColor: 'info' }
       ],
       limitations: [
-        'Retrieval time may add slight delay'
+        'Audio generation model (not for text/chat role assignment)'
       ],
-      recommendedFor: 'chat'
-    },
-
-    // --- 2. GROQ FREE CLOUD TIER (ULTRA-FAST INFERENCE) ---
-    {
-      id: 'llama-3.3-70b-versatile',
-      name: 'Llama 3.3 70B Versatile (Groq)',
-      provider: 'Meta / Groq',
-      category: 'groq',
-      architecture: 'Llama 3.3 70B',
-      version: '3.3-70b-versatile',
-      description: 'The premier open model for fiction drafting, running on Groq LPUs at a blistering 330+ tokens per second. Unsurpassed flow and literary breadth.',
-      contextWindow: '128,000 tokens',
-      contextNum: 128000,
-      speedTokPerSec: '330+ tok/s',
-      latencyTier: 'Blazing (~180ms)',
-      isFree: true,
-      keyRequirement: 'free-key',
-      freeTierDetails: 'Free Tier: 30 Req/Min, 14,400 Req/Day • No Credit Card Required',
-      keySetupUrl: 'https://console.groq.com/keys',
-      privacyTier: 'zero-retention',
-      capabilities: [
-        { name: 'Ultra-Fast 330 tok/s', badgeColor: 'warning' },
-        { name: '128K Context', badgeColor: 'info' },
-        { name: 'Zero-Retention Cloud', badgeColor: 'success' },
-        { name: 'Literary Prose Champion', badgeColor: 'accent' }
-      ],
-      limitations: [
-        'Requires a free Groq API key (signup takes 30 seconds, no credit card)'
-      ],
-      recommendedFor: 'drafting'
+      recommendedFor: 'audio'
     },
     {
-      id: 'deepseek-r1-distill-llama-70b',
-      name: 'DeepSeek R1 Distill 70B (Groq)',
-      provider: 'DeepSeek / Groq',
-      category: 'groq',
-      architecture: 'DeepSeek R1 Distill Llama 70B',
-      version: 'r1-distill-llama-70b',
-      description: 'DeepSeek chain-of-thought reasoning powerhouse accelerated on Groq LPUs at 280+ tokens/sec. Solves narrative roadblocks, character dilemmas, and plot bottlenecks in seconds.',
-      contextWindow: '128,000 tokens',
-      contextNum: 128000,
-      speedTokPerSec: '280+ tok/s',
-      latencyTier: 'Blazing Fast (~220ms)',
-      isFree: true,
-      keyRequirement: 'free-key',
-      freeTierDetails: 'Free Tier on Groq Cloud • 14,400 Requests/Day',
-      keySetupUrl: 'https://console.groq.com/keys',
-      privacyTier: 'zero-retention',
-      capabilities: [
-        { name: 'Deep Reasoning at 280 tok/s', badgeColor: 'info' },
-        { name: 'Plot Architecture', badgeColor: 'accent' },
-        { name: '128K Context', badgeColor: 'info' }
-      ],
-      limitations: [
-        'Reasoning tokens precede final prose output'
-      ],
-      recommendedFor: 'drafting'
-    },
-    {
-      id: 'qwen-2.5-32b',
-      name: 'Qwen 2.5 32B (Groq)',
-      provider: 'Alibaba Cloud / Groq',
-      category: 'groq',
-      architecture: 'Qwen 2.5 32B',
-      version: '2.5-32b',
-      description: 'Lightning-fast non-fiction and analytical prose powerhouse running at 400+ tokens/second on Groq hardware. Superb multilingual prose and syntax enforcement.',
-      contextWindow: '128,000 tokens',
-      contextNum: 128000,
-      speedTokPerSec: '400+ tok/s',
-      latencyTier: 'Blazing (~140ms)',
-      isFree: true,
-      keyRequirement: 'free-key',
-      freeTierDetails: 'Free Tier on Groq Cloud • Generous Daily Quota',
-      keySetupUrl: 'https://console.groq.com/keys',
-      privacyTier: 'zero-retention',
-      capabilities: [
-        { name: '400 tok/s Speed', badgeColor: 'warning' },
-        { name: 'Multilingual Master', badgeColor: 'success' },
-        { name: 'Meticulous Syntax', badgeColor: 'success' }
-      ],
-      limitations: [
-        'Requires free Groq API key'
-      ],
-      recommendedFor: 'paraphrase'
-    },
-    {
-      id: 'llama-3.1-8b-instant',
-      name: 'Llama 3.1 8B Instant (Groq)',
-      provider: 'Meta / Groq',
-      category: 'groq',
-      architecture: 'Llama 3.1 8B',
-      version: '3.1-8b-instant',
-      description: 'Astonishing 800+ tokens/sec throughput. Ideal for instantaneous real-time grammar checks, sentence rephrasing, and autocomplete while typing.',
-      contextWindow: '128,000 tokens',
-      contextNum: 128000,
-      speedTokPerSec: '800+ tok/s',
-      latencyTier: 'Instant (<90ms)',
-      isFree: true,
-      keyRequirement: 'free-key',
-      freeTierDetails: 'Free Tier: 30 Req/Min, 14,400 Req/Day • Instant Key Generation',
-      keySetupUrl: 'https://console.groq.com/keys',
-      privacyTier: 'zero-retention',
-      capabilities: [
-        { name: 'Hyper Speed 800 tok/s', badgeColor: 'warning' },
-        { name: 'Sub-100ms Latency', badgeColor: 'success' },
-        { name: 'Instant Grammar', badgeColor: 'info' }
-      ],
-      limitations: [
-        '8B parameter scale has slightly less philosophical depth than 70B models'
-      ],
-      recommendedFor: 'grammar'
-    },
-    {
-      id: 'mixtral-8x7b-32768',
-      name: 'Mixtral 8x7B 32k (Groq)',
-      provider: 'Mistral AI / Groq',
-      category: 'groq',
-      architecture: 'Sparse Mixture of Experts',
-      version: '8x7b-instruct',
-      description: '8 separate specialized neural sub-networks. Celebrated for evocative French/European stylistic balance, poetry, and vivid prose.',
-      contextWindow: '32,768 tokens',
+      id: 'gemini-3.8-flash-tts',
+      name: 'Gemini 3.8 Flash TTS (Voice Design)',
+      provider: 'Google AI Studio (v1beta Speech)',
+      category: 'gemini',
+      tier: 'free',
+      modality: 'tts',
+      architecture: 'Gemini 3.8 Flagship Audio',
+      version: '3.8-flash-tts',
+      description: 'Flagship Gemini 3.8 speech engine supporting custom voice design, dual-speaker screenplay reading, and natural backchanneling.',
+      contextWindow: 'Dual-Speaker WAV',
       contextNum: 32768,
-      speedTokPerSec: '500+ tok/s',
-      latencyTier: 'Blazing (~150ms)',
+      speedTokPerSec: 'Real-time WAV',
+      latencyTier: 'Moderate (~600ms)',
       isFree: true,
-      keyRequirement: 'free-key',
-      freeTierDetails: 'Free Tier: 30 Req/Min, 14,400 Req/Day • Groq Free Tier',
-      keySetupUrl: 'https://console.groq.com/keys',
-      privacyTier: 'zero-retention',
+      keyRequirement: 'built-in',
+      authSummary: 'Built-in Server Key (v1beta Speech)',
+      rateLimitSummary: 'Standard AI Studio free quota',
+      freeTierDetails: 'Pre-configured Gemini 3.8 Flagship Speech • Multi-speaker Dialogue',
+      privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'MoE Architecture', badgeColor: 'warning' },
-        { name: 'Poetic Sensory Prose', badgeColor: 'accent' },
-        { name: '500 tok/s Speed', badgeColor: 'warning' }
+        { name: 'Dual-Speaker Dialogue', badgeColor: 'accent' },
+        { name: 'Backchanneling & Bursts', badgeColor: 'info' },
+        { name: 'Gemini 3.8', badgeColor: 'success' }
       ],
       limitations: [
-        '32k token maximum context length'
+        'Audio generation model (single or 2-speaker WAV playback)'
       ],
-      recommendedFor: 'paraphrase'
+      recommendedFor: 'audio'
     },
     {
-      id: 'gemma2-9b-it',
-      name: 'Gemma 2 9B IT (Groq)',
-      provider: 'Google DeepMind / Groq',
-      category: 'groq',
-      architecture: 'Gemma 2',
-      version: '2-9b-it',
-      description: 'Compact Google DeepMind architecture running on Groq hardware. Extremely disciplined formatting and concise stylistic critiques.',
+      id: 'gemini-3.5-transcribe',
+      name: 'Gemini 3.5 Transcribe (Speech-to-Text)',
+      provider: 'Google AI Studio',
+      category: 'gemini',
+      tier: 'free',
+      modality: 'transcribe',
+      architecture: 'Gemini 3.5 Audio STT',
+      version: '3.5-transcribe',
+      description: 'Dedicated pre-recorded audio transcription engine verified via live WAV-to-text round-trip speech diagnostics.',
+      contextWindow: 'Audio Input',
+      contextNum: 65536,
+      speedTokPerSec: 'Fast Transcription',
+      latencyTier: 'Fast (~450ms)',
+      isFree: true,
+      keyRequirement: 'built-in',
+      authSummary: 'Built-in Server Key (Zero Setup)',
+      rateLimitSummary: 'Standard AI Studio free quota',
+      freeTierDetails: 'Pre-configured Audio Transcription Engine',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'Audio -> Text STT', badgeColor: 'info' },
+        { name: 'Zero Setup', badgeColor: 'success' }
+      ],
+      limitations: [
+        'Audio input model (verified with spoken WAV round-trip check)'
+      ],
+      recommendedFor: 'audio'
+    },
+    {
+      id: 'gemini-embedding-2',
+      name: 'Gemini Embedding 2 (RAG Vectors)',
+      provider: 'Google AI Studio',
+      category: 'gemini',
+      tier: 'free',
+      modality: 'embedding',
+      architecture: 'Multimodal Embedding 2',
+      version: 'embedding-2',
+      description: 'Powers Eloqui semantic manuscript indexing and RAG chapter recall via dense vector embeddings.',
       contextWindow: '8,192 tokens',
       contextNum: 8192,
-      speedTokPerSec: '420+ tok/s',
-      latencyTier: 'Blazing (~160ms)',
+      speedTokPerSec: 'Batch Vectors',
+      latencyTier: 'Instant (<120ms)',
       isFree: true,
-      keyRequirement: 'free-key',
-      freeTierDetails: 'Free Tier on Groq Cloud • No CC Needed',
-      keySetupUrl: 'https://console.groq.com/keys',
-      privacyTier: 'zero-retention',
+      keyRequirement: 'built-in',
+      authSummary: 'Built-in Server Key (Zero Setup)',
+      rateLimitSummary: 'Standard AI Studio embedding quota',
+      freeTierDetails: 'Pre-configured Vector Engine for Manuscript RAG Search',
+      privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Concise Editing', badgeColor: 'info' },
-        { name: 'Google Open Weights', badgeColor: 'info' }
+        { name: 'RAG Semantic Vectors', badgeColor: 'success' },
+        { name: 'Cosine Similarity', badgeColor: 'info' }
       ],
       limitations: [
-        '8,192 token context window limit'
+        'Vector embedding model (not for chat or drafting generation)'
       ],
-      recommendedFor: 'grammar'
+      recommendedFor: 'embedding'
     },
 
-    // --- 3. OPENROUTER FREE TIER (:free COMMUNITY ENDPOINTS) ---
+    // 2. OPENROUTER FREE TIER (:free + openrouter/free)
     {
-      id: 'deepseek/deepseek-r1:free',
-      name: 'DeepSeek R1 (OpenRouter Free)',
-      provider: 'DeepSeek / OpenRouter',
+      id: 'openrouter/free',
+      name: 'OpenRouter Free Auto-Router',
+      provider: 'OpenRouter',
       category: 'openrouter',
-      architecture: 'DeepSeek 671B Reasoning',
-      version: 'r1-free',
-      description: 'State-of-the-art chain-of-thought reasoning engine. Solves impossible plot holes, designs intricate magic/tech systems, and untangles mystery twists.',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Dynamic Free Meta-Router',
+      version: 'openrouter/free',
+      description: 'Automatically routes requests to an active healthy $0/token model on OpenRouter matching JSON and instruction needs.',
       contextWindow: '128,000 tokens',
       contextNum: 128000,
-      speedTokPerSec: '80 tok/s',
-      latencyTier: 'Deep Reasoning (~1.5s)',
+      speedTokPerSec: '90–140 tok/s',
+      latencyTier: 'Fast (~450ms)',
       isFree: true,
       keyRequirement: 'free-key',
-      freeTierDetails: 'Free Community Tier • Free OpenRouter API Key (No Credits Needed)',
+      vaultProvider: 'openrouter',
+      authSummary: 'Free OpenRouter Key (No Card)',
+      rateLimitSummary: '20 RPM • 50 RPD (<$10 credit) or 1,000 RPD ($10+ lifetime)',
+      freeTierDetails: 'Free Key from openrouter.ai/keys • Auto-selects working :free models',
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Deep Plot Reasoning', badgeColor: 'info' },
-        { name: '128K Context', badgeColor: 'info' },
-        { name: 'Zero Paid Credits Needed', badgeColor: 'success' }
+        { name: 'Auto-Router', badgeColor: 'success' },
+        { name: '$0 / Token', badgeColor: 'info' }
       ],
       limitations: [
-        'Longer time-to-first-token due to reasoning reflection tokens'
+        'Requires free OpenRouter API key; model varies per call'
+      ],
+      recommendedFor: 'all'
+    },
+    {
+      id: 'google/gemma-4-31b-it:free',
+      name: 'Google Gemma 4 31B IT (:free)',
+      provider: 'Google / OpenRouter',
+      category: 'openrouter',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Gemma 4 31B',
+      version: 'gemma-4-31b-it:free',
+      description: 'Open-weights Gemma 4 instruction model hosted at zero token cost via OpenRouter free community providers.',
+      contextWindow: '131,072 tokens',
+      contextNum: 131072,
+      speedTokPerSec: '110 tok/s',
+      latencyTier: 'Fast (~380ms)',
+      isFree: true,
+      keyRequirement: 'free-key',
+      vaultProvider: 'openrouter',
+      authSummary: 'Free OpenRouter Key (No Card)',
+      rateLimitSummary: '20 RPM • 50–1,000 RPD shared :free quota',
+      freeTierDetails: 'Zero-Cost Community Endpoint via OpenRouter Key',
+      keySetupUrl: 'https://openrouter.ai/keys',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'Gemma 4 31B', badgeColor: 'accent' },
+        { name: '131K Context', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Requires OpenRouter key; subject to :free community queue limits'
+      ],
+      recommendedFor: 'paraphrase'
+    },
+    {
+      id: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+      name: 'NVIDIA Nemotron 3 Ultra 550B (:free)',
+      provider: 'NVIDIA / OpenRouter',
+      category: 'openrouter',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Nemotron 3 MoE 550B',
+      version: 'nemotron-3-ultra:free',
+      description: 'Frontier-scale sparse MoE open model from NVIDIA hosted free on OpenRouter for complex chapter outlines and synthesis.',
+      contextWindow: '131,072 tokens',
+      contextNum: 131072,
+      speedTokPerSec: '85 tok/s',
+      latencyTier: 'Moderate (~600ms)',
+      isFree: true,
+      keyRequirement: 'free-key',
+      vaultProvider: 'openrouter',
+      authSummary: 'Free OpenRouter Key (No Card)',
+      rateLimitSummary: '20 RPM • 50–1,000 RPD shared :free quota',
+      freeTierDetails: 'Zero-Cost Endpoint via OpenRouter Key',
+      keySetupUrl: 'https://openrouter.ai/keys',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: '550B Frontier MoE', badgeColor: 'accent' },
+        { name: '131K Context', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Requires OpenRouter key; subject to provider rotation on OpenRouter'
+      ],
+      recommendedFor: 'drafting'
+    },
+    {
+      id: 'deepseek/deepseek-r1:free',
+      name: 'DeepSeek R1 (:free)',
+      provider: 'DeepSeek / OpenRouter',
+      category: 'openrouter',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'DeepSeek R1 671B',
+      version: 'r1:free',
+      description: 'Deep chain-of-thought reasoning model for plot troubleshooting and intricate structural outlining.',
+      contextWindow: '128,000 tokens',
+      contextNum: 128000,
+      speedTokPerSec: '75 tok/s',
+      latencyTier: 'Reasoning (~1.4s)',
+      isFree: true,
+      keyRequirement: 'free-key',
+      vaultProvider: 'openrouter',
+      authSummary: 'Free OpenRouter Key (No Card)',
+      rateLimitSummary: '20 RPM • 50–1,000 RPD shared :free quota',
+      freeTierDetails: 'Free Community Tier on OpenRouter',
+      keySetupUrl: 'https://openrouter.ai/keys',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'Chain-of-Thought', badgeColor: 'info' },
+        { name: '128K Context', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Reasoning tokens add initial latency; may rotate on OpenRouter'
       ],
       recommendedFor: 'drafting'
     },
     {
       id: 'deepseek/deepseek-chat:free',
-      name: 'DeepSeek V3 Chat (OpenRouter Free)',
+      name: 'DeepSeek V3 Chat (:free)',
       provider: 'DeepSeek / OpenRouter',
       category: 'openrouter',
+      tier: 'free',
+      modality: 'text',
       architecture: 'DeepSeek V3 671B',
-      version: 'v3-free',
-      description: 'DeepSeek flagship conversational model. Uncannily natural creative writing, atmospheric sensory descriptions, and intuitive dialogue.',
+      version: 'v3:free',
+      description: 'Atmospheric fiction and crisp conversational prose specialist hosted via OpenRouter.',
       contextWindow: '128,000 tokens',
       contextNum: 128000,
       speedTokPerSec: '110 tok/s',
       latencyTier: 'Fast (~400ms)',
       isFree: true,
       keyRequirement: 'free-key',
-      freeTierDetails: '100% Free Endpoint on OpenRouter Free Tier',
+      vaultProvider: 'openrouter',
+      authSummary: 'Free OpenRouter Key (No Card)',
+      rateLimitSummary: '20 RPM • 50–1,000 RPD shared :free quota',
+      freeTierDetails: 'Free Endpoint on OpenRouter',
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Novel & Fiction Master', badgeColor: 'accent' },
-        { name: '128K Context', badgeColor: 'info' },
-        { name: 'Sensory Depth', badgeColor: 'accent' }
+        { name: 'Creative Prose', badgeColor: 'accent' },
+        { name: '128K Context', badgeColor: 'info' }
       ],
       limitations: [
-        'Free router subject to rate caps during global peak hours'
+        'Requires OpenRouter key; peak-hour rate limits'
       ],
       recommendedFor: 'chat'
     },
     {
       id: 'meta-llama/llama-3.3-70b-instruct:free',
-      name: 'Llama 3.3 70B Instruct (OpenRouter Free)',
+      name: 'Llama 3.3 70B Instruct (:free)',
       provider: 'Meta / OpenRouter',
       category: 'openrouter',
+      tier: 'free',
+      modality: 'text',
       architecture: 'Llama 3.3 70B',
-      version: '3.3-70b-it:free',
-      description: 'Universal open instruction model. Excellent for chapter drafting, academic outlining, structured dialogue, and book editing.',
+      version: '3.3-70b:free',
+      description: 'Reliable open instruction model for balanced prose rewriting, chapter outlines, and character voice.',
       contextWindow: '131,072 tokens',
       contextNum: 131072,
       speedTokPerSec: '90 tok/s',
       latencyTier: 'Fast (~450ms)',
       isFree: true,
       keyRequirement: 'free-key',
-      freeTierDetails: 'Zero-Cost Free Tier Model on OpenRouter',
+      vaultProvider: 'openrouter',
+      authSummary: 'Free OpenRouter Key (No Card)',
+      rateLimitSummary: '20 RPM • 50–1,000 RPD shared :free quota',
+      freeTierDetails: 'Zero-Cost Community Model on OpenRouter',
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: '131K Long Context', badgeColor: 'info' },
-        { name: 'Flagship Open Weights', badgeColor: 'success' }
+        { name: '131K Context', badgeColor: 'info' },
+        { name: 'Balanced Prose', badgeColor: 'success' }
       ],
       limitations: [
-        'Community queue latency during high load'
+        'Requires OpenRouter key; subject to rotating :free capacity'
       ],
       recommendedFor: 'drafting'
     },
     {
       id: 'qwen/qwen-2.5-72b-instruct:free',
-      name: 'Qwen 2.5 72B (OpenRouter Free)',
-      provider: 'Alibaba Cloud / OpenRouter',
+      name: 'Qwen 2.5 72B Instruct (:free)',
+      provider: 'Alibaba / OpenRouter',
       category: 'openrouter',
+      tier: 'free',
+      modality: 'text',
       architecture: 'Qwen 2.5 72B',
       version: '2.5-72b:free',
-      description: 'Ranked #1 open model in international benchmarks for non-English prose, STEM writing, and meticulous syntax enforcement.',
+      description: 'Strong multilingual fluency, analytical precision, and structured JSON instruction adherence.',
       contextWindow: '128,000 tokens',
       contextNum: 128000,
       speedTokPerSec: '95 tok/s',
       latencyTier: 'Fast (~400ms)',
       isFree: true,
       keyRequirement: 'free-key',
-      freeTierDetails: '100% Free Access on OpenRouter',
+      vaultProvider: 'openrouter',
+      authSummary: 'Free OpenRouter Key (No Card)',
+      rateLimitSummary: '20 RPM • 50–1,000 RPD shared :free quota',
+      freeTierDetails: 'Zero-Cost Endpoint on OpenRouter',
       keySetupUrl: 'https://openrouter.ai/keys',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Multilingual 29+ Langs', badgeColor: 'warning' },
-        { name: 'Grammar Perfection', badgeColor: 'success' },
-        { name: '128K Context', badgeColor: 'info' }
+        { name: '29+ Languages', badgeColor: 'warning' },
+        { name: 'Structured JSON', badgeColor: 'success' }
       ],
       limitations: [
-        'Rate limit quotas apply on community nodes'
+        'Requires OpenRouter key'
       ],
       recommendedFor: 'grammar'
     },
+
+    // 3. GROQ FREE CLOUD (ULTRA-FAST LPUs, NO CREDIT CARD)
     {
-      id: 'google/gemini-2.5-flash',
-      name: 'Gemini 2.5 Flash (OpenRouter Free)',
-      provider: 'Google / OpenRouter',
-      category: 'openrouter',
-      architecture: 'Gemini 2.5 Flash',
-      version: '2.5-flash',
-      description: 'High-speed Gemini model accessible via your OpenRouter BYOK key with 1M context window support.',
-      contextWindow: '1,048,576 tokens',
-      contextNum: 1048576,
-      speedTokPerSec: '180 tok/s',
-      latencyTier: 'Fast (~220ms)',
+      id: 'llama-3.3-70b-versatile',
+      name: 'Llama 3.3 70B Versatile',
+      provider: 'Groq Cloud LPU',
+      category: 'groq',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Llama 3.3 70B',
+      version: '3.3-70b-versatile',
+      description: 'Ultra-fast 330+ tok/s inference on Groq LPUs with zero credit card required. Ideal for fluent chapter drafting.',
+      contextWindow: '128,000 tokens',
+      contextNum: 128000,
+      speedTokPerSec: '330+ tok/s',
+      latencyTier: 'Blazing (~180ms)',
       isFree: true,
       keyRequirement: 'free-key',
-      freeTierDetails: 'Accessible via OpenRouter BYOK Key',
-      keySetupUrl: 'https://openrouter.ai/keys',
-      privacyTier: 'free-cloud',
+      vaultProvider: 'groq',
+      authSummary: 'Free Groq Key (No Credit Card)',
+      rateLimitSummary: '30 RPM • 1,000 RPD • 12K TPM (Zero Card)',
+      freeTierDetails: 'Free Key from console.groq.com/keys • Zero-retention default',
+      keySetupUrl: 'https://console.groq.com/keys',
+      privacyTier: 'zero-retention',
       capabilities: [
-        { name: '1M Context Window', badgeColor: 'info' },
-        { name: 'Fast Inference', badgeColor: 'accent' }
+        { name: '330 tok/s LPU', badgeColor: 'warning' },
+        { name: 'Zero Retention', badgeColor: 'success' }
       ],
       limitations: [
-        'Requires OpenRouter BYOK key'
-      ],
-      recommendedFor: 'all'
-    },
-    {
-      id: 'microsoft/phi-4:free',
-      name: 'Microsoft Phi-4 14B (OpenRouter Free)',
-      provider: 'Microsoft / OpenRouter',
-      category: 'openrouter',
-      architecture: 'Phi-4 14B',
-      version: 'phi-4:free',
-      description: 'Compact 14B reasoning powerhouse trained on synthetic textbook-quality datasets. Exceptional logical clarity, plot coherence, and crisp sentence structure.',
-      contextWindow: '16,384 tokens',
-      contextNum: 16384,
-      speedTokPerSec: '120 tok/s',
-      latencyTier: 'Fast (~280ms)',
-      isFree: true,
-      keyRequirement: 'free-key',
-      freeTierDetails: 'Free Community Endpoint on OpenRouter',
-      keySetupUrl: 'https://openrouter.ai/keys',
-      privacyTier: 'free-cloud',
-      capabilities: [
-        { name: 'Textbook Quality Logic', badgeColor: 'info' },
-        { name: 'Dense Reasoning', badgeColor: 'info' }
-      ],
-      limitations: [
-        '16k context window limit'
-      ],
-      recommendedFor: 'grammar'
-    },
-    {
-      id: 'sophosympatheia/rogue-rose-103b-v0.2:free',
-      name: 'Rogue Rose 103B (OpenRouter Free)',
-      provider: 'Community / OpenRouter',
-      category: 'openrouter',
-      architecture: 'Llama 3.1 70B & MoE Merge',
-      version: 'rogue-rose:free',
-      description: 'Cult-favorite 103B parameter merge specialized in rich creative prose, romantic tension, evocative psychological interiority, and authentic dialogue.',
-      contextWindow: '32,768 tokens',
-      contextNum: 32768,
-      speedTokPerSec: '60 tok/s',
-      latencyTier: 'Moderate (~600ms)',
-      isFree: true,
-      keyRequirement: 'free-key',
-      freeTierDetails: 'Free Fiction Writing Endpoint on OpenRouter',
-      keySetupUrl: 'https://openrouter.ai/keys',
-      privacyTier: 'free-cloud',
-      capabilities: [
-        { name: 'Fiction & Romance Specialist', badgeColor: 'accent' },
-        { name: '103B Model Merge', badgeColor: 'accent' }
-      ],
-      limitations: [
-        'Community queue latency'
+        'Requires free Groq API key; TPM limits apply on massive prompts'
       ],
       recommendedFor: 'drafting'
     },
     {
-      id: 'cognitivecomputations/dolphin3.0-r1-mistral-24b:free',
-      name: 'Dolphin 3.0 R1 Mistral 24B (OpenRouter Free)',
-      provider: 'Cognitive Computations / OpenRouter',
-      category: 'openrouter',
-      architecture: 'Mistral NeMo 24B Reasoning',
-      version: 'dolphin-3.0:free',
-      description: 'Uncensored creative reasoning model. Ideal for dark fantasy, visceral action scenes, authentic grit, and uninhibited creative character decisions.',
-      contextWindow: '32,768 tokens',
-      contextNum: 32768,
-      speedTokPerSec: '100 tok/s',
-      latencyTier: 'Fast (~350ms)',
+      id: 'llama-3.1-8b-instant',
+      name: 'Llama 3.1 8B Instant',
+      provider: 'Groq Cloud LPU',
+      category: 'groq',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Llama 3.1 8B',
+      version: '3.1-8b-instant',
+      description: '800+ tokens/sec instant throughput for sub-second grammar inspection and snappy sentence rewrites.',
+      contextWindow: '128,000 tokens',
+      contextNum: 128000,
+      speedTokPerSec: '800+ tok/s',
+      latencyTier: 'Instant (<90ms)',
       isFree: true,
       keyRequirement: 'free-key',
-      freeTierDetails: 'Free Uncensored Creative Tier on OpenRouter',
-      keySetupUrl: 'https://openrouter.ai/keys',
-      privacyTier: 'free-cloud',
+      vaultProvider: 'groq',
+      authSummary: 'Free Groq Key (No Credit Card)',
+      rateLimitSummary: '30 RPM • 14,400 RPD • No Card Needed',
+      freeTierDetails: 'Highest daily quota on Groq Free Plan',
+      keySetupUrl: 'https://console.groq.com/keys',
+      privacyTier: 'zero-retention',
       capabilities: [
-        { name: 'Uncensored Creative', badgeColor: 'danger' },
-        { name: 'Dark Fantasy & Grit', badgeColor: 'warning' }
+        { name: '800 tok/s', badgeColor: 'warning' },
+        { name: '14,400 Req/Day', badgeColor: 'success' }
       ],
       limitations: [
-        '32k token context window'
+        '8B parameter model has lighter nuance on complex fiction than 70B+'
+      ],
+      recommendedFor: 'grammar'
+    },
+    {
+      id: 'openai/gpt-oss-120b',
+      name: 'GPT-OSS 120B (Groq)',
+      provider: 'OpenAI Open / Groq',
+      category: 'groq',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'GPT-OSS 120B MoE',
+      version: 'gpt-oss-120b',
+      description: 'Open-weight 120B reasoning and writing powerhouse hosted on Groq LPUs for high-complexity drafting.',
+      contextWindow: '128,000 tokens',
+      contextNum: 128000,
+      speedTokPerSec: '350+ tok/s',
+      latencyTier: 'Blazing (~200ms)',
+      isFree: true,
+      keyRequirement: 'free-key',
+      vaultProvider: 'groq',
+      authSummary: 'Free Groq Key (No Credit Card)',
+      rateLimitSummary: '30 RPM • 1,000 RPD • 8K TPM / 200K TPD',
+      freeTierDetails: 'Free Tier on console.groq.com/keys',
+      keySetupUrl: 'https://console.groq.com/keys',
+      privacyTier: 'zero-retention',
+      capabilities: [
+        { name: '120B Open Weights', badgeColor: 'accent' },
+        { name: '350 tok/s Speed', badgeColor: 'warning' }
+      ],
+      limitations: [
+        'Requires free Groq API key; 200K daily token cap on free tier'
       ],
       recommendedFor: 'drafting'
     },
     {
-      id: 'mistralai/mistral-7b-instruct:free',
-      name: 'Mistral 7B Instruct (OpenRouter Free)',
-      provider: 'Mistral AI / OpenRouter',
-      category: 'openrouter',
-      architecture: 'Mistral 7B',
-      version: 'v0.3-7b:free',
-      description: 'Razor-sharp, compact instruction model for concise prose editing, active-voice enforcement, and sentence rhythm polish.',
-      contextWindow: '32,768 tokens',
-      contextNum: 32768,
-      speedTokPerSec: '120 tok/s',
-      latencyTier: 'Fast (~280ms)',
+      id: 'qwen/qwen3-32b',
+      name: 'Qwen 3 32B (Groq)',
+      provider: 'Alibaba / Groq',
+      category: 'groq',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Qwen 3 32B',
+      version: 'qwen3-32b',
+      description: 'Modern Qwen 3 architecture on Groq LPUs balancing crisp grammar checking and multilingual literary flair.',
+      contextWindow: '128,000 tokens',
+      contextNum: 128000,
+      speedTokPerSec: '400+ tok/s',
+      latencyTier: 'Instant (<150ms)',
       isFree: true,
       keyRequirement: 'free-key',
-      freeTierDetails: 'Free Tier Community Endpoint',
-      keySetupUrl: 'https://openrouter.ai/keys',
-      privacyTier: 'free-cloud',
+      vaultProvider: 'groq',
+      authSummary: 'Free Groq Key (No Credit Card)',
+      rateLimitSummary: '30 RPM • 1,000 RPD on Groq Free Plan',
+      freeTierDetails: 'Free Key from console.groq.com/keys',
+      keySetupUrl: 'https://console.groq.com/keys',
+      privacyTier: 'zero-retention',
       capabilities: [
-        { name: 'Ultra Concise', badgeColor: 'info' },
-        { name: 'Style & Tone Master', badgeColor: 'accent' }
+        { name: 'Qwen 3', badgeColor: 'info' },
+        { name: 'Multilingual', badgeColor: 'success' }
       ],
       limitations: [
-        '32k token context ceiling'
+        'Requires free Groq API key'
+      ],
+      recommendedFor: 'paraphrase'
+    },
+
+    // 4. GITHUB MODELS FREE TIER (GITHUB PAT WITH models:read, NO CARD)
+    {
+      id: 'github:gpt-4o-mini',
+      name: 'GPT-4o Mini (GitHub Models)',
+      provider: 'GitHub / Azure AI',
+      category: 'github',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'GPT-4o Mini',
+      version: 'gpt-4o-mini',
+      description: 'Free developer prototyping access via your GitHub Personal Access Token—zero credit card needed.',
+      contextWindow: '128,000 tokens',
+      contextNum: 128000,
+      speedTokPerSec: '160 tok/s',
+      latencyTier: 'Fast (~260ms)',
+      isFree: true,
+      keyRequirement: 'free-key',
+      vaultProvider: 'github',
+      authSummary: 'Free GitHub PAT (models:read)',
+      rateLimitSummary: '15 RPM • 150 RPD (Free GitHub Account)',
+      freeTierDetails: 'Use any GitHub PAT with models:read scope • No credit card',
+      keySetupUrl: 'https://github.com/settings/tokens',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'GitHub Free Tier', badgeColor: 'success' },
+        { name: 'Strict JSON', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Requires GitHub PAT (models:read); prototyping daily cap (~150 RPD)'
+      ],
+      recommendedFor: 'grammar'
+    },
+    {
+      id: 'github:gpt-4o',
+      name: 'GPT-4o (GitHub Models)',
+      provider: 'GitHub / Azure AI',
+      category: 'github',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'GPT-4o',
+      version: 'gpt-4o',
+      description: 'Flagship OpenAI-grade editorial reasoning and stylistic nuance accessible free with a GitHub PAT.',
+      contextWindow: '128,000 tokens',
+      contextNum: 128000,
+      speedTokPerSec: '110 tok/s',
+      latencyTier: 'Fast (~380ms)',
+      isFree: true,
+      keyRequirement: 'free-key',
+      vaultProvider: 'github',
+      authSummary: 'Free GitHub PAT (models:read)',
+      rateLimitSummary: '10 RPM • 50 RPD (Free GitHub High-Tier Cap)',
+      freeTierDetails: 'Free Developer Tier on models.github.ai • No card required',
+      keySetupUrl: 'https://github.com/settings/tokens',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'Flagship Literary Quality', badgeColor: 'accent' },
+        { name: 'No Card Needed', badgeColor: 'success' }
+      ],
+      limitations: [
+        'Strict 50 requests/day high-tier limit on free GitHub accounts'
       ],
       recommendedFor: 'paraphrase'
     },
     {
-      id: 'nousresearch/hermes-3-llama-3.1-405b:free',
-      name: 'Hermes 3 405B (OpenRouter Free)',
-      provider: 'Nous Research / OpenRouter',
-      category: 'openrouter',
-      architecture: 'Llama 3.1 405B Base',
-      version: 'hermes-3-405b:free',
-      description: 'Colossal 405-billion parameter frontier open model fine-tuned by Nous Research for high creative agency, roleplay, and epic story construction.',
-      contextWindow: '128,000 tokens',
-      contextNum: 128000,
-      speedTokPerSec: '50 tok/s',
-      latencyTier: 'Moderate (~900ms)',
+      id: 'github:Phi-4',
+      name: 'Microsoft Phi-4 (GitHub Models)',
+      provider: 'Microsoft / GitHub',
+      category: 'github',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Phi-4 14B',
+      version: 'Phi-4',
+      description: 'Dense logical consistency model running on Azure inference via your free GitHub token.',
+      contextWindow: '16,384 tokens',
+      contextNum: 16384,
+      speedTokPerSec: '140 tok/s',
+      latencyTier: 'Fast (~280ms)',
       isFree: true,
       keyRequirement: 'free-key',
-      freeTierDetails: 'Free Tier Access on OpenRouter',
-      keySetupUrl: 'https://openrouter.ai/keys',
+      vaultProvider: 'github',
+      authSummary: 'Free GitHub PAT (models:read)',
+      rateLimitSummary: '15 RPM • 150 RPD (Free GitHub Account)',
+      freeTierDetails: 'Free via GitHub Personal Access Token',
+      keySetupUrl: 'https://github.com/settings/tokens',
       privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Colossal 405B Scale', badgeColor: 'accent' },
-        { name: 'Uncensored Lore Master', badgeColor: 'accent' },
-        { name: '128K Context', badgeColor: 'info' }
+        { name: 'Logical Clarity', badgeColor: 'info' },
+        { name: 'Free GitHub PAT', badgeColor: 'success' }
       ],
       limitations: [
-        'Subject to high traffic queue wait times'
+        '16K context limit; requires GitHub PAT'
+      ],
+      recommendedFor: 'grammar'
+    },
+    {
+      id: 'github:Meta-Llama-3.1-405B-Instruct',
+      name: 'Llama 3.1 405B (GitHub Models)',
+      provider: 'Meta / GitHub',
+      category: 'github',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Llama 3.1 405B',
+      version: '405B-Instruct',
+      description: 'Full 405B frontier open-weights model hosted on Azure infrastructure for free GitHub prototyping.',
+      contextWindow: '128,000 tokens',
+      contextNum: 128000,
+      speedTokPerSec: '65 tok/s',
+      latencyTier: 'Moderate (~700ms)',
+      isFree: true,
+      keyRequirement: 'free-key',
+      vaultProvider: 'github',
+      authSummary: 'Free GitHub PAT (models:read)',
+      rateLimitSummary: '10 RPM • 50 RPD (High-tier model cap)',
+      freeTierDetails: 'Free via GitHub PAT • Zero credit card',
+      keySetupUrl: 'https://github.com/settings/tokens',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: '405B Frontier Open', badgeColor: 'accent' },
+        { name: 'Deep Character Craft', badgeColor: 'info' }
+      ],
+      limitations: [
+        '50 RPD limit on high-tier GitHub Models; requires PAT'
       ],
       recommendedFor: 'drafting'
     },
 
-    // --- 4. CEREBRAS FREE TIER (1,800+ TOKENS/SEC HARDWARE) ---
+    // 5. MISTRAL LA PLATEFORME (FREE EXPERIMENT TIER)
+    {
+      id: 'mistral-api:mistral-small-latest',
+      name: 'Mistral Small Latest (Free Tier)',
+      provider: 'Mistral AI La Plateforme',
+      category: 'mistral',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Mistral Small 3',
+      version: 'mistral-small-latest',
+      description: 'Official Mistral API Experiment tier offering crisp literary prose, clean French/English rhythm, and strict JSON formatting.',
+      contextWindow: '32,768 tokens',
+      contextNum: 32768,
+      speedTokPerSec: '150 tok/s',
+      latencyTier: 'Fast (~240ms)',
+      isFree: true,
+      keyRequirement: 'free-key',
+      vaultProvider: 'mistral',
+      authSummary: 'Free Mistral Experiment Key (Phone Verify)',
+      rateLimitSummary: '1 RPS • 500K TPM • Free Experiment Plan',
+      freeTierDetails: 'Free Experiment Key at console.mistral.ai • Prompts may train models on free plan',
+      keySetupUrl: 'https://console.mistral.ai/api-keys/',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'European Craft', badgeColor: 'accent' },
+        { name: 'Strict JSON', badgeColor: 'success' }
+      ],
+      limitations: [
+        'Requires Mistral account (phone verification may apply); 1 req/sec cap on Experiment tier'
+      ],
+      recommendedFor: 'paraphrase'
+    },
+    {
+      id: 'mistral-api:open-mistral-nemo',
+      name: 'Mistral Nemo 12B (Free Tier)',
+      provider: 'Mistral / NVIDIA',
+      category: 'mistral',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Mistral Nemo 12B',
+      version: 'open-mistral-nemo',
+      description: 'Fast multilingual workhorse with 128K context window on Mistral Experiment free tier.',
+      contextWindow: '128,000 tokens',
+      contextNum: 128000,
+      speedTokPerSec: '180 tok/s',
+      latencyTier: 'Fast (~210ms)',
+      isFree: true,
+      keyRequirement: 'free-key',
+      vaultProvider: 'mistral',
+      authSummary: 'Free Mistral Experiment Key',
+      rateLimitSummary: '1 RPS • Free Experiment Plan',
+      freeTierDetails: 'console.mistral.ai/api-keys/',
+      keySetupUrl: 'https://console.mistral.ai/api-keys/',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: '128K Context', badgeColor: 'info' },
+        { name: 'Fast Editing', badgeColor: 'success' }
+      ],
+      limitations: [
+        'Requires Mistral free API key; 1 RPS ceiling'
+      ],
+      recommendedFor: 'grammar'
+    },
+
+    // 6. COHERE FREE TRIAL API (20 RPM / 1,000 CALLS/MO, NO CARD)
+    {
+      id: 'cohere:command-a-03-2025',
+      name: 'Cohere Command A (Trial Free)',
+      provider: 'Cohere',
+      category: 'cohere',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Command A',
+      version: 'command-a-03-2025',
+      description: 'Cohere flagship enterprise writing and structured instruction model accessible free via Trial API keys.',
+      contextWindow: '256,000 tokens',
+      contextNum: 256000,
+      speedTokPerSec: '115 tok/s',
+      latencyTier: 'Fast (~360ms)',
+      isFree: true,
+      keyRequirement: 'free-key',
+      vaultProvider: 'cohere',
+      authSummary: 'Free Trial Key (No Credit Card)',
+      rateLimitSummary: '20 RPM • 1,000 Calls/Month Trial Cap',
+      freeTierDetails: 'Free Trial key at dashboard.cohere.com/api-keys • Prototyping use',
+      keySetupUrl: 'https://dashboard.cohere.com/api-keys',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: '256K Context', badgeColor: 'info' },
+        { name: 'No Card Trial', badgeColor: 'success' }
+      ],
+      limitations: [
+        'Monthly cap of 1,000 trial calls across all Cohere models'
+      ],
+      recommendedFor: 'chat'
+    },
+    {
+      id: 'cohere:command-r7b-12-2024',
+      name: 'Cohere Command R7B (Trial Free)',
+      provider: 'Cohere',
+      category: 'cohere',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Command R7B',
+      version: 'command-r7b-12-2024',
+      description: 'Compact, rapid Cohere model for fast editing and RAG synthesis inside free trial limits.',
+      contextWindow: '128,000 tokens',
+      contextNum: 128000,
+      speedTokPerSec: '190 tok/s',
+      latencyTier: 'Instant (<190ms)',
+      isFree: true,
+      keyRequirement: 'free-key',
+      vaultProvider: 'cohere',
+      authSummary: 'Free Trial Key (No Credit Card)',
+      rateLimitSummary: '20 RPM • 1,000 Calls/Month Shared Cap',
+      freeTierDetails: 'dashboard.cohere.com/api-keys',
+      keySetupUrl: 'https://dashboard.cohere.com/api-keys',
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: 'Fast RAG & Edits', badgeColor: 'success' },
+        { name: '128K Context', badgeColor: 'info' }
+      ],
+      limitations: [
+        '1,000 total calls/month trial quota'
+      ],
+      recommendedFor: 'grammar'
+    },
+
+    // 7. CEREBRAS WAFER-SCALE (ULTRA-FAST INFERENCE)
     {
       id: 'cerebras-llama3.3-70b',
-      name: 'Llama 3.3 70B (Cerebras Free)',
-      provider: 'Meta / Cerebras Cloud',
+      name: 'Llama 3.3 70B (Cerebras)',
+      provider: 'Cerebras Cloud',
       category: 'cerebras',
+      tier: 'free',
+      modality: 'text',
       architecture: 'Llama 3.3 70B',
-      version: '3.3-70b-cerebras',
-      description: 'World-record inference speed: 1,800+ tokens/second on Cerebras Wafer-Scale Engines. Generates entire chapters in 2 seconds flat.',
+      version: 'llama-3.3-70b',
+      description: 'Wafer-scale engine inference exceeding 1,800 tok/s for nearly instantaneous chapter continuations.',
       contextWindow: '8,192 tokens',
       contextNum: 8192,
       speedTokPerSec: '1,800+ tok/s',
       latencyTier: 'Superhuman (<60ms)',
       isFree: true,
-      keyRequirement: 'free-key',
-      freeTierDetails: 'Free Tier with Free API Key • Generous Free Daily Quota',
+      keyRequirement: 'trial-credits',
+      vaultProvider: 'cerebras',
+      authSummary: 'Cerebras Key (Free / Trial Tier)',
+      rateLimitSummary: '30 RPM • Daily trial quota (payment verification may apply for bonus)',
+      freeTierDetails: 'cloud.cerebras.ai • Ultra-low latency wafer-scale cluster',
       keySetupUrl: 'https://cloud.cerebras.ai/',
       privacyTier: 'zero-retention',
       capabilities: [
-        { name: '1,800 tok/s Wafer Speed', badgeColor: 'warning' },
-        { name: 'Immediate Streaming', badgeColor: 'success' }
+        { name: '1,800 tok/s Speed', badgeColor: 'warning' },
+        { name: 'Zero Retention', badgeColor: 'success' }
       ],
       limitations: [
-        '8,192 token context window limit on current Cerebras free tier'
+        '8K free context limit; Cerebras promotional trial may verify payment method'
       ],
       recommendedFor: 'drafting'
     },
     {
       id: 'cerebras-llama3.1-8b',
-      name: 'Llama 3.1 8B (Cerebras Free)',
-      provider: 'Meta / Cerebras Cloud',
+      name: 'Llama 3.1 8B (Cerebras)',
+      provider: 'Cerebras Cloud',
       category: 'cerebras',
+      tier: 'free',
+      modality: 'text',
       architecture: 'Llama 3.1 8B',
-      version: '3.1-8b-cerebras',
-      description: '2,100+ tokens/second superhuman inference. The absolute fastest AI response time in existence for immediate proofreading and styling.',
+      version: 'llama3.1-8b',
+      description: 'Over 2,100 tokens/sec throughput for instantaneous grammar and sentence transformations.',
       contextWindow: '8,192 tokens',
       contextNum: 8192,
       speedTokPerSec: '2,100+ tok/s',
       latencyTier: 'Instant (<40ms)',
       isFree: true,
-      keyRequirement: 'free-key',
-      freeTierDetails: 'Free Tier on Cerebras Cloud • Instant Signup',
+      keyRequirement: 'trial-credits',
+      vaultProvider: 'cerebras',
+      authSummary: 'Cerebras Key (Free / Trial Tier)',
+      rateLimitSummary: '30 RPM • Trial / Free Tier limits',
+      freeTierDetails: 'cloud.cerebras.ai',
       keySetupUrl: 'https://cloud.cerebras.ai/',
       privacyTier: 'zero-retention',
       capabilities: [
-        { name: '2,100 tok/s Maximum Speed', badgeColor: 'warning' },
-        { name: 'Sub-50ms Reaction', badgeColor: 'success' }
+        { name: '2,100 tok/s', badgeColor: 'warning' },
+        { name: 'Sub-50ms Latency', badgeColor: 'success' }
       ],
       limitations: [
-        '8k token context window'
+        '8K context ceiling; requires Cerebras API key'
       ],
       recommendedFor: 'grammar'
     },
 
-    // --- 5. LOCAL & PRIVATE (OLLAMA / LM STUDIO) ---
+    // 8. HUGGING FACE INFERENCE PROVIDERS (router.huggingface.co/v1)
     {
-      id: 'ollama-local',
-      name: 'Ollama Local Daemon (100% Offline)',
-      provider: 'Self-Hosted / Local',
-      category: 'local',
-      architecture: 'Local Weights (Llama/Qwen/Mistral)',
-      version: 'localhost:11434',
-      description: 'Connect directly to your local computer Ollama instance. 100% private, zero network requests, zero data collection, runs entirely offline.',
-      contextWindow: 'Configurable (Up to 128k)',
-      contextNum: 131072,
-      speedTokPerSec: 'Hardware Dependent',
-      latencyTier: 'Local Node (~100ms-1s)',
+      id: 'hf:meta-llama/Llama-3.3-70B-Instruct:fastest',
+      name: 'Llama 3.3 70B (:fastest HF Router)',
+      provider: 'Hugging Face Inference',
+      category: 'huggingface',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Llama 3.3 70B',
+      version: 'HF-Router',
+      description: 'Unified OpenAI-compatible Hugging Face Inference Router dispatching dynamically to the fastest open hardware partner.',
+      contextWindow: '128,000 tokens',
+      contextNum: 128000,
+      speedTokPerSec: '140 tok/s',
+      latencyTier: 'Fast (~320ms)',
       isFree: true,
-      keyRequirement: 'local',
-      freeTierDetails: '100% Sovereign & Free Forever • Runs on your Mac / PC',
-      privacyTier: 'zero-leak-local',
+      keyRequirement: 'trial-credits',
+      vaultProvider: 'huggingface',
+      authSummary: 'HF_TOKEN + Monthly Free/PRO Credits',
+      rateLimitSummary: 'Includes small monthly free credits on HF; further usage uses PRO/credits',
+      freeTierDetails: 'huggingface.co/settings/tokens • Needs Inference Providers balance',
+      keySetupUrl: 'https://huggingface.co/settings/tokens',
+      privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Zero-Leak Offline', badgeColor: 'success' },
-        { name: 'Zero Data Retention', badgeColor: 'success' },
-        { name: 'Completely Free', badgeColor: 'accent' }
+        { name: 'Auto-Fastest Partner', badgeColor: 'info' },
+        { name: '128K Context', badgeColor: 'info' }
       ],
       limitations: [
-        'Requires Ollama running on your local machine (`ollama run llama3.3`)'
+        'Requires HF_TOKEN and active monthly free credits or PRO/prepaid credits'
       ],
-      recommendedFor: 'all'
+      recommendedFor: 'drafting'
     },
     {
-      id: 'lm-studio-local',
-      name: 'LM Studio (Local GUI Server)',
-      provider: 'Self-Hosted / Local',
-      category: 'local',
-      architecture: 'Any GGUF Model',
-      version: 'localhost:1234',
-      description: 'Connects to LM Studio local server running on port 1234. Supports Metal on Apple Silicon and CUDA on NVIDIA with zero cloud leaks.',
-      contextWindow: 'Configurable (Up to 128k)',
-      contextNum: 131072,
-      speedTokPerSec: 'GPU Accelerated',
-      latencyTier: 'Local Node (~80ms-800ms)',
+      id: 'hf:Qwen/Qwen2.5-72B-Instruct:fastest',
+      name: 'Qwen 2.5 72B (:fastest HF Router)',
+      provider: 'Hugging Face Inference',
+      category: 'huggingface',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Qwen 2.5 72B',
+      version: 'HF-Router',
+      description: 'High-accuracy multilingual prose and structured editing routed through Hugging Face partner providers.',
+      contextWindow: '128,000 tokens',
+      contextNum: 128000,
+      speedTokPerSec: '120 tok/s',
+      latencyTier: 'Fast (~360ms)',
       isFree: true,
-      keyRequirement: 'local',
-      freeTierDetails: '100% Private Offline GUI Runner',
-      privacyTier: 'zero-leak-local',
+      keyRequirement: 'trial-credits',
+      vaultProvider: 'huggingface',
+      authSummary: 'HF_TOKEN + Monthly Free/PRO Credits',
+      rateLimitSummary: 'Subject to HF monthly free credit allowance',
+      freeTierDetails: 'huggingface.co/settings/tokens',
+      keySetupUrl: 'https://huggingface.co/settings/tokens',
+      privacyTier: 'free-cloud',
       capabilities: [
-        { name: 'Zero-Leak Privacy', badgeColor: 'success' },
-        { name: 'Apple Metal / CUDA', badgeColor: 'info' }
+        { name: 'Multilingual', badgeColor: 'success' },
+        { name: 'Router :fastest', badgeColor: 'info' }
       ],
       limitations: [
-        'Requires LM Studio Local Server turned ON in LM Studio app'
+        'Requires HF_TOKEN with active inference credits'
+      ],
+      recommendedFor: 'paraphrase'
+    },
+
+    // 9. TOGETHER AI (TRIAL / FREE SERVERLESS ENDPOINTS)
+    {
+      id: 'together:meta-llama/Llama-3.3-70B-Instruct-Turbo-Free',
+      name: 'Llama 3.3 70B Turbo Free (Together)',
+      provider: 'Together AI',
+      category: 'together',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Llama 3.3 70B Turbo',
+      version: 'Turbo-Free',
+      description: 'Dedicated Together AI free serverless endpoint for open-weights novel drafting and dialogue flow.',
+      contextWindow: '131,072 tokens',
+      contextNum: 131072,
+      speedTokPerSec: '130 tok/s',
+      latencyTier: 'Fast (~340ms)',
+      isFree: true,
+      keyRequirement: 'trial-credits',
+      vaultProvider: 'together',
+      authSummary: 'Together Key (Trial / Account Required)',
+      rateLimitSummary: 'Free serverless endpoint when account credits/access are active',
+      freeTierDetails: 'api.together.xyz • Signup key required; new accounts may require balance',
+      keySetupUrl: 'https://api.together.xyz/settings/api-keys',
+      privacyTier: 'zero-retention',
+      capabilities: [
+        { name: 'Turbo Inference', badgeColor: 'accent' },
+        { name: '131K Context', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Requires Together API key; some accounts need initial credit validation'
+      ],
+      recommendedFor: 'drafting'
+    },
+
+    // 10. POLLINATIONS PUBLIC ROUTER (ZERO-KEY WITH 45s IP COOLDOWN + GEMINI FALLBACK)
+    {
+      id: 'pollinations-openai-fast',
+      name: 'OpenAI Fast (Pollinations Zero-Key)',
+      provider: 'Pollinations AI',
+      category: 'instant-free',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'GPT-4o-Mini Router',
+      version: 'pollinations-fast',
+      description: 'Zero-config public endpoint requiring no key. Enforces a 45s per-IP rate limit and auto-fails over to Gemini 4 Hydrogen on 402.',
+      contextWindow: '32,768 tokens',
+      contextNum: 32768,
+      speedTokPerSec: '180 tok/s',
+      latencyTier: '1 req / 45s IP limit',
+      isFree: true,
+      keyRequirement: 'none',
+      authSummary: 'Zero Key (45s Per-IP Cooldown)',
+      rateLimitSummary: '1 reply every 45s per IP (HTTP 402 FREE_LIMIT -> Gemini fallback)',
+      freeTierDetails: 'No key needed • Auto-falls back to Gemini 4 Hydrogen during 45s IP cooldown',
+      cooldownSeconds: 45,
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: '45s IP Cooldown', badgeColor: 'warning' },
+        { name: 'Auto Gemini Fallback', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Pollinations enforces 1 request per 45 seconds per IP (HTTP 402); rapid bursts route via Gemini 4 Hydrogen fallback'
+      ],
+      recommendedFor: 'grammar'
+    },
+    {
+      id: 'pollinations-deepseek',
+      name: 'DeepSeek (Pollinations Zero-Key)',
+      provider: 'Pollinations AI',
+      category: 'instant-free',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'DeepSeek Public Router',
+      version: 'pollinations-deepseek',
+      description: 'Zero-key public DeepSeek route for reasoning checks, protected by automatic Gemini 4 Hydrogen failover during 45s cooldowns.',
+      contextWindow: '64,000 tokens',
+      contextNum: 64000,
+      speedTokPerSec: '110 tok/s',
+      latencyTier: '1 req / 45s IP limit',
+      isFree: true,
+      keyRequirement: 'none',
+      authSummary: 'Zero Key (45s Per-IP Cooldown)',
+      rateLimitSummary: '1 reply every 45s per IP (HTTP 402 -> Gemini fallback)',
+      freeTierDetails: 'No key needed • Shared public IP limit applies',
+      cooldownSeconds: 45,
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: '45s IP Cooldown', badgeColor: 'warning' },
+        { name: 'Auto Gemini Fallback', badgeColor: 'info' }
+      ],
+      limitations: [
+        '45-second per-IP rate limit on public Pollinations endpoint'
+      ],
+      recommendedFor: 'drafting'
+    },
+    {
+      id: 'pollinations-mistral',
+      name: 'Mistral (Pollinations Zero-Key)',
+      provider: 'Pollinations AI',
+      category: 'instant-free',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Mistral Public Router',
+      version: 'pollinations-mistral',
+      description: 'Zero-key public Mistral route with automatic Gemini 4 Hydrogen failover when the 45-second IP limit triggers.',
+      contextWindow: '64,000 tokens',
+      contextNum: 64000,
+      speedTokPerSec: '130 tok/s',
+      latencyTier: '1 req / 45s IP limit',
+      isFree: true,
+      keyRequirement: 'none',
+      authSummary: 'Zero Key (45s Per-IP Cooldown)',
+      rateLimitSummary: '1 reply every 45s per IP (HTTP 402 -> Gemini fallback)',
+      freeTierDetails: 'No key needed • Shared public IP limit applies',
+      cooldownSeconds: 45,
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: '45s IP Cooldown', badgeColor: 'warning' },
+        { name: 'Auto Gemini Fallback', badgeColor: 'info' }
+      ],
+      limitations: [
+        '45-second per-IP rate limit on public Pollinations endpoint'
+      ],
+      recommendedFor: 'paraphrase'
+    },
+    {
+      id: 'pollinations-llama',
+      name: 'Llama (Pollinations Zero-Key)',
+      provider: 'Pollinations AI',
+      category: 'instant-free',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Llama Public Router',
+      version: 'pollinations-llama',
+      description: 'Zero-key Meta Llama public route with 45s IP cooldown tracking and Gemini 4 Hydrogen failover.',
+      contextWindow: '64,000 tokens',
+      contextNum: 64000,
+      speedTokPerSec: '125 tok/s',
+      latencyTier: '1 req / 45s IP limit',
+      isFree: true,
+      keyRequirement: 'none',
+      authSummary: 'Zero Key (45s Per-IP Cooldown)',
+      rateLimitSummary: '1 reply every 45s per IP (HTTP 402 -> Gemini fallback)',
+      freeTierDetails: 'No key needed • Shared public IP limit applies',
+      cooldownSeconds: 45,
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: '45s IP Cooldown', badgeColor: 'warning' },
+        { name: 'Auto Gemini Fallback', badgeColor: 'info' }
+      ],
+      limitations: [
+        '45-second per-IP rate limit on public Pollinations endpoint'
+      ],
+      recommendedFor: 'drafting'
+    },
+    {
+      id: 'pollinations-gemini',
+      name: 'Gemini Fast (Pollinations Zero-Key)',
+      provider: 'Pollinations AI',
+      category: 'instant-free',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Pollinations Gemini Router',
+      version: 'gemini-fast-public',
+      description: 'Community-routed Gemini Fast access on Pollinations with automatic failover to native Gemini 4 Hydrogen during 45s IP limits.',
+      contextWindow: '64,000 tokens',
+      contextNum: 64000,
+      speedTokPerSec: '170 tok/s',
+      latencyTier: '1 req / 45s IP limit',
+      isFree: true,
+      keyRequirement: 'none',
+      authSummary: 'Zero Key (45s Per-IP Cooldown)',
+      rateLimitSummary: '1 reply every 45s per IP (HTTP 402 -> Gemini fallback)',
+      freeTierDetails: 'Prefer built-in Gemini 4 Hydrogen above for unlimited zero-cooldown access',
+      cooldownSeconds: 45,
+      privacyTier: 'free-cloud',
+      capabilities: [
+        { name: '45s IP Cooldown', badgeColor: 'warning' },
+        { name: 'Auto Gemini Fallback', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Shares Pollinations 45s IP cooldown; native Gemini 4 Hydrogen has no 45s IP cooldown'
       ],
       recommendedFor: 'all'
     },
 
-    // --- 6. GOOGLE AI STUDIO (GEMINI FREE TIER) ---
+    // 11. LOCAL & SELF-HOSTED (SOVEREIGN OFFLINE)
     {
-      id: 'gemini-4-hydrogen',
-      name: 'Gemini 4 Hydrogen (Google AI Studio)',
-      provider: 'Google AI',
-      category: 'gemini',
-      architecture: 'Gemini 4 Hydrogen',
-      version: 'v4-hydrogen',
-      description: 'Default flagship model for Eloqui Assistant: fast, articulate creative drafting, grammar auditing, web search grounding, and dialogue nuance.',
-      contextWindow: '1,048,576 tokens',
-      contextNum: 1048576,
-      speedTokPerSec: '280 tok/s',
-      latencyTier: 'Instant (<140ms)',
+      id: 'ollama-local',
+      name: 'Ollama Local Daemon (Offline)',
+      provider: 'Self-Hosted / Local',
+      category: 'local',
+      tier: 'free',
+      modality: 'text',
+      architecture: 'Local GGUF Weights',
+      version: 'localhost:11434',
+      description: 'Connect to your local Ollama server (or ngrok/Cloudflare tunnel if using cloud preview) for 100% air-gapped privacy.',
+      contextWindow: 'Up to 128K',
+      contextNum: 131072,
+      speedTokPerSec: 'GPU Dependent',
+      latencyTier: 'Local Node',
       isFree: true,
-      keyRequirement: 'none',
-      freeTierDetails: 'Pre-configured in Eloqui • Zero Setup Required',
-      privacyTier: 'free-cloud',
+      keyRequirement: 'local',
+      authSummary: 'Local Daemon / Tunnel URL',
+      rateLimitSummary: 'Unlimited local hardware inference',
+      freeTierDetails: 'Add under Custom & Local tab with your local or tunneled Ollama endpoint',
+      privacyTier: 'zero-leak-local',
       capabilities: [
-        { name: 'Default Assistant Core', badgeColor: 'success' },
-        { name: '1M Context Window', badgeColor: 'info' },
-        { name: 'Web Grounding Ready', badgeColor: 'accent' },
-        { name: 'Pre-Configured', badgeColor: 'warning' }
+        { name: 'Air-Gapped Privacy', badgeColor: 'success' },
+        { name: 'Zero Cloud Calls', badgeColor: 'accent' }
       ],
       limitations: [
-        'Subject to standard free tier rate quotas'
+        'Cloud-hosted previews cannot reach 127.0.0.1 unless exposed via a secure tunnel'
       ],
       recommendedFor: 'all'
-    },
+    }
+  ];
+
+  // --- PAID TIER GEMINI 4 & MULTIMODAL ROSTER ---
+  readonly paidModels: CuratedModel[] = [
     {
-      id: 'gemini-2.5-flash',
-      name: 'Gemini 2.5 Flash (Google AI Studio)',
-      provider: 'Google AI',
-      category: 'gemini',
-      architecture: 'Gemini 2.5 Flash',
-      version: 'v2.5-flash',
-      description: 'Ultra-low latency foundation model fine-tuned for high-speed grammar correction, clarity rephrasing, and instant block completions with 1M token context memory.',
+      id: 'gemini-4-neon',
+      name: 'Gemini 4 Neon (Frontier Pro)',
+      provider: 'Google AI Studio (Paid Key)',
+      category: 'gemini-paid',
+      tier: 'paid',
+      modality: 'text',
+      architecture: 'Gemini 4 Neon',
+      version: 'v4-neon',
+      description: 'Complex reasoning flagship with XHIGH thinking depth for structural manuscript analysis, layered plotting, and technical research.',
       contextWindow: '1,048,576 tokens',
       contextNum: 1048576,
-      speedTokPerSec: '250 tok/s',
-      latencyTier: 'Instant (<150ms)',
-      isFree: true,
-      keyRequirement: 'none',
-      freeTierDetails: 'Google AI Studio Free Tier • Pre-configured in app',
-      privacyTier: 'free-cloud',
+      speedTokPerSec: '190 tok/s',
+      latencyTier: 'Frontier Reasoning',
+      isFree: false,
+      keyRequirement: 'paid-key',
+      authSummary: 'Billing-Enabled Paid Gemini Key',
+      rateLimitSummary: 'Paid AI Studio tier • Select billing key before testing/running',
+      freeTierDetails: 'Requires Paid Gemini API Key (prompted via AI Studio paid key selector)',
+      privacyTier: 'paid-cloud',
       capabilities: [
-        { name: '1M Context Window', badgeColor: 'info' },
-        { name: 'Instant Latency (<150ms)', badgeColor: 'success' },
-        { name: 'High Grammar Precision', badgeColor: 'accent' },
-        { name: 'Pre-Configured', badgeColor: 'warning' }
+        { name: 'Paid Key Required', badgeColor: 'warning' },
+        { name: 'XHIGH Thinking', badgeColor: 'accent' },
+        { name: '1M Context', badgeColor: 'info' }
       ],
       limitations: [
-        'Subject to standard free tier quota during intensive usage'
+        'Requires a billing-enabled Gemini API key; fails with 403/429 on free-only keys'
       ],
-      recommendedFor: 'all'
+      recommendedFor: 'drafting'
     },
     {
-      id: 'gemini-2.5-pro',
-      name: 'Gemini 2.5 Pro (Google AI Studio)',
-      provider: 'Google AI',
-      category: 'gemini',
-      architecture: 'Gemini 2.5 Pro',
-      version: 'v2.5-pro',
-      description: 'Google deep reasoning and analytical model with 1 million token context memory for analyzing full book manuscripts simultaneously and weaving complex plots.',
+      id: 'gemini-4-carbon',
+      name: 'Gemini 4 Carbon (Deep Reasoning)',
+      provider: 'Google AI Studio (Paid Key)',
+      category: 'gemini-paid',
+      tier: 'paid',
+      modality: 'text',
+      architecture: 'Gemini 4 Carbon',
+      version: 'v4-carbon',
+      description: 'Deep reasoning model built for complex logical auditing, multi-thread mystery plotting, and scholarly argumentation.',
       contextWindow: '1,048,576 tokens',
       contextNum: 1048576,
-      speedTokPerSec: '120 tok/s',
-      latencyTier: 'Deep Reasoning (~400ms)',
-      isFree: true,
-      keyRequirement: 'none',
-      freeTierDetails: 'Google AI Studio • Deep Analytical Intelligence',
-      privacyTier: 'free-cloud',
+      speedTokPerSec: '150 tok/s',
+      latencyTier: 'Deep Reasoning',
+      isFree: false,
+      keyRequirement: 'paid-key',
+      authSummary: 'Billing-Enabled Paid Gemini Key',
+      rateLimitSummary: 'Paid AI Studio tier • Select billing key before testing/running',
+      freeTierDetails: 'Requires Paid Gemini API Key',
+      privacyTier: 'paid-cloud',
       capabilities: [
-        { name: '1M Context', badgeColor: 'info' },
-        { name: 'Full-Book Recall', badgeColor: 'info' },
-        { name: 'Deep Literary Analysis', badgeColor: 'accent' }
+        { name: 'Paid Key Required', badgeColor: 'warning' },
+        { name: 'Deep Reasoning', badgeColor: 'accent' }
       ],
       limitations: [
-        'Standard Google rate limitations'
+        'Requires a billing-enabled Gemini API key'
       ],
       recommendedFor: 'chat'
     },
     {
-      id: 'gemini-3.1-flash-lite',
-      name: 'Gemini 3.1 Flash-Lite (Google AI Studio)',
-      provider: 'Google AI',
-      category: 'gemini',
-      architecture: 'Gemini 3.1 Lite',
-      version: 'v3.1-flash-lite',
-      description: 'High-throughput lightweight model optimized for high-frequency token generation, spelling checks, and vocabulary synonym lookups.',
+      id: 'gemini-4-argon',
+      name: 'Gemini 4 Argon',
+      provider: 'Google AI Studio (Paid Key)',
+      category: 'gemini-paid',
+      tier: 'paid',
+      modality: 'text',
+      architecture: 'Gemini 4 Argon',
+      version: 'v4-argon',
+      description: 'Balanced paid Gemini 4 reasoning tier tuned for high-precision stylistic editing and complex narrative continuity.',
       contextWindow: '1,048,576 tokens',
       contextNum: 1048576,
-      speedTokPerSec: '300 tok/s',
-      latencyTier: 'Instant (<120ms)',
-      isFree: true,
-      keyRequirement: 'none',
-      freeTierDetails: 'Pre-configured Free Tier Model',
-      privacyTier: 'free-cloud',
+      speedTokPerSec: '210 tok/s',
+      latencyTier: 'Fast Reasoning',
+      isFree: false,
+      keyRequirement: 'paid-key',
+      authSummary: 'Billing-Enabled Paid Gemini Key',
+      rateLimitSummary: 'Paid AI Studio tier • Select billing key before testing/running',
+      freeTierDetails: 'Requires Paid Gemini API Key',
+      privacyTier: 'paid-cloud',
       capabilities: [
-        { name: '1M Context', badgeColor: 'info' },
-        { name: 'High Throughput', badgeColor: 'success' }
+        { name: 'Paid Key Required', badgeColor: 'warning' },
+        { name: 'Gemini 4 Family', badgeColor: 'info' }
       ],
       limitations: [
-        'Optimized for speed over extreme creative nuance'
+        'Requires a billing-enabled Gemini API key'
       ],
-      recommendedFor: 'grammar'
+      recommendedFor: 'paraphrase'
+    },
+    {
+      id: 'gemini-3.1-flash-lite-image',
+      name: 'Gemini 3.1 Flash-Lite Image',
+      provider: 'Google AI Studio (Paid Key)',
+      category: 'gemini-paid',
+      tier: 'paid',
+      modality: 'image',
+      architecture: 'Nano Banana 2 Lite',
+      version: '3.1-flash-lite-image',
+      description: 'Fast chapter cover art, character portrait concepting, and scene mood-board generation.',
+      contextWindow: 'Image Output',
+      contextNum: 32768,
+      speedTokPerSec: 'Image Gen',
+      latencyTier: 'Fast (~2–4s)',
+      isFree: false,
+      keyRequirement: 'paid-key',
+      authSummary: 'Billing-Enabled Paid Gemini Key',
+      rateLimitSummary: 'Paid AI Studio image tier',
+      freeTierDetails: 'Requires Paid Gemini API Key',
+      privacyTier: 'paid-cloud',
+      capabilities: [
+        { name: 'Paid Key Required', badgeColor: 'warning' },
+        { name: 'Cover & Scene Art', badgeColor: 'accent' }
+      ],
+      limitations: [
+        'Image synthesis model; requires billing-enabled API key'
+      ],
+      recommendedFor: 'media'
+    },
+    {
+      id: 'gemini-nano-banana-2.1',
+      name: 'Gemini Nano Banana 2.1 (1K–4K Art)',
+      provider: 'Google AI Studio (Paid Key)',
+      category: 'gemini-paid',
+      tier: 'paid',
+      modality: 'image',
+      architecture: 'Nano Banana 2.1',
+      version: 'nano-banana-2.1',
+      description: 'High-resolution 1K/2K/4K illustration engine with web/image grounding for print-grade book covers.',
+      contextWindow: 'Up to 4K Image',
+      contextNum: 32768,
+      speedTokPerSec: '1K–4K Image',
+      latencyTier: 'Studio (~4–7s)',
+      isFree: false,
+      keyRequirement: 'paid-key',
+      authSummary: 'Billing-Enabled Paid Gemini Key',
+      rateLimitSummary: 'Paid AI Studio image tier',
+      freeTierDetails: 'Requires Paid Gemini API Key',
+      privacyTier: 'paid-cloud',
+      capabilities: [
+        { name: 'Paid Key Required', badgeColor: 'warning' },
+        { name: '1K–4K Resolution', badgeColor: 'accent' }
+      ],
+      limitations: [
+        'Requires billing-enabled Gemini API key'
+      ],
+      recommendedFor: 'media'
+    },
+    {
+      id: 'gemini-3-pro-image',
+      name: 'Gemini 3 Pro Image (4K Typography)',
+      provider: 'Google AI Studio (Paid Key)',
+      category: 'gemini-paid',
+      tier: 'paid',
+      modality: 'image',
+      architecture: 'Gemini 3 Pro Image',
+      version: '3-pro-image',
+      description: 'High-fidelity book cover and graphic design model tuned for crisp title typography and 4K compositional control.',
+      contextWindow: 'Up to 4K Image',
+      contextNum: 32768,
+      speedTokPerSec: '1K–4K Image',
+      latencyTier: 'Studio (~5–8s)',
+      isFree: false,
+      keyRequirement: 'paid-key',
+      authSummary: 'Billing-Enabled Paid Gemini Key',
+      rateLimitSummary: 'Paid AI Studio image tier',
+      freeTierDetails: 'Requires Paid Gemini API Key',
+      privacyTier: 'paid-cloud',
+      capabilities: [
+        { name: 'Paid Key Required', badgeColor: 'warning' },
+        { name: 'Cover Typography', badgeColor: 'accent' }
+      ],
+      limitations: [
+        'Requires billing-enabled Gemini API key'
+      ],
+      recommendedFor: 'media'
+    },
+    {
+      id: 'lyria-3-clip-preview',
+      name: 'Lyria 3 Clip (30s Soundtrack)',
+      provider: 'Google AI Studio (Paid Key)',
+      category: 'gemini-paid',
+      tier: 'paid',
+      modality: 'music',
+      architecture: 'Lyria 3 Clip Audio',
+      version: 'lyria-3-clip-preview',
+      description: 'Generates 30-second MP3 atmospheric chapter scores and lyrical themes from mood prompts.',
+      contextWindow: '30s MP3 Track',
+      contextNum: 16384,
+      speedTokPerSec: 'MP3 Stream',
+      latencyTier: 'Streaming Audio',
+      isFree: false,
+      keyRequirement: 'paid-key',
+      authSummary: 'Billing-Enabled Paid Gemini Key',
+      rateLimitSummary: 'Paid AI Studio music generation tier',
+      freeTierDetails: 'Requires Paid Gemini API Key',
+      privacyTier: 'paid-cloud',
+      capabilities: [
+        { name: 'Paid Key Required', badgeColor: 'warning' },
+        { name: '30s MP3 Audio', badgeColor: 'accent' }
+      ],
+      limitations: [
+        'Music generation model; requires billing-enabled API key'
+      ],
+      recommendedFor: 'media'
+    },
+    {
+      id: 'lyria-3-pro-preview',
+      name: 'Lyria 3 Pro (Full Chapter Score)',
+      provider: 'Google AI Studio (Paid Key)',
+      category: 'gemini-paid',
+      tier: 'paid',
+      modality: 'music',
+      architecture: 'Lyria 3 Pro Audio',
+      version: 'lyria-3-pro-preview',
+      description: 'Extended multi-section soundtrack synthesis (up to 3 minutes) with structural intro/verse/bridge direction.',
+      contextWindow: 'Up to 3m Audio',
+      contextNum: 32768,
+      speedTokPerSec: 'WAV/MP3 Stream',
+      latencyTier: 'Streaming Audio',
+      isFree: false,
+      keyRequirement: 'paid-key',
+      authSummary: 'Billing-Enabled Paid Gemini Key',
+      rateLimitSummary: 'Paid AI Studio music generation tier',
+      freeTierDetails: 'Requires Paid Gemini API Key',
+      privacyTier: 'paid-cloud',
+      capabilities: [
+        { name: 'Paid Key Required', badgeColor: 'warning' },
+        { name: 'Full-Length Score', badgeColor: 'accent' }
+      ],
+      limitations: [
+        'Requires billing-enabled Gemini API key'
+      ],
+      recommendedFor: 'media'
+    },
+    {
+      id: 'gemini-omni-1.2-flash',
+      name: 'Gemini Omni 1.2 Flash (Video)',
+      provider: 'Google AI Studio (Paid Key)',
+      category: 'gemini-paid',
+      tier: 'paid',
+      modality: 'video',
+      architecture: 'Omni 1.2 Interactions',
+      version: 'omni-1.2-flash',
+      description: 'Video generation and extension model via the Gemini Interactions API for book trailers and mood loops.',
+      contextWindow: 'Video Interactions',
+      contextNum: 32768,
+      speedTokPerSec: 'Async Video',
+      latencyTier: 'Async Job',
+      isFree: false,
+      keyRequirement: 'paid-key',
+      authSummary: 'Billing-Enabled Paid Gemini Key',
+      rateLimitSummary: 'Paid Interactions API quota',
+      freeTierDetails: 'Requires Paid Gemini API Key',
+      privacyTier: 'paid-cloud',
+      capabilities: [
+        { name: 'Paid Key Required', badgeColor: 'warning' },
+        { name: 'Interactions Video', badgeColor: 'info' }
+      ],
+      limitations: [
+        'Async Interactions API video model; requires billing-enabled key'
+      ],
+      recommendedFor: 'media'
+    },
+    {
+      id: 'genie-4',
+      name: 'Genie 4 (Interactive 720p Worlds)',
+      provider: 'Google AI Studio (Paid Key)',
+      category: 'gemini-paid',
+      tier: 'paid',
+      modality: 'world',
+      architecture: 'Genie 4 Live World',
+      version: 'genie-4',
+      description: 'Real-time 720p @ 24fps + 48kHz stereo interactive world model via WebRTC Live Interactions.',
+      contextWindow: 'Real-time WebRTC',
+      contextNum: 32768,
+      speedTokPerSec: '24 fps Live',
+      latencyTier: 'WebRTC Live',
+      isFree: false,
+      keyRequirement: 'paid-key',
+      authSummary: 'Billing-Enabled Paid Gemini Key',
+      rateLimitSummary: 'Paid Live Interactions API session quota',
+      freeTierDetails: 'Requires Paid Gemini API Key',
+      privacyTier: 'paid-cloud',
+      capabilities: [
+        { name: 'Paid Key Required', badgeColor: 'warning' },
+        { name: '720p Interactive World', badgeColor: 'accent' }
+      ],
+      limitations: [
+        'Requires WebRTC Live Interactions session and billing-enabled API key'
+      ],
+      recommendedFor: 'media'
     }
   ];
 
@@ -945,8 +1559,38 @@ export class ModelService {
     chatModelId: 'gemini-4-hydrogen'
   });
 
+  // Reactive Diagnostic Suite Results & Cooldown State
+  readonly suiteResults = signal<Record<string, ModelDiagnosticSuiteResult>>({});
+  readonly pollinationsCooldownUntil = signal<number>(0);
+  readonly nowTick = signal<number>(Date.now());
+  readonly isBatchTesting = signal<boolean>(false);
+  readonly batchCurrentModelId = signal<string | null>(null);
+  readonly batchCompletedCount = signal<number>(0);
+  readonly batchTotalCount = signal<number>(0);
+  private batchAbortRequested = false;
+
+  readonly pollinationsCooldownRemainingSec = computed(() => {
+    const diff = this.pollinationsCooldownUntil() - this.nowTick();
+    return diff > 0 ? Math.ceil(diff / 1000) : 0;
+  });
+
+  readonly assignableTextModels = computed(() =>
+    [...this.freeModels, ...this.paidModels].filter(m => m.modality === 'text')
+  );
+
   constructor() {
     this.reloadForNamespace(this.vaultContext.activeNamespace());
+    if (typeof window !== 'undefined') {
+      window.setInterval(() => {
+        if (this.pollinationsCooldownUntil() > Date.now()) {
+          this.nowTick.set(Date.now());
+        }
+      }, 1000);
+    }
+  }
+
+  get allModels(): CuratedModel[] {
+    return [...this.freeModels, ...this.paidModels];
   }
 
   private keyName(base: string, namespace?: string): string {
@@ -956,11 +1600,13 @@ export class ModelService {
 
   reloadForNamespace(namespace: string) {
     const ns = this.vaultContext.normalizeNamespace(namespace);
-    for (const m of this.freeModels) {
+    for (const m of [...this.freeModels, ...this.paidModels]) {
       m.testedLatencyMs = undefined;
       m.testStatus = 'untested';
       m.lastTestedSnippet = undefined;
+      m.lastTestedError = undefined;
     }
+    this.suiteResults.set({});
     this.customModels.set(this.loadCustomModels(ns));
     this.taskRoles.set(this.loadTaskRoles(ns));
   }
@@ -984,23 +1630,26 @@ export class ModelService {
     return [];
   }
 
+  private isLegacyOrDeprecatedId(id?: string): boolean {
+    if (!id) return true;
+    return [
+      'gemini-2.0-flash-free',
+      'google/gemini-2.0-flash-exp:free',
+      'gemini-2.5-flash',
+      'gemini-2.5-pro',
+      'google/gemini-2.5-flash'
+    ].includes(id);
+  }
+
   private loadTaskRoles(namespace: string): TaskModelConfig {
     try {
       const stored = localStorage.getItem(this.keyName(this.TASK_ROLES_BASE, namespace));
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (!parsed.grammarModelId || parsed.grammarModelId === 'gemini-2.0-flash-free' || parsed.grammarModelId === 'google/gemini-2.0-flash-exp:free') {
-          parsed.grammarModelId = 'gemini-4-hydrogen';
-        }
-        if (!parsed.draftingModelId || parsed.draftingModelId === 'gemini-2.0-flash-free' || parsed.draftingModelId === 'google/gemini-2.0-flash-exp:free') {
-          parsed.draftingModelId = 'gemini-4-hydrogen';
-        }
-        if (!parsed.chatModelId || parsed.chatModelId === 'gemini-2.0-flash-free' || parsed.chatModelId === 'google/gemini-2.0-flash-exp:free') {
-          parsed.chatModelId = 'gemini-4-hydrogen';
-        }
-        if (!parsed.paraphraseModelId || parsed.paraphraseModelId === 'google/gemini-2.0-flash-exp:free') {
-          parsed.paraphraseModelId = 'gemini-4-hydrogen';
-        }
+        if (this.isLegacyOrDeprecatedId(parsed.grammarModelId)) parsed.grammarModelId = 'gemini-4-hydrogen';
+        if (this.isLegacyOrDeprecatedId(parsed.draftingModelId)) parsed.draftingModelId = 'gemini-4-hydrogen';
+        if (this.isLegacyOrDeprecatedId(parsed.chatModelId)) parsed.chatModelId = 'gemini-4-hydrogen';
+        if (this.isLegacyOrDeprecatedId(parsed.paraphraseModelId)) parsed.paraphraseModelId = 'gemini-4-hydrogen';
         return parsed;
       }
     } catch {}
@@ -1031,102 +1680,239 @@ export class ModelService {
     localStorage.setItem(this.keyName(this.TASK_ROLES_BASE), JSON.stringify(current));
   }
 
-  async testModelProbe(modelId: string, customModel?: CustomModel, samplePrompt?: string): Promise<{ success: boolean; latencyMs: number; snippet: string; message: string }> {
-    const start = performance.now();
-    const prompt = samplePrompt || 'Rephrase with literary elegance: The cold wind blew through the quiet empty street.';
+  resolveVaultKeyForModel(modelId: string): string | undefined {
+    if (!this.crypto) return undefined;
+    const curated = this.allModels.find(m => m.id === modelId);
+    if (curated?.vaultProvider) {
+      return this.crypto.getActiveKeyForProvider(curated.vaultProvider);
+    }
+    const lower = (modelId || '').toLowerCase();
+    if (lower.startsWith('groq:') || lower.includes('groq')) return this.crypto.getActiveKeyForProvider('groq');
+    if (lower.startsWith('openrouter') || lower.includes(':free')) return this.crypto.getActiveKeyForProvider('openrouter');
+    if (lower.startsWith('cerebras')) return this.crypto.getActiveKeyForProvider('cerebras');
+    if (lower.startsWith('github:')) return this.crypto.getActiveKeyForProvider('github');
+    if (lower.startsWith('mistral-api:')) return this.crypto.getActiveKeyForProvider('mistral');
+    if (lower.startsWith('cohere:')) return this.crypto.getActiveKeyForProvider('cohere');
+    if (lower.startsWith('hf:')) return this.crypto.getActiveKeyForProvider('huggingface');
+    if (lower.startsWith('together:')) return this.crypto.getActiveKeyForProvider('together');
+    return undefined;
+  }
 
-    // Resolve any saved user API key for keyed free models
-    let customKey: string | undefined = customModel?.apiKey;
-    if (!customKey && this.crypto) {
-      const curated = this.freeModels.find(m => m.id === modelId);
-      if (curated) {
-        if (curated.category === 'groq') customKey = this.crypto.getActiveKeyForProvider('groq');
-        else if (curated.category === 'openrouter') customKey = this.crypto.getActiveKeyForProvider('openrouter');
-        else if (curated.category === 'cerebras') customKey = this.crypto.getActiveKeyForProvider('cerebras');
-        else if (curated.category === 'gemini') customKey = this.crypto.getActiveKeyForProvider('gemini');
+  hasKeyForModel(m: CuratedModel): boolean {
+    if (m.keyRequirement === 'built-in' || m.keyRequirement === 'none' || m.keyRequirement === 'paid-key') return true;
+    if (m.keyRequirement === 'local') {
+      return this.customModels().some(cm => cm.providerType === 'ollama' || cm.endpointUrl.includes('11434') || cm.endpointUrl.includes('1234'));
+    }
+    if (m.vaultProvider && this.crypto) {
+      return !!this.crypto.getActiveKeyForProvider(m.vaultProvider);
+    }
+    return false;
+  }
+
+  private setSuiteResult(modelId: string, res: ModelDiagnosticSuiteResult) {
+    this.suiteResults.update(curr => ({ ...curr, [modelId]: res }));
+    if (res.cooldownRemainingSec && res.cooldownRemainingSec > 0) {
+      this.pollinationsCooldownUntil.set(Date.now() + res.cooldownRemainingSec * 1000);
+      this.nowTick.set(Date.now());
+    }
+  }
+
+  async runModelSuite(
+    modelId: string,
+    options?: { customModel?: CustomModel; allowPollinationsFallback?: boolean }
+  ): Promise<ModelDiagnosticSuiteResult> {
+    const curated = this.allModels.find(m => m.id === modelId);
+    const modality: ModelModality = curated?.modality || 'text';
+    const customModel = options?.customModel;
+    const customKey = customModel?.apiKey || this.resolveVaultKeyForModel(modelId);
+
+    // Check missing local endpoint or missing 3P key immediately with clear actionable message
+    if (curated && !customModel) {
+      if (curated.keyRequirement === 'local') {
+        const localNode = this.customModels().find(cm => cm.providerType === 'ollama' || cm.endpointUrl.includes('11434') || cm.endpointUrl.includes('1234'));
+        if (!localNode) {
+          const missingLocal: ModelDiagnosticSuiteResult = {
+            ok: false,
+            status: 'failed',
+            error: 'No local Ollama/LM Studio endpoint configured. Click "Add Custom Endpoint" under Custom & Local to connect your node URL.',
+            checks: [{
+              taskId: 'local-config',
+              label: 'Endpoint Config',
+              status: 'failed',
+              latencyMs: 1,
+              detail: 'Missing local endpoint configuration'
+            }],
+            lastRunAt: Date.now()
+          };
+          this.setSuiteResult(modelId, missingLocal);
+          curated.testStatus = 'failed';
+          curated.lastTestedError = missingLocal.error;
+          return missingLocal;
+        }
+      }
+
+      if ((curated.keyRequirement === 'free-key' || curated.keyRequirement === 'trial-credits') && !customKey) {
+        const missingKey: ModelDiagnosticSuiteResult = {
+          ok: false,
+          status: 'failed',
+          error: `Missing ${curated.provider} key (${curated.authSummary}). Add your key in the Free Key Vault tab.`,
+          checks: [{
+            taskId: 'auth-check',
+            label: 'Key Check',
+            status: 'failed',
+            latencyMs: 1,
+            detail: `No ${curated.vaultProvider || curated.provider} API key saved in vault`
+          }],
+          lastRunAt: Date.now()
+        };
+        this.setSuiteResult(modelId, missingKey);
+        curated.testStatus = 'failed';
+        curated.lastTestedError = missingKey.error;
+        return missingKey;
       }
     }
 
+    if (curated) curated.testStatus = 'testing';
+    this.setSuiteResult(modelId, {
+      ok: false,
+      status: 'running',
+      checks: [],
+      lastRunAt: Date.now()
+    });
+
+    const t0 = performance.now();
     try {
-      const resp = await fetch('/api/ai/test-model', {
+      const resp = await fetch('/api/ai/suite-test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           modelId,
-          prompt,
+          modality,
+          customKey: customKey || undefined,
           customModel: customModel || undefined,
-          customKey: customKey || undefined
+          allowPollinationsFallback: options?.allowPollinationsFallback ?? true
         })
       });
 
-      const latency = Math.max(1, Math.round(performance.now() - start));
-      if (resp.ok) {
-        const data = await resp.json();
-        const snippet = data.snippet || data.text || '';
-        const realLatency = data.latencyMs || latency;
+      const data = await resp.json().catch(() => ({}));
+      const clientLatency = Math.max(1, Math.round(performance.now() - t0));
+      const result: ModelDiagnosticSuiteResult = {
+        ok: !!data.ok,
+        status: data.status || (resp.ok && data.ok ? 'passed' : 'failed'),
+        totalLatencyMs: data.totalLatencyMs || clientLatency,
+        passedCount: data.passedCount ?? 0,
+        degradedCount: data.degradedCount ?? 0,
+        failedCount: data.failedCount ?? 0,
+        fallbackUsed: !!data.fallbackUsed,
+        fallbackModelId: data.fallbackModelId,
+        fallbackReason: data.fallbackReason,
+        cooldownRemainingSec: data.cooldownRemainingSec,
+        snippet: data.snippet || '',
+        audioBase64: data.audioBase64,
+        audioMimeType: data.audioMimeType,
+        imageDataUrl: data.imageDataUrl,
+        error: data.error || (!resp.ok ? `HTTP ${resp.status} diagnostic failure` : undefined),
+        checks: Array.isArray(data.checks) ? data.checks : [],
+        lastRunAt: Date.now()
+      };
 
-        // Update curated or custom model test status in memory
-        const curated = this.freeModels.find(m => m.id === modelId);
-        if (curated) {
-          curated.testedLatencyMs = realLatency;
-          curated.testStatus = 'success';
-          curated.lastTestedSnippet = snippet;
-        }
+      this.setSuiteResult(modelId, result);
 
-        if (customModel) {
-          const updated = this.customModels().map(m => {
-            if (m.id === customModel.id) {
-              return { ...m, testedLatencyMs: realLatency, testStatus: 'success' as const, lastTestedSnippet: snippet };
-            }
-            return m;
-          });
-          this.customModels.set(updated);
-          localStorage.setItem(this.keyName(this.CUSTOM_MODELS_BASE), JSON.stringify(updated));
-        }
-
-        return {
-          success: true,
-          latencyMs: realLatency,
-          snippet,
-          message: `Verified in ${realLatency}ms. Generated response: "${snippet.substring(0, 80)}..."`
-        };
-      }
-
-      const errData = await resp.json().catch(() => ({}));
-      const errorMsg = errData.error || `Server responded with HTTP ${resp.status}`;
-
-      const curated = this.freeModels.find(m => m.id === modelId);
       if (curated) {
-        curated.testedLatencyMs = latency;
-        curated.testStatus = 'failed';
+        curated.testedLatencyMs = result.totalLatencyMs;
+        curated.testStatus = result.status === 'passed' ? 'success' : result.status === 'degraded' ? 'degraded' : 'failed';
+        curated.lastTestedSnippet = result.snippet;
+        curated.lastTestedError = result.error || result.fallbackReason;
       }
 
       if (customModel) {
-        const updated = this.customModels().map(m => {
-          if (m.id === customModel.id) {
-            return { ...m, testedLatencyMs: latency, testStatus: 'failed' as const };
-          }
-          return m;
-        });
+        const updated = this.customModels().map(cm => cm.id === customModel.id
+          ? {
+              ...cm,
+              testedLatencyMs: result.totalLatencyMs,
+              testStatus: (result.status === 'passed' ? 'success' : result.status === 'degraded' ? 'degraded' : 'failed') as CustomModel['testStatus'],
+              lastTestedSnippet: result.snippet,
+              lastTestedError: result.error
+            }
+          : cm
+        );
         this.customModels.set(updated);
         localStorage.setItem(this.keyName(this.CUSTOM_MODELS_BASE), JSON.stringify(updated));
       }
 
-      return {
-        success: false,
-        latencyMs: latency,
-        snippet: '',
-        message: `Test failed (${latency}ms): ${errorMsg}`
-      };
+      return result;
     } catch (err: any) {
-      const latency = Math.max(1, Math.round(performance.now() - start));
-      return {
-        success: false,
-        latencyMs: latency,
-        snippet: '',
-        message: `Connection error (${latency}ms): ${err.message || 'Check network or endpoint'}`
+      const clientLatency = Math.max(1, Math.round(performance.now() - t0));
+      const errRes: ModelDiagnosticSuiteResult = {
+        ok: false,
+        status: 'failed',
+        totalLatencyMs: clientLatency,
+        error: err?.message || 'Network connection error during diagnostic suite',
+        checks: [{
+          taskId: 'network',
+          label: 'Connection',
+          status: 'failed',
+          latencyMs: clientLatency,
+          detail: err?.message || 'Network failure'
+        }],
+        lastRunAt: Date.now()
       };
+      this.setSuiteResult(modelId, errRes);
+      if (curated) {
+        curated.testedLatencyMs = clientLatency;
+        curated.testStatus = 'failed';
+        curated.lastTestedError = errRes.error;
+      }
+      return errRes;
     }
+  }
+
+  async runAllModelsSuite(
+    models: CuratedModel[],
+    options?: { allowPollinationsFallback?: boolean }
+  ): Promise<void> {
+    if (this.isBatchTesting() || models.length === 0) return;
+    this.batchAbortRequested = false;
+    this.isBatchTesting.set(true);
+    this.batchTotalCount.set(models.length);
+    this.batchCompletedCount.set(0);
+
+    try {
+      for (let i = 0; i < models.length; i++) {
+        if (this.batchAbortRequested) break;
+        const m = models[i];
+        this.batchCurrentModelId.set(m.id);
+        await this.runModelSuite(m.id, options);
+        this.batchCompletedCount.set(i + 1);
+        // Pace sequential requests lightly to avoid artificial burst throttling
+        if (!this.batchAbortRequested && i < models.length - 1) {
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }
+      }
+    } finally {
+      this.isBatchTesting.set(false);
+      this.batchCurrentModelId.set(null);
+    }
+  }
+
+  stopBatchSuite() {
+    this.batchAbortRequested = true;
+  }
+
+  async testModelProbe(
+    modelId: string,
+    customModel?: CustomModel,
+    _samplePrompt?: string
+  ): Promise<{ success: boolean; latencyMs: number; snippet: string; message: string }> {
+    const suite = await this.runModelSuite(modelId, { customModel });
+    return {
+      success: suite.ok,
+      latencyMs: suite.totalLatencyMs || 0,
+      snippet: suite.snippet || '',
+      message: suite.ok
+        ? `Suite ${suite.status} (${suite.passedCount}/${suite.checks.length} passed) in ${suite.totalLatencyMs}ms`
+        : `Suite failed: ${suite.error || 'Unknown error'}`
+    };
   }
 
   async testModelConnection(model: CustomModel): Promise<{ success: boolean; latencyMs: number; message: string }> {
@@ -1139,10 +1925,10 @@ export class ModelService {
   }
 
   getModelNameById(id: string): string {
-    const free = this.freeModels.find(m => m.id === id);
-    if (free) return free.name;
+    const curated = this.allModels.find(m => m.id === id);
+    if (curated) return curated.name;
     const custom = this.customModels().find(m => m.id === id);
     if (custom) return custom.name;
-    return 'Default Model';
+    return 'Gemini 4 Hydrogen';
   }
 }

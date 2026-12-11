@@ -227,8 +227,8 @@ interface DiffToken {
               class="pm-model-select"
               title="Change the AI model used for this paraphrasing session"
             >
-              <optgroup label="Curated Free Models">
-                @for (m of modelService.freeModels; track m.id) {
+              <optgroup label="Curated Text Models">
+                @for (m of modelService.assignableTextModels(); track m.id) {
                   <option [value]="m.id">{{ m.name }} ({{ m.provider }})</option>
                 }
               </optgroup>
@@ -412,7 +412,11 @@ interface DiffToken {
             <div class="pm-empty-card" style="background-color: var(--ds-danger-soft); color: var(--ds-danger-text);">
               <mat-icon fontSet="material-symbols-rounded">error_outline</mat-icon>
               <strong>Paraphrase Failed</strong>
-              <p class="m3-body-text" style="max-width: 380px; color: var(--ds-danger-text);">{{ errorMessage() }}</p>
+              <p class="m3-body-text" style="max-width: 420px; color: var(--ds-danger-text);">{{ errorMessage() }}</p>
+              <button matButton="tonal" type="button" (click)="generateAlternatives()">
+                <mat-icon fontSet="material-symbols-rounded">refresh</mat-icon>
+                <span>Retry Paraphrase</span>
+              </button>
             </div>
           } @else if (alternatives().length === 0) {
             <div class="pm-empty-card">

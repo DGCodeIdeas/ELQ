@@ -1,8 +1,22 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { VaultContextService } from './vault-context.service';
 
+export type ByokProviderId =
+  | 'openai'
+  | 'groq'
+  | 'anthropic'
+  | 'openrouter'
+  | 'cerebras'
+  | 'github'
+  | 'mistral'
+  | 'cohere'
+  | 'huggingface'
+  | 'together'
+  | 'custom'
+  | 'gemini';
+
 export interface ApiKeyConfig {
-  provider: 'gemini' | 'openai' | 'groq' | 'anthropic' | 'openrouter' | 'custom';
+  provider: ByokProviderId;
   name: string;
   key: string;
   endpointUrl?: string;
@@ -87,17 +101,14 @@ export class CryptoService {
   private loadApiKeys(namespace: string): ApiKeyConfig[] {
     try {
       const stored = localStorage.getItem(this.keyName(this.BYOK_API_KEYS_BASE, namespace));
-      if (stored) return JSON.parse(stored);
-    } catch {}
-    return [
-      {
-        provider: 'gemini',
-        name: 'Default Gemini Free Tier',
-        key: '',
-        isActive: true,
-        addedAt: Date.now()
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((k: ApiKeyConfig) => k.provider !== 'gemini');
+        }
       }
-    ];
+    } catch {}
+    return [];
   }
 
   private async deriveAesKey(hexString: string): Promise<{ cryptoKey: CryptoKey; fingerprint: string; raw: string }> {
@@ -271,7 +282,8 @@ export class CryptoService {
   }
 
   getActiveKeyForProvider(provider: string): string | undefined {
-    const found = this.apiKeys().find(k => k.provider === provider && k.isActive);
+    if (provider === 'gemini') return undefined;
+    const found = this.apiKeys().find(k => k.provider === provider && k.isActive && k.key?.trim());
     return found?.key;
   }
 }

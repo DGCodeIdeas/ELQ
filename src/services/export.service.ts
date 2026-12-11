@@ -3,6 +3,7 @@ import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
 import { BlockService } from './block.service';
 import { Document, Chapter } from './storage.service';
+import { stripLeadingDuplicateChapterTitle } from '../utils/chapter-title.util';
 
 export type ExportFormat = 'pdf' | 'markdown' | 'txt' | 'html' | 'epub';
 export type ExportScope = 'document' | 'chapter';
@@ -224,7 +225,8 @@ export class ExportService {
       currentY += 10;
 
       // Chapter Body Text
-      const rawText = this.htmlToFormattedText(chapter.content || '');
+      const cleanedHtml = stripLeadingDuplicateChapterTitle(chapter.content || '', chTitle);
+      const rawText = this.htmlToFormattedText(cleanedHtml);
       const paragraphs = rawText.split('\n\n').filter(p => p.trim().length > 0);
 
       pdf.setFont('times', 'normal');
@@ -298,7 +300,8 @@ export class ExportService {
       const title = chapter.title || `Chapter ${idx + 1}`;
       parts.push(`## ${title}\n`);
 
-      const mdContent = this.htmlToMarkdown(chapter.content || '');
+      const cleanedHtml = stripLeadingDuplicateChapterTitle(chapter.content || '', title);
+      const mdContent = this.htmlToMarkdown(cleanedHtml);
       const finalContent = shouldRedact ? this.redactMarkdownText(mdContent, style) : mdContent;
       parts.push(finalContent.trim());
       parts.push('\n\n---\n\n');
@@ -343,7 +346,8 @@ export class ExportService {
       const title = chapter.title || `Chapter ${idx + 1}`;
       parts.push(`\n[ CHAPTER: ${title} ]\n`);
 
-      const raw = this.htmlToFormattedText(chapter.content || '');
+      const cleanedHtml = stripLeadingDuplicateChapterTitle(chapter.content || '', title);
+      const raw = this.htmlToFormattedText(cleanedHtml);
       const finalContent = shouldRedact ? this.redactPlainText(raw, style) : raw;
       parts.push(finalContent.trim());
       parts.push('\n\n' + '='.repeat(40) + '\n');
@@ -375,7 +379,7 @@ export class ExportService {
   ): string {
     const renderedChapters = chapters.map((c, i) => {
       const title = c.title || `Chapter ${i + 1}`;
-      let content = c.content || '';
+      let content = stripLeadingDuplicateChapterTitle(c.content || '', title);
       if (shouldRedact) {
         content = this.redactHtmlContent(content, style);
       }
@@ -523,7 +527,7 @@ export class ExportService {
     chapters.forEach((chapter, i) => {
       const chFilename = `chapter${i+1}.xhtml`;
       const title = chapter.title || `Chapter ${i + 1}`;
-      let content = chapter.content || '';
+      let content = stripLeadingDuplicateChapterTitle(chapter.content || '', title);
       if (shouldRedact) {
         content = this.redactHtmlContent(content, style);
       }

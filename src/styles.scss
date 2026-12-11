@@ -334,55 +334,12 @@ button:focus-visible,
   -webkit-overflow-scrolling: touch;
 }
 
-.eloqui-tools-menu.mat-mdc-menu-panel {
-  width: min(312px, calc(100vw - 24px)) !important;
-  max-width: calc(100vw - 24px) !important;
-  min-width: 240px !important;
-  max-height: min(78dvh, calc(100dvh - 68px)) !important;
-}
-
-html.orientation-compact-header .eloqui-tools-menu.mat-mdc-menu-panel {
-  max-height: calc(100dvh - 52px) !important;
-}
-
-html.orientation-exp-counter-rotate .eloqui-tools-menu.mat-mdc-menu-panel {
-  width: min(312px, calc(100dvh - 24px)) !important;
-  max-width: calc(100dvh - 24px) !important;
-  max-height: min(78dvw, calc(100dvw - 68px)) !important;
-}
-
-.eloqui-tools-menu .mat-mdc-menu-content {
-  padding: 4px 0 8px !important;
-  width: 100%;
-  box-sizing: border-box;
-  overflow-x: hidden;
-}
-
 .mat-mdc-menu-item {
   color: var(--ds-text-primary) !important;
   font-size: 0.84375rem !important;
   min-height: 42px !important;
   max-width: 100%;
   box-sizing: border-box;
-}
-
-.eloqui-tools-menu .mat-mdc-menu-item {
-  min-height: 44px !important;
-  width: 100%;
-  padding-inline: 12px !important;
-  overflow: hidden;
-}
-
-.eloqui-tools-menu .mat-mdc-menu-item .mat-mdc-menu-item-text {
-  display: flex !important;
-  align-items: center;
-  gap: 8px;
-  flex: 1 1 auto;
-  min-width: 0;
-  width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .mat-mdc-menu-item:hover:not([disabled]) {

@@ -7,15 +7,15 @@ import {
   CuratedModel,
   CustomModel,
   TaskModelConfig,
-  ModelCategory
+  ModelCategory,
+  ModelDiagnosticSuiteResult
 } from '../../services/model.service';
 import { AuthService } from '../../services/auth.service';
-import { CryptoService, ApiKeyConfig } from '../../services/crypto.service';
+import { CryptoService, ApiKeyConfig, ByokProviderId } from '../../services/crypto.service';
 import {
   AlertCalloutComponent,
   ButtonComponent,
   ContainerComponent,
-  FormFieldComponent,
   InputComponent,
   ModalFooterComponent,
   ModalHeaderComponent,
@@ -23,6 +23,15 @@ import {
   SegmentedTabsComponent,
   UiSegmentedTab
 } from '../ui';
+
+interface VaultProviderCard {
+  id: ByokProviderId;
+  title: string;
+  subtitle: string;
+  requirements: string;
+  placeholder: string;
+  signupUrl: string;
+}
 
 @Component({
   selector: 'app-models-modal',
@@ -38,7 +47,6 @@ import {
     ContainerComponent,
     ButtonComponent,
     InputComponent,
-    FormFieldComponent,
     SegmentedTabsComponent,
     AlertCalloutComponent
   ],
@@ -46,18 +54,18 @@ import {
     .models-stack {
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
     .models-toolbar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
     }
     .models-search-wrap {
-      flex: 1 1 260px;
-      max-width: 380px;
+      flex: 1 1 240px;
+      max-width: 340px;
     }
     .models-cat-row {
       display: flex;
@@ -65,11 +73,14 @@ import {
       gap: 6px;
       overflow-x: auto;
       padding-bottom: 2px;
+      max-width: 100%;
     }
     .models-cat-btn {
       padding: 6px 11px;
+      min-height: 32px;
       border-radius: var(--ds-radius-md);
       border: none;
+      outline: none;
       background-color: var(--ds-bg-subtle);
       color: var(--ds-text-secondary);
       font-size: 0.75rem;
@@ -86,10 +97,42 @@ import {
       background-color: var(--ds-accent);
       color: var(--ds-accent-fg);
     }
+    .diag-command-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: var(--ds-radius-lg);
+      border: none;
+      background-color: var(--ds-bg-elevated);
+    }
+    .diag-summary-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      font-size: 0.75rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--ds-text-secondary);
+    }
+    .diag-metric-pass { color: var(--ds-success-text); font-weight: 700; }
+    .diag-metric-warn { color: var(--ds-warning-text); font-weight: 700; }
+    .diag-metric-fail { color: var(--ds-danger-text); font-weight: 700; }
+    .diag-toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: var(--ds-text-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
     .models-grid-2 {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
+      gap: 12px;
     }
     @media (max-width: 820px) {
       .models-grid-2 {
@@ -100,15 +143,12 @@ import {
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 12px;
-      padding: 16px;
+      gap: 10px;
+      padding: 15px;
       border-radius: var(--ds-radius-lg);
       border: none;
+      outline: none;
       background-color: var(--ds-bg-elevated);
-      transition: box-shadow 150ms ease;
-    }
-    .model-card:hover {
-      box-shadow: var(--ds-shadow-xs);
     }
     .model-head {
       display: flex;
@@ -119,8 +159,9 @@ import {
     .model-title {
       margin: 0;
       font-size: 0.875rem;
-      font-weight: 600;
+      font-weight: 700;
       color: var(--ds-text-primary);
+      line-height: 1.3;
     }
     .model-sub {
       display: block;
@@ -129,56 +170,106 @@ import {
       margin-top: 2px;
     }
     .model-desc {
-      margin: 8px 0 0;
+      margin: 6px 0 0;
       font-size: 0.78125rem;
-      line-height: 1.5;
+      line-height: 1.48;
       color: var(--ds-text-secondary);
     }
     .model-spec-col {
       text-align: right;
       flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
     }
-    .model-tag-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 10px;
+    .model-req-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 12px;
+      padding: 10px 12px;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-bg-subtle);
+      font-size: 0.71875rem;
     }
-    .model-tag {
+    .model-req-label {
+      display: block;
+      font-size: 0.65625rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ds-text-muted);
+    }
+    .model-req-value {
+      display: block;
+      color: var(--ds-text-primary);
+      font-weight: 600;
+      margin-top: 1px;
+      word-break: break-word;
+    }
+    .model-status-line {
+      font-size: 0.75rem;
+      font-weight: 600;
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 2px 8px;
-      border-radius: var(--ds-radius-sm);
-      font-size: 0.6875rem;
-      font-weight: 600;
-      border: none;
+    }
+    .status-ok { color: var(--ds-success-text); }
+    .status-warn { color: var(--ds-warning-text); }
+    .status-err { color: var(--ds-danger-text); }
+    .suite-box {
+      padding: 10px 12px;
+      border-radius: var(--ds-radius-md);
       background-color: var(--ds-bg-subtle);
-      color: var(--ds-text-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .suite-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .suite-check-row {
+      display: grid;
+      grid-template-columns: 16px auto 1fr auto;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 0.71875rem;
+      line-height: 1.35;
+      padding: 4px 0;
+    }
+    .suite-check-label {
+      font-weight: 600;
+      color: var(--ds-text-primary);
       white-space: nowrap;
     }
-    .model-tag--accent {
-      background-color: var(--ds-accent-soft);
-      color: var(--ds-accent-text);
+    .suite-check-detail {
+      color: var(--ds-text-secondary);
+      overflow-wrap: anywhere;
     }
-    .model-tag--success {
-      background-color: var(--ds-success-soft);
-      color: var(--ds-success-text);
+    .suite-check-ms {
+      font-family: var(--eloqui-font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--ds-text-muted);
+      white-space: nowrap;
     }
-    .model-tag--warning {
-      background-color: var(--ds-warning-soft);
-      color: var(--ds-warning-text);
+    .suite-audio-player {
+      width: 100%;
+      height: 36px;
+      margin-top: 4px;
+      border-radius: var(--ds-radius-md);
     }
-    .model-tag--info {
-      background-color: var(--ds-info-soft);
-      color: var(--ds-info-text);
-    }
-    .model-tag--danger {
-      background-color: var(--ds-danger-soft);
-      color: var(--ds-danger-text);
+    .suite-image-preview {
+      width: 100%;
+      max-height: 180px;
+      object-fit: cover;
+      border-radius: var(--ds-radius-md);
+      margin-top: 4px;
     }
     .model-card-foot {
-      padding-top: 8px;
+      padding-top: 6px;
       border: none;
       display: flex;
       flex-direction: column;
@@ -192,9 +283,11 @@ import {
       flex-wrap: wrap;
     }
     .model-role-btn {
-      padding: 4px 8px;
+      padding: 5px 9px;
+      min-height: 28px;
       border-radius: var(--ds-radius-sm);
       border: none;
+      outline: none;
       background-color: var(--ds-bg-subtle);
       color: var(--ds-text-secondary);
       font-size: 0.6875rem;
@@ -213,6 +306,7 @@ import {
     .model-link-btn {
       background: transparent;
       border: none;
+      outline: none;
       padding: 0;
       font-size: 0.75rem;
       font-weight: 600;
@@ -244,9 +338,9 @@ import {
   template: `
     <app-ui-modal-shell maxWidth="5xl" bodyPadding="md" ariaLabel="AI Model Hub & Engine Routing" (close)="close.emit()">
       <app-ui-modal-header
-        eyebrow="Multi-Engine AI Routing"
-        title="AI Model Hub & Engine Routing"
-        subtitle="Route tasks to zero-config public models, wafer-speed engines, community tiers, or private Ollama nodes"
+        eyebrow="Multi-Engine AI Routing & Meaningful Diagnostics"
+        title="AI Model Hub & Diagnostic Suite"
+        subtitle="Verify real JSON grammar, paraphrasing, drafting, chat recall, RAG embeddings, and Gemini 3.8 speech synthesis across free & paid engines"
         tone="elevated"
         (close)="close.emit()"
       >
@@ -265,8 +359,18 @@ import {
           (activeIdChange)="setActiveTab($event)"
         ></app-ui-segmented-tabs>
 
-        @if (activeTab() === 'curated') {
+        @if (activeTab() === 'curated' || activeTab() === 'paid') {
           <div class="models-stack">
+            @if (activeTab() === 'paid') {
+              <app-ui-alert-callout
+                tone="warning"
+                [compact]="true"
+                title="Paid Gemini API Key Required"
+                description="Gemini 4 Neon, Carbon, Argon, Image, Lyria Music, Omni Video, and Genie 4 require a billing-enabled Gemini API key selected in AI Studio before probing or routing."
+              ></app-ui-alert-callout>
+            }
+
+            <!-- Search & Category Filter Row -->
             <div class="models-toolbar">
               <div class="models-search-wrap">
                 <app-ui-input
@@ -274,168 +378,262 @@ import {
                   [value]="searchQuery()"
                   (valueChange)="searchQuery.set($event)"
                   [showClear]="true"
-                  placeholder="Search models, architectures, or capabilities..."
-                  ariaLabel="Search curated models"
+                  placeholder="Search models, providers, quotas, or modalities..."
+                  ariaLabel="Search models"
                 ></app-ui-input>
               </div>
 
-              <div class="models-cat-row">
-                <button
-                  type="button"
-                  (click)="selectedCategory.set('all')"
-                  class="models-cat-btn"
-                  [class.models-cat-btn--active]="selectedCategory() === 'all'"
-                >
-                  All ({{ modelService.freeModels.length }})
-                </button>
-                <button
-                  type="button"
-                  (click)="selectedCategory.set('instant-free')"
-                  class="models-cat-btn"
-                  [class.models-cat-btn--active]="selectedCategory() === 'instant-free'"
-                >
-                  Zero-Config
-                </button>
-                <button
-                  type="button"
-                  (click)="selectedCategory.set('groq')"
-                  class="models-cat-btn"
-                  [class.models-cat-btn--active]="selectedCategory() === 'groq'"
-                >
-                  Groq
-                </button>
-                <button
-                  type="button"
-                  (click)="selectedCategory.set('openrouter')"
-                  class="models-cat-btn"
-                  [class.models-cat-btn--active]="selectedCategory() === 'openrouter'"
-                >
-                  OpenRouter :free
-                </button>
-                <button
-                  type="button"
-                  (click)="selectedCategory.set('cerebras')"
-                  class="models-cat-btn"
-                  [class.models-cat-btn--active]="selectedCategory() === 'cerebras'"
-                >
-                  Cerebras
-                </button>
-                <button
-                  type="button"
-                  (click)="selectedCategory.set('gemini')"
-                  class="models-cat-btn"
-                  [class.models-cat-btn--active]="selectedCategory() === 'gemini'"
-                >
-                  Gemini Free
-                </button>
+              @if (activeTab() === 'curated') {
+                <div class="models-cat-row">
+                  @for (cat of freeCategoryFilters; track cat.id) {
+                    <button
+                      type="button"
+                      (click)="selectedCategory.set(cat.id)"
+                      class="models-cat-btn"
+                      [class.models-cat-btn--active]="selectedCategory() === cat.id"
+                    >
+                      {{ cat.label }} ({{ countFreeCategory(cat.id) }})
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+
+            <!-- Meaningful Suite Batch Runner & Telemetry Command Bar -->
+            <div class="diag-command-bar">
+              <div class="diag-summary-metrics">
+                <span class="diag-metric-pass">Passed: {{ suiteSummary().passed }}</span>
+                <span class="diag-metric-warn">Fallback / Degraded: {{ suiteSummary().degraded }}</span>
+                <span class="diag-metric-fail">Failed: {{ suiteSummary().failed }}</span>
+                <span>Untested: {{ suiteSummary().untested }}</span>
+                @if (modelService.pollinationsCooldownRemainingSec() > 0) {
+                  <span class="diag-metric-warn eloqui-mono">
+                    Pollinations 45s IP Limit: {{ modelService.pollinationsCooldownRemainingSec() }}s
+                  </span>
+                }
+              </div>
+
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                @if (activeTab() === 'curated') {
+                  <label class="diag-toggle-label" title="When enabled, Pollinations 402 rate limits automatically fall back to Gemini 4 Hydrogen and mark the test Degraded">
+                    <input
+                      type="checkbox"
+                      [ngModel]="allowPollinationsFallback()"
+                      (ngModelChange)="allowPollinationsFallback.set($event)"
+                    />
+                    <span>Pollinations 402 → Gemini Fallback</span>
+                  </label>
+                }
+
+                @if (modelService.isBatchTesting()) {
+                  <app-ui-button variant="danger" size="xs" (click)="modelService.stopBatchSuite()">
+                    <mat-icon fontSet="material-symbols-rounded">stop_circle</mat-icon>
+                    <span>Stop ({{ modelService.batchCompletedCount() }} / {{ modelService.batchTotalCount() }})</span>
+                  </app-ui-button>
+                } @else {
+                  <app-ui-button
+                    variant="primary"
+                    size="xs"
+                    [disabled]="visibleRoster().length === 0"
+                    (click)="testAllVisible()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">fact_check</mat-icon>
+                    <span>Test All Visible ({{ visibleRoster().length }})</span>
+                  </app-ui-button>
+                }
               </div>
             </div>
 
+            <!-- Models Grid -->
             <div class="models-grid-2">
-              @for (m of filteredModels(); track m.id) {
+              @for (m of visibleRoster(); track m.id) {
                 <div class="model-card">
                   <div>
                     <div class="model-head">
                       <div style="min-width:0;">
                         <h3 class="model-title">{{ m.name }}</h3>
-                        <span class="model-sub">{{ m.provider }} · {{ m.architecture }} · {{ m.version }}</span>
+                        <span class="model-sub">{{ m.provider }} · {{ m.architecture }} · {{ m.modality | uppercase }}</span>
                       </div>
                       <div class="model-spec-col">
-                        <span class="model-tag eloqui-mono">{{ m.contextWindow }}</span>
+                        <span class="model-sub eloqui-mono" style="margin-top:0;color:var(--ds-text-primary);font-weight:600;">{{ m.contextWindow }}</span>
                         <span class="model-sub eloqui-tabular">{{ m.speedTokPerSec }}</span>
                       </div>
                     </div>
 
                     <p class="model-desc">{{ m.description }}</p>
 
-                    <div class="model-tag-row">
-                      @if (m.keyRequirement === 'none') {
-                        <span class="model-tag model-tag--success">Zero Keys Needed</span>
-                      } @else if (hasKeyForModel(m)) {
-                        <span class="model-tag model-tag--success">Vault Key Active</span>
-                      } @else {
-                        <span class="model-tag model-tag--warning">Free Account Key Required</span>
-                      }
+                    <!-- Transparent Requirements & Quota Grid (Zero Pill Clutter) -->
+                    <div class="model-req-grid" style="margin-top:10px;">
+                      <div>
+                        <span class="model-req-label">Key / Auth</span>
+                        @if (m.keyRequirement === 'built-in') {
+                          <span class="model-req-value status-ok">{{ m.authSummary }}</span>
+                        } @else if (m.keyRequirement === 'none') {
+                          <span class="model-req-value status-warn">{{ m.authSummary }}</span>
+                        } @else if (m.keyRequirement === 'paid-key') {
+                          <span class="model-req-value status-warn">{{ m.authSummary }}</span>
+                        } @else if (modelService.hasKeyForModel(m)) {
+                          <span class="model-req-value status-ok">Vault Key Ready · {{ m.authSummary }}</span>
+                        } @else {
+                          <span class="model-req-value status-err">Missing Key · {{ m.authSummary }}</span>
+                        }
+                      </div>
 
-                      <span class="model-tag">{{ m.latencyTier }}</span>
+                      <div>
+                        <span class="model-req-label">Rate Limit & Quotas</span>
+                        <span class="model-req-value">{{ m.rateLimitSummary }}</span>
+                      </div>
 
-                      @if (m.privacyTier === 'zero-retention') {
-                        <span class="model-tag model-tag--info">Zero Retention</span>
-                      } @else if (m.privacyTier === 'zero-leak-local') {
-                        <span class="model-tag model-tag--accent">Air-Gapped Local</span>
-                      }
-
-                      @for (cap of m.capabilities; track cap.name) {
-                        <span [class]="'model-tag model-tag--' + cap.badgeColor">
-                          {{ cap.name }}
-                        </span>
-                      }
+                      <div style="grid-column: span 2 / span 2;">
+                        <span class="model-req-label">Limitations & Terms</span>
+                        <span class="model-sub" style="margin-top:1px;">{{ m.limitations[0] }}</span>
+                      </div>
                     </div>
 
-                    @if (m.testedLatencyMs) {
-                      <div style="margin-top:10px;">
-                        <app-ui-alert-callout
-                          [tone]="m.testStatus === 'success' ? 'success' : 'warning'"
-                          [compact]="true"
-                          [title]="'Latency: ' + m.testedLatencyMs + 'ms'"
-                          [description]="m.lastTestedSnippet ? 'Sample: ' + m.lastTestedSnippet : ''"
-                        ></app-ui-alert-callout>
+                    <!-- Live Multi-Task Diagnostic Suite Output -->
+                    @if (getSuite(m.id); as suite) {
+                      <div class="suite-box" style="margin-top:10px;">
+                        <div class="suite-header">
+                          @if (suite.status === 'running') {
+                            <span class="model-status-line" style="color:var(--ds-accent-text);">
+                              <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">progress_activity</mat-icon>
+                              Running {{ m.modality === 'text' ? '4-task writing' : m.modality }} suite...
+                            </span>
+                          } @else if (suite.status === 'passed') {
+                            <span class="model-status-line status-ok">
+                              <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">check_circle</mat-icon>
+                              Verified ({{ suite.passedCount }}/{{ suite.checks.length }} checks passed)
+                            </span>
+                          } @else if (suite.status === 'degraded') {
+                            <span class="model-status-line status-warn">
+                              <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">warning</mat-icon>
+                              {{ suite.fallbackUsed ? 'Degraded (Fallback Active)' : 'Partial Pass' }}
+                            </span>
+                          } @else {
+                            <span class="model-status-line status-err">
+                              <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">error</mat-icon>
+                              Failed ({{ suite.failedCount || suite.checks.length }} error)
+                            </span>
+                          }
+                          @if (suite.totalLatencyMs) {
+                            <span class="eloqui-mono" style="color:var(--ds-text-muted);">{{ suite.totalLatencyMs }}ms</span>
+                          }
+                        </div>
+
+                        @if (suite.fallbackUsed && suite.fallbackReason) {
+                          <div class="model-sub status-warn" style="margin-top:0;">
+                            {{ suite.fallbackReason }} → Routed via {{ suite.fallbackModelId || 'gemini-4-hydrogen' }}
+                          </div>
+                        }
+
+                        @if (suite.error && suite.checks.length === 0) {
+                          <div class="model-sub status-err" style="margin-top:0;">{{ suite.error }}</div>
+                        }
+
+                        @for (chk of suite.checks; track chk.taskId) {
+                          <div class="suite-check-row">
+                            <mat-icon
+                              fontSet="material-symbols-rounded"
+                              style="font-size:14px;width:14px;height:14px;"
+                              [class.status-ok]="chk.status === 'passed'"
+                              [class.status-warn]="chk.status === 'degraded'"
+                              [class.status-err]="chk.status === 'failed'"
+                            >
+                              {{ chk.status === 'passed' ? 'check' : chk.status === 'degraded' ? 'warning' : 'close' }}
+                            </mat-icon>
+                            <span class="suite-check-label">{{ chk.label }}</span>
+                            <span class="suite-check-detail">{{ chk.detail }}</span>
+                            <span class="suite-check-ms">{{ chk.latencyMs }}ms</span>
+                          </div>
+                        }
+
+                        @if (suite.audioBase64) {
+                          <audio
+                            controls
+                            class="suite-audio-player"
+                            [src]="'data:' + (suite.audioMimeType || 'audio/wav') + ';base64,' + suite.audioBase64"
+                          ></audio>
+                        }
+
+                        @if (suite.imageDataUrl) {
+                          <img
+                            [src]="suite.imageDataUrl"
+                            [alt]="m.name + ' generated output preview'"
+                            class="suite-image-preview"
+                          />
+                        }
                       </div>
                     }
                   </div>
 
                   <div class="model-card-foot">
                     <div class="model-row-between">
-                      <app-ui-button
-                        variant="outline"
-                        size="xs"
-                        [loading]="probingId() === m.id"
-                        (click)="probeModel(m)"
-                      >
-                        <mat-icon fontSet="material-symbols-rounded">network_check</mat-icon>
-                        <span>{{ probingId() === m.id ? 'Pinging...' : 'Ping Test' }}</span>
-                      </app-ui-button>
-
-                      @if (m.keyRequirement === 'free-key' && !hasKeyForModel(m)) {
-                        <button
-                          type="button"
-                          (click)="openKeyVaultForProvider()"
-                          class="model-link-btn"
+                      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <app-ui-button
+                          variant="outline"
+                          size="xs"
+                          [loading]="getSuite(m.id)?.status === 'running' || modelService.batchCurrentModelId() === m.id"
+                          [disabled]="modelService.isBatchTesting() && modelService.batchCurrentModelId() !== m.id"
+                          (click)="runSingleSuite(m)"
                         >
-                          Add Free Key
-                        </button>
+                          <mat-icon fontSet="material-symbols-rounded">science</mat-icon>
+                          <span>{{ getSuite(m.id)?.status === 'running' ? 'Testing...' : 'Run Suite' }}</span>
+                        </app-ui-button>
+
+                        @if (m.keySetupUrl && (m.keyRequirement === 'free-key' || m.keyRequirement === 'trial-credits') && !modelService.hasKeyForModel(m)) {
+                          <button
+                            type="button"
+                            (click)="openKeyVaultForProvider(m.vaultProvider)"
+                            class="model-link-btn"
+                          >
+                            Add Key in Vault
+                          </button>
+                        }
+                      </div>
+
+                      @if (m.keySetupUrl) {
+                        <a [href]="m.keySetupUrl" target="_blank" rel="noopener noreferrer" class="model-ext-link">
+                          <span>Get Key</span>
+                          <mat-icon fontSet="material-symbols-rounded" style="font-size:14px;width:14px;height:14px;">open_in_new</mat-icon>
+                        </a>
                       }
                     </div>
 
-                    <div class="model-row-between">
-                      <span style="font-size:0.71875rem;color:var(--ds-text-muted);">Route to:</span>
-                      <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                        <button
-                          type="button"
-                          (click)="assignRole('grammar', m.id)"
-                          class="model-role-btn"
-                          [class.model-role-btn--active]="modelService.taskRoles().grammarModelId === m.id"
-                        >Grammar</button>
-                        <button
-                          type="button"
-                          (click)="assignRole('drafting', m.id)"
-                          class="model-role-btn"
-                          [class.model-role-btn--active]="modelService.taskRoles().draftingModelId === m.id"
-                        >Drafting</button>
-                        <button
-                          type="button"
-                          (click)="assignRole('paraphrase', m.id)"
-                          class="model-role-btn"
-                          [class.model-role-btn--active]="modelService.taskRoles().paraphraseModelId === m.id"
-                        >Paraphrase</button>
-                        <button
-                          type="button"
-                          (click)="assignRole('chat', m.id)"
-                          class="model-role-btn"
-                          [class.model-role-btn--active]="modelService.taskRoles().chatModelId === m.id"
-                        >Chat</button>
+                    @if (m.modality === 'text') {
+                      <div class="model-row-between">
+                        <span style="font-size:0.71875rem;color:var(--ds-text-muted);">Assign role:</span>
+                        <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                          <button
+                            type="button"
+                            (click)="assignRole('grammar', m.id)"
+                            class="model-role-btn"
+                            [class.model-role-btn--active]="modelService.taskRoles().grammarModelId === m.id"
+                          >Grammar</button>
+                          <button
+                            type="button"
+                            (click)="assignRole('drafting', m.id)"
+                            class="model-role-btn"
+                            [class.model-role-btn--active]="modelService.taskRoles().draftingModelId === m.id"
+                          >Drafting</button>
+                          <button
+                            type="button"
+                            (click)="assignRole('paraphrase', m.id)"
+                            class="model-role-btn"
+                            [class.model-role-btn--active]="modelService.taskRoles().paraphraseModelId === m.id"
+                          >Paraphrase</button>
+                          <button
+                            type="button"
+                            (click)="assignRole('chat', m.id)"
+                            class="model-role-btn"
+                            [class.model-role-btn--active]="modelService.taskRoles().chatModelId === m.id"
+                          >Chat</button>
+                        </div>
                       </div>
-                    </div>
+                    } @else {
+                      <div class="model-sub" style="margin-top:0;">
+                        Specialized {{ m.modality | uppercase }} engine (verified via dedicated diagnostic suite above).
+                      </div>
+                    }
                   </div>
                 </div>
               }
@@ -448,7 +646,7 @@ import {
             <div class="model-row-between">
               <div>
                 <h3 class="model-title">Self-Hosted & Private Custom Endpoints</h3>
-                <span class="model-sub">Connect local Ollama nodes (11434), LM Studio (1234), vLLM, or private OpenAI-compatible endpoints</span>
+                <span class="model-sub">Connect local Ollama (11434), LM Studio (1234), vLLM, or private OpenAI-compatible endpoints (expose localhost via tunnel for cloud previews)</span>
               </div>
               <app-ui-button variant="primary" size="sm" (click)="isAddingCustom.set(!isAddingCustom())">
                 <mat-icon fontSet="material-symbols-rounded">{{ isAddingCustom() ? 'close' : 'add' }}</mat-icon>
@@ -457,7 +655,7 @@ import {
             </div>
 
             @if (isAddingCustom()) {
-              <app-ui-container surface="elevated" padding="md" radius="lg" border="accent">
+              <app-ui-container surface="elevated" padding="md" radius="lg" border="none">
                 <div class="models-stack">
                   <div class="model-row-between">
                     <span class="m3-section-label" style="margin:0;">Configure Custom Model Endpoint</span>
@@ -480,7 +678,7 @@ import {
                     <div class="m3-field-group">
                       <label class="m3-field-label">Provider Protocol</label>
                       <select [(ngModel)]="newModel.providerType" class="m3-select-input">
-                        <option value="ollama">Ollama (Native Local Node)</option>
+                        <option value="ollama">Ollama (Local / Tunneled Node)</option>
                         <option value="openai-compatible">OpenAI-Compatible Endpoint</option>
                         <option value="custom-endpoint">Custom HTTP Endpoint</option>
                       </select>
@@ -499,7 +697,7 @@ import {
                     </div>
                     <div class="m3-field-group" style="grid-column:span 2 / span 2;">
                       <label class="m3-field-label">Description / Notes</label>
-                      <input type="text" [(ngModel)]="newModel.description" placeholder="Notes on specialization or quantized size" class="m3-text-input" />
+                      <input type="text" [(ngModel)]="newModel.description" placeholder="Notes on specialization or quantization" class="m3-text-input" />
                     </div>
                   </div>
 
@@ -514,7 +712,7 @@ import {
             @if (modelService.customModels().length === 0 && !isAddingCustom()) {
               <div class="model-empty-box">
                 <div style="font-size:0.875rem;font-weight:600;color:var(--ds-text-primary);">No custom models configured yet.</div>
-                <div class="model-sub" style="margin-top:4px;">Add your local Ollama node or private vLLM endpoint to draft with complete data privacy.</div>
+                <div class="model-sub" style="margin-top:4px;">Add your Ollama node, LM Studio server, or private vLLM endpoint to run diagnostics and assign writing roles.</div>
               </div>
             }
 
@@ -522,12 +720,9 @@ import {
               <div class="model-card">
                 <div class="model-head">
                   <div style="min-width:0;">
-                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                      <h4 class="model-title">{{ m.name }}</h4>
-                      <span class="model-tag model-tag--accent eloqui-mono">{{ m.providerType }}</span>
-                    </div>
+                    <h4 class="model-title">{{ m.name }}</h4>
+                    <span class="model-sub eloqui-mono">{{ m.providerType }} · {{ m.endpointUrl }}</span>
                     <p class="model-desc" style="margin-top:4px;">{{ m.description }}</p>
-                    <span class="model-sub eloqui-mono">{{ m.endpointUrl }}</span>
                   </div>
 
                   <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
@@ -537,12 +732,12 @@ import {
                       [loading]="testingCustomId() === m.id"
                       (click)="testCustomModel(m)"
                     >
-                      <mat-icon fontSet="material-symbols-rounded">network_check</mat-icon>
-                      <span>{{ testingCustomId() === m.id ? 'Pinging...' : 'Test Ping' }}</span>
+                      <mat-icon fontSet="material-symbols-rounded">science</mat-icon>
+                      <span>{{ testingCustomId() === m.id ? 'Testing...' : 'Run Suite' }}</span>
                     </app-ui-button>
 
                     @if (confirmDeleteId() === m.id) {
-                      <app-ui-button variant="danger" size="xs" (click)="confirmDeleteModel(m.id)">Confirm Delete</app-ui-button>
+                      <app-ui-button variant="danger" size="xs" (click)="confirmDeleteModel(m.id)">Confirm</app-ui-button>
                       <app-ui-button variant="ghost" size="xs" (click)="confirmDeleteId.set(null)">Cancel</app-ui-button>
                     } @else {
                       <app-ui-button variant="ghost" size="xs" [iconOnly]="true" ariaLabel="Remove custom model" (click)="confirmDeleteId.set(m.id)">
@@ -552,10 +747,30 @@ import {
                   </div>
                 </div>
 
-                @if (m.testedLatencyMs) {
-                  <span class="model-tag model-tag--success" style="width:fit-content;">
-                    Reachable ({{ m.testedLatencyMs }}ms round-trip)
-                  </span>
+                @if (getSuite(m.id); as customSuite) {
+                  <div class="suite-box">
+                    <div class="suite-header">
+                      <span [class.status-ok]="customSuite.status === 'passed'" [class.status-err]="customSuite.status === 'failed'">
+                        {{ customSuite.status === 'passed' ? 'Verified' : 'Failed' }}
+                      </span>
+                      @if (customSuite.totalLatencyMs) {
+                        <span class="eloqui-mono">{{ customSuite.totalLatencyMs }}ms</span>
+                      }
+                    </div>
+                    @if (customSuite.error && customSuite.checks.length === 0) {
+                      <span class="model-sub status-err">{{ customSuite.error }}</span>
+                    }
+                    @for (chk of customSuite.checks; track chk.taskId) {
+                      <div class="suite-check-row">
+                        <mat-icon fontSet="material-symbols-rounded" style="font-size:14px;width:14px;height:14px;" [class.status-ok]="chk.status === 'passed'" [class.status-err]="chk.status === 'failed'">
+                          {{ chk.status === 'passed' ? 'check' : 'close' }}
+                        </mat-icon>
+                        <span class="suite-check-label">{{ chk.label }}</span>
+                        <span class="suite-check-detail">{{ chk.detail }}</span>
+                        <span class="suite-check-ms">{{ chk.latencyMs }}ms</span>
+                      </div>
+                    }
+                  </div>
                 }
 
                 <div class="model-card-foot">
@@ -575,113 +790,49 @@ import {
         }
 
         @if (activeTab() === 'assignments') {
-          <app-ui-container surface="elevated" padding="md" radius="lg" border="subtle">
+          <app-ui-container surface="elevated" padding="md" radius="lg" border="none">
             <div class="models-stack">
               <div>
                 <h3 class="model-title">Active Task Routing Matrix</h3>
-                <span class="model-sub">Each writing intelligence feature can be independently mapped to the optimal model for speed, depth, or creative style.</span>
+                <span class="model-sub">Assign any verified text model across Free, Paid, or Custom nodes to each writing workflow.</span>
               </div>
 
               <div class="models-grid-2">
-                <div class="model-card">
-                  <div class="model-row-between">
-                    <span class="model-title" style="color:var(--ds-accent-text);">Linguix Grammar & Clarity</span>
-                    <span class="model-tag model-tag--accent">Active</span>
-                  </div>
-                  <p class="model-desc" style="margin-top:0;">Powers continuous spelling, typo detection, conciseness, and passive-to-active transformations.</p>
-                  <div class="m3-field-group">
-                    <label class="m3-field-label">Assigned Model</label>
-                    <select [ngModel]="modelService.taskRoles().grammarModelId" (ngModelChange)="assignRole('grammar', $event)" class="m3-select-input">
-                      <optgroup label="Curated Free Models">
-                        @for (m of modelService.freeModels; track m.id) {
-                          <option [value]="m.id">{{ m.name }} ({{ m.provider }})</option>
-                        }
-                      </optgroup>
-                      @if (modelService.customModels().length > 0) {
-                        <optgroup label="Custom Endpoints">
-                          @for (cm of modelService.customModels(); track cm.id) {
-                            <option [value]="cm.id">{{ cm.name }}</option>
+                @for (roleDef of roleCards; track roleDef.key) {
+                  <div class="model-card" style="background-color:var(--ds-bg-subtle);">
+                    <div class="model-row-between">
+                      <span class="model-title">{{ roleDef.title }}</span>
+                      <span class="status-ok" style="font-size:0.71875rem;font-weight:700;">Active</span>
+                    </div>
+                    <p class="model-desc" style="margin-top:0;">{{ roleDef.description }}</p>
+                    <div class="m3-field-group">
+                      <label class="m3-field-label">Assigned Model</label>
+                      <select
+                        [ngModel]="getRoleModelId(roleDef.key)"
+                        (ngModelChange)="assignRole(roleDef.key, $event)"
+                        class="m3-select-input"
+                      >
+                        <optgroup label="Free Tier Text Models">
+                          @for (m of freeTextModels(); track m.id) {
+                            <option [value]="m.id">{{ m.name }} ({{ m.provider }})</option>
                           }
                         </optgroup>
-                      }
-                    </select>
-                  </div>
-                </div>
-
-                <div class="model-card">
-                  <div class="model-row-between">
-                    <span class="model-title" style="color:var(--ds-info-text);">Notion Slash (/) Drafting</span>
-                    <span class="model-tag model-tag--info">Active</span>
-                  </div>
-                  <p class="model-desc" style="margin-top:0;">Powers inline block generation, chapter continue, dialogue expand, and scene drafting.</p>
-                  <div class="m3-field-group">
-                    <label class="m3-field-label">Assigned Model</label>
-                    <select [ngModel]="modelService.taskRoles().draftingModelId" (ngModelChange)="assignRole('drafting', $event)" class="m3-select-input">
-                      <optgroup label="Curated Free Models">
-                        @for (m of modelService.freeModels; track m.id) {
-                          <option [value]="m.id">{{ m.name }} ({{ m.provider }})</option>
-                        }
-                      </optgroup>
-                      @if (modelService.customModels().length > 0) {
-                        <optgroup label="Custom Endpoints">
-                          @for (cm of modelService.customModels(); track cm.id) {
-                            <option [value]="cm.id">{{ cm.name }}</option>
+                        <optgroup label="Paid Tier Gemini 4 (Requires Billing Key)">
+                          @for (m of paidTextModels(); track m.id) {
+                            <option [value]="m.id">{{ m.name }}</option>
                           }
                         </optgroup>
-                      }
-                    </select>
-                  </div>
-                </div>
-
-                <div class="model-card">
-                  <div class="model-row-between">
-                    <span class="model-title" style="color:var(--ds-success-text);">Register-Aware Paraphrasing</span>
-                    <span class="model-tag model-tag--success">Active</span>
-                  </div>
-                  <p class="model-desc" style="margin-top:0;">Provides natural, human-sounding rephrasing tailored to Novels (SFW/NSFW), Academic, and Legal registers.</p>
-                  <div class="m3-field-group">
-                    <label class="m3-field-label">Assigned Model</label>
-                    <select [ngModel]="modelService.taskRoles().paraphraseModelId" (ngModelChange)="assignRole('paraphrase', $event)" class="m3-select-input">
-                      <optgroup label="Curated Free Models">
-                        @for (m of modelService.freeModels; track m.id) {
-                          <option [value]="m.id">{{ m.name }} ({{ m.provider }})</option>
+                        @if (modelService.customModels().length > 0) {
+                          <optgroup label="Custom Endpoints">
+                            @for (cm of modelService.customModels(); track cm.id) {
+                              <option [value]="cm.id">{{ cm.name }}</option>
+                            }
+                          </optgroup>
                         }
-                      </optgroup>
-                      @if (modelService.customModels().length > 0) {
-                        <optgroup label="Custom Endpoints">
-                          @for (cm of modelService.customModels(); track cm.id) {
-                            <option [value]="cm.id">{{ cm.name }}</option>
-                          }
-                        </optgroup>
-                      }
-                    </select>
+                      </select>
+                    </div>
                   </div>
-                </div>
-
-                <div class="model-card">
-                  <div class="model-row-between">
-                    <span class="model-title" style="color:var(--ds-accent-text);">Eloqui Assistant Chat</span>
-                    <span class="model-tag model-tag--accent">Active</span>
-                  </div>
-                  <p class="model-desc" style="margin-top:0;">Powers the manuscript sidebar dialogue, context-grounded book Q&A, and plot brainstorming.</p>
-                  <div class="m3-field-group">
-                    <label class="m3-field-label">Assigned Model</label>
-                    <select [ngModel]="modelService.taskRoles().chatModelId" (ngModelChange)="assignRole('chat', $event)" class="m3-select-input">
-                      <optgroup label="Curated Free Models">
-                        @for (m of modelService.freeModels; track m.id) {
-                          <option [value]="m.id">{{ m.name }} ({{ m.provider }})</option>
-                        }
-                      </optgroup>
-                      @if (modelService.customModels().length > 0) {
-                        <optgroup label="Custom Endpoints">
-                          @for (cm of modelService.customModels(); track cm.id) {
-                            <option [value]="cm.id">{{ cm.name }}</option>
-                          }
-                        </optgroup>
-                      }
-                    </select>
-                  </div>
-                </div>
+                }
               </div>
             </div>
           </app-ui-container>
@@ -690,70 +841,50 @@ import {
         @if (activeTab() === 'vault') {
           <div class="models-stack">
             <app-ui-alert-callout
-              tone="warning"
-              title="Zero-Cost Developer Accounts"
-              description="Groq, OpenRouter, and Cerebras offer permanently free developer tiers without requiring a credit card. Keys are encrypted locally in your active account vault."
+              tone="info"
+              title="Third-Party Free & Trial API Key Vault"
+              description="Built-in Gemini Free models run automatically via Eloqui's server environment with no user key setup. Store encrypted keys here for external free & trial providers."
             ></app-ui-alert-callout>
 
             @if (vaultNotice()) {
               <app-ui-alert-callout tone="success" [compact]="true" [description]="vaultNotice()!"></app-ui-alert-callout>
             }
 
-            <div class="model-card">
-              <div class="model-row-between">
-                <div>
-                  <h4 class="model-title">Groq Cloud (14,400 Requests/Day Free)</h4>
-                  <span class="model-sub">Unlocks Llama 3.3 70B Versatile, Llama 3.1 8B Instant, and Mixtral at 300–800 tok/s.</span>
-                </div>
-                <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" class="model-ext-link">
-                  <span>Get Free Key</span>
-                  <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">open_in_new</mat-icon>
-                </a>
-              </div>
-              <div class="model-row-between">
-                <div style="flex:1 1 220px;">
-                  <app-ui-input type="password" size="sm" [monospace]="true" placeholder="gsk_..." [value]="groqKeyInput()" (valueChange)="groqKeyInput.set($event)"></app-ui-input>
-                </div>
-                <app-ui-button variant="primary" size="sm" (click)="saveVaultKey('groq', groqKeyInput())">Save Key</app-ui-button>
-              </div>
-            </div>
+            <div class="models-grid-2">
+              @for (vp of vaultProviders; track vp.id) {
+                <div class="model-card">
+                  <div class="model-row-between">
+                    <div style="min-width:0;">
+                      <h4 class="model-title">{{ vp.title }}</h4>
+                      <span class="model-sub">{{ vp.subtitle }}</span>
+                    </div>
+                    <a [href]="vp.signupUrl" target="_blank" rel="noopener noreferrer" class="model-ext-link">
+                      <span>Get Key</span>
+                      <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">open_in_new</mat-icon>
+                    </a>
+                  </div>
 
-            <div class="model-card">
-              <div class="model-row-between">
-                <div>
-                  <h4 class="model-title">OpenRouter (Free Community Models)</h4>
-                  <span class="model-sub">Unlocks DeepSeek R1 :free, Qwen 2.5 72B :free, and Hermes 3 405B :free.</span>
-                </div>
-                <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" class="model-ext-link">
-                  <span>Get Free Key</span>
-                  <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">open_in_new</mat-icon>
-                </a>
-              </div>
-              <div class="model-row-between">
-                <div style="flex:1 1 220px;">
-                  <app-ui-input type="password" size="sm" [monospace]="true" placeholder="sk-or-v1-..." [value]="openRouterKeyInput()" (valueChange)="openRouterKeyInput.set($event)"></app-ui-input>
-                </div>
-                <app-ui-button variant="primary" size="sm" (click)="saveVaultKey('openrouter', openRouterKeyInput())">Save Key</app-ui-button>
-              </div>
-            </div>
+                  <div class="model-sub" style="margin-top:0;color:var(--ds-text-secondary);">
+                    <strong>Requirements:</strong> {{ vp.requirements }}
+                  </div>
 
-            <div class="model-card">
-              <div class="model-row-between">
-                <div>
-                  <h4 class="model-title">Cerebras Wafer-Scale Cloud (Free Developer Tier)</h4>
-                  <span class="model-sub">Unlocks 1,800+ tokens/sec wafer-scale inference for Llama 3.3 70B.</span>
+                  <div class="model-row-between">
+                    <div style="flex:1 1 180px;">
+                      <app-ui-input
+                        type="password"
+                        size="sm"
+                        [monospace]="true"
+                        [placeholder]="vp.placeholder"
+                        [value]="getVaultInput(vp.id)"
+                        (valueChange)="setVaultInput(vp.id, $event)"
+                      ></app-ui-input>
+                    </div>
+                    <app-ui-button variant="primary" size="sm" (click)="saveVaultKey(vp.id)">
+                      {{ cryptoService.getActiveKeyForProvider(vp.id) ? 'Update' : 'Save Key' }}
+                    </app-ui-button>
+                  </div>
                 </div>
-                <a href="https://cloud.cerebras.ai" target="_blank" rel="noopener noreferrer" class="model-ext-link">
-                  <span>Get Free Key</span>
-                  <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">open_in_new</mat-icon>
-                </a>
-              </div>
-              <div class="model-row-between">
-                <div style="flex:1 1 220px;">
-                  <app-ui-input type="password" size="sm" [monospace]="true" placeholder="csk-..." [value]="cerebrasKeyInput()" (valueChange)="cerebrasKeyInput.set($event)"></app-ui-input>
-                </div>
-                <app-ui-button variant="primary" size="sm" (click)="saveVaultKey('cerebras', cerebrasKeyInput())">Save Key</app-ui-button>
-              </div>
+              }
             </div>
           </div>
         }
@@ -761,7 +892,7 @@ import {
 
       <app-ui-modal-footer align="between" tone="elevated">
         <div footer-start>
-          <span>Primary Engine: <strong>{{ modelService.getModelNameById(modelService.taskRoles().draftingModelId) }}</strong></span>
+          <span>Primary Drafting Engine: <strong>{{ modelService.getModelNameById(modelService.taskRoles().draftingModelId) }}</strong></span>
         </div>
         <app-ui-button variant="primary" size="md" (click)="close.emit()">Done</app-ui-button>
       </app-ui-modal-footer>
@@ -774,26 +905,147 @@ export class ModelsModalComponent {
   cryptoService = inject(CryptoService);
   @Output() close = new EventEmitter<void>();
 
-  activeTab = signal<'curated' | 'custom' | 'assignments' | 'vault'>('curated');
+  activeTab = signal<'curated' | 'paid' | 'custom' | 'assignments' | 'vault'>('curated');
   selectedCategory = signal<ModelCategory | 'all'>('all');
   searchQuery = signal<string>('');
   isAddingCustom = signal<boolean>(false);
-  probingId = signal<string | null>(null);
   testingCustomId = signal<string | null>(null);
   confirmDeleteId = signal<string | null>(null);
   customFormError = signal<string | null>(null);
   vaultNotice = signal<string | null>(null);
+  allowPollinationsFallback = signal<boolean>(true);
 
-  groqKeyInput = signal<string>(this.cryptoService.getActiveKeyForProvider('groq') || '');
-  openRouterKeyInput = signal<string>(this.cryptoService.getActiveKeyForProvider('openrouter') || '');
-  cerebrasKeyInput = signal<string>(this.cryptoService.getActiveKeyForProvider('cerebras') || '');
+  readonly freeCategoryFilters: { id: ModelCategory | 'all'; label: string }[] = [
+    { id: 'all', label: 'All Free' },
+    { id: 'gemini', label: 'Gemini Free & 3.8 TTS' },
+    { id: 'openrouter', label: 'OpenRouter :free' },
+    { id: 'groq', label: 'Groq LPU' },
+    { id: 'github', label: 'GitHub Models' },
+    { id: 'mistral', label: 'Mistral' },
+    { id: 'cohere', label: 'Cohere' },
+    { id: 'cerebras', label: 'Cerebras' },
+    { id: 'huggingface', label: 'Hugging Face' },
+    { id: 'together', label: 'Together AI' },
+    { id: 'instant-free', label: 'Pollinations (45s Limit)' },
+    { id: 'local', label: 'Local' }
+  ];
+
+  readonly roleCards: { key: 'grammar' | 'drafting' | 'paraphrase' | 'chat'; title: string; description: string }[] = [
+    {
+      key: 'grammar',
+      title: 'Linguix Grammar & Clarity',
+      description: 'Powers continuous spelling, typo detection, conciseness, and structured JSON proofreading.'
+    },
+    {
+      key: 'drafting',
+      title: 'Notion Slash (/) Drafting',
+      description: 'Powers inline block generation, scene continuation, and narrative drafting.'
+    },
+    {
+      key: 'paraphrase',
+      title: 'Register-Aware Paraphrasing',
+      description: 'Powers human-sounding rewrites tailored to Novels (SFW/NSFW), Academic, and Legal registers.'
+    },
+    {
+      key: 'chat',
+      title: 'Eloqui Assistant Chat',
+      description: 'Powers sidebar dialogue, RAG manuscript Q&A, and multi-turn plot brainstorming.'
+    }
+  ];
+
+  readonly vaultProviders: VaultProviderCard[] = [
+    {
+      id: 'openrouter',
+      title: 'OpenRouter (:free & Auto-Router)',
+      subtitle: 'Gemma 4 31B, Nemotron Ultra, DeepSeek R1/V3, Llama 3.3 70B',
+      requirements: 'Free signup key (no card). 20 RPM; 50 RPD (<$10 credits) or 1,000 RPD ($10+ lifetime).',
+      placeholder: 'sk-or-v1-...',
+      signupUrl: 'https://openrouter.ai/keys'
+    },
+    {
+      id: 'groq',
+      title: 'Groq Cloud LPU',
+      subtitle: 'Llama 3.3 70B, Llama 3.1 8B, GPT-OSS 120B, Qwen 3 32B',
+      requirements: 'Free signup key, no credit card. 30 RPM, 1K–14.4K RPD, 8K–12K TPM.',
+      placeholder: 'gsk_...',
+      signupUrl: 'https://console.groq.com/keys'
+    },
+    {
+      id: 'github',
+      title: 'GitHub Models (Azure Inference)',
+      subtitle: 'GPT-4o, GPT-4o Mini, Phi-4, Llama 3.1 405B, DeepSeek-R1',
+      requirements: 'GitHub Personal Access Token with models:read scope. Free prototyping tier (no card).',
+      placeholder: 'github_pat_...',
+      signupUrl: 'https://github.com/settings/tokens'
+    },
+    {
+      id: 'mistral',
+      title: 'Mistral La Plateforme',
+      subtitle: 'Mistral Small Latest, Mistral Nemo 12B, Codestral',
+      requirements: 'Free Experiment tier key (console.mistral.ai). Phone verification may apply; 1 RPS limit.',
+      placeholder: 'mistral key...',
+      signupUrl: 'https://console.mistral.ai/api-keys/'
+    },
+    {
+      id: 'cohere',
+      title: 'Cohere Trial API',
+      subtitle: 'Command A, Command R+, Command R7B',
+      requirements: 'Free Trial key without card. Capped at 20 RPM and 1,000 total calls/month.',
+      placeholder: 'cohere trial key...',
+      signupUrl: 'https://dashboard.cohere.com/api-keys'
+    },
+    {
+      id: 'cerebras',
+      title: 'Cerebras Wafer-Scale Cloud',
+      subtitle: 'Llama 3.3 70B & Llama 3.1 8B at 1,800–2,100 tok/s',
+      requirements: 'Developer key from cloud.cerebras.ai (promotional trial credits may verify card).',
+      placeholder: 'csk-...',
+      signupUrl: 'https://cloud.cerebras.ai/'
+    },
+    {
+      id: 'huggingface',
+      title: 'Hugging Face Inference Router',
+      subtitle: 'Llama 3.3 70B & Qwen 2.5 72B via :fastest partner router',
+      requirements: 'HF_TOKEN with active monthly free Inference Providers credits or PRO plan.',
+      placeholder: 'hf_...',
+      signupUrl: 'https://huggingface.co/settings/tokens'
+    },
+    {
+      id: 'together',
+      title: 'Together AI Serverless',
+      subtitle: 'Llama 3.3 70B Turbo Free & open weights',
+      requirements: 'API key from api.together.xyz (some new accounts require initial balance/credits).',
+      placeholder: 'tgp_v1_...',
+      signupUrl: 'https://api.together.xyz/settings/api-keys'
+    }
+  ];
+
+  vaultKeyInputs = signal<Record<string, string>>({
+    openrouter: this.cryptoService.getActiveKeyForProvider('openrouter') || '',
+    groq: this.cryptoService.getActiveKeyForProvider('groq') || '',
+    github: this.cryptoService.getActiveKeyForProvider('github') || '',
+    mistral: this.cryptoService.getActiveKeyForProvider('mistral') || '',
+    cohere: this.cryptoService.getActiveKeyForProvider('cohere') || '',
+    cerebras: this.cryptoService.getActiveKeyForProvider('cerebras') || '',
+    huggingface: this.cryptoService.getActiveKeyForProvider('huggingface') || '',
+    together: this.cryptoService.getActiveKeyForProvider('together') || ''
+  });
 
   readonly hubTabs = computed<UiSegmentedTab[]>(() => [
     { id: 'curated', label: 'Curated Free', badge: this.modelService.freeModels.length },
+    { id: 'paid', label: 'Paid Tier', badge: this.modelService.paidModels.length },
     { id: 'custom', label: 'Custom & Local', badge: this.modelService.customModels().length },
     { id: 'assignments', label: 'Task Role Matrix' },
     { id: 'vault', label: 'Free Key Vault' }
   ]);
+
+  readonly freeTextModels = computed(() =>
+    this.modelService.freeModels.filter(m => m.modality === 'text')
+  );
+
+  readonly paidTextModels = computed(() =>
+    this.modelService.paidModels.filter(m => m.modality === 'text')
+  );
 
   newModel: CustomModel = {
     id: '',
@@ -810,11 +1062,14 @@ export class ModelsModalComponent {
     createdAt: Date.now()
   };
 
-  filteredModels = computed(() => {
-    let list = this.modelService.freeModels;
-    const cat = this.selectedCategory();
-    if (cat !== 'all') {
-      list = list.filter(m => m.category === cat);
+  visibleRoster = computed(() => {
+    const isPaid = this.activeTab() === 'paid';
+    let list = isPaid ? this.modelService.paidModels : this.modelService.freeModels;
+    if (!isPaid) {
+      const cat = this.selectedCategory();
+      if (cat !== 'all') {
+        list = list.filter(m => m.category === cat);
+      }
     }
     const query = this.searchQuery().trim().toLowerCase();
     if (query) {
@@ -822,43 +1077,79 @@ export class ModelsModalComponent {
         m.name.toLowerCase().includes(query) ||
         m.provider.toLowerCase().includes(query) ||
         m.architecture.toLowerCase().includes(query) ||
+        m.modality.toLowerCase().includes(query) ||
         m.description.toLowerCase().includes(query) ||
-        m.capabilities.some(c => c.name.toLowerCase().includes(query))
+        m.authSummary.toLowerCase().includes(query) ||
+        m.rateLimitSummary.toLowerCase().includes(query)
       );
     }
     return list;
   });
 
+  suiteSummary = computed(() => {
+    const roster = this.visibleRoster();
+    const results = this.modelService.suiteResults();
+    let passed = 0;
+    let degraded = 0;
+    let failed = 0;
+    let untested = 0;
+    for (const m of roster) {
+      const r = results[m.id];
+      if (!r || r.status === 'untested' || r.status === 'running') untested++;
+      else if (r.status === 'passed') passed++;
+      else if (r.status === 'degraded') degraded++;
+      else failed++;
+    }
+    return { passed, degraded, failed, untested };
+  });
+
+  countFreeCategory(cat: ModelCategory | 'all'): number {
+    if (cat === 'all') return this.modelService.freeModels.length;
+    return this.modelService.freeModels.filter(m => m.category === cat).length;
+  }
+
+  getSuite(modelId: string): ModelDiagnosticSuiteResult | undefined {
+    return this.modelService.suiteResults()[modelId];
+  }
+
   setActiveTab(tabId: string) {
-    if (tabId === 'curated' || tabId === 'custom' || tabId === 'assignments' || tabId === 'vault') {
+    if (tabId === 'curated' || tabId === 'paid' || tabId === 'custom' || tabId === 'assignments' || tabId === 'vault') {
       this.activeTab.set(tabId);
     }
   }
 
-  hasKeyForModel(m: CuratedModel): boolean {
-    if (m.keyRequirement === 'none') return true;
-    if (m.category === 'groq') return !!this.cryptoService.getActiveKeyForProvider('groq');
-    if (m.category === 'openrouter') return !!this.cryptoService.getActiveKeyForProvider('openrouter');
-    if (m.category === 'cerebras') return !!this.cryptoService.getActiveKeyForProvider('cerebras');
-    if (m.category === 'gemini') return true;
-    return true;
-  }
-
-  openKeyVaultForProvider() {
+  openKeyVaultForProvider(_provider?: ByokProviderId) {
     this.activeTab.set('vault');
   }
 
-  saveVaultKey(provider: 'groq' | 'openrouter' | 'cerebras', key: string) {
-    if (!key.trim()) return;
+  getVaultInput(providerId: string): string {
+    return this.vaultKeyInputs()[providerId] || '';
+  }
+
+  setVaultInput(providerId: string, val: string) {
+    this.vaultKeyInputs.update(curr => ({ ...curr, [providerId]: val }));
+  }
+
+  saveVaultKey(provider: ByokProviderId) {
+    const key = (this.vaultKeyInputs()[provider] || '').trim();
+    if (!key) return;
     const config: ApiKeyConfig = {
-      provider: provider as any,
+      provider,
       name: `${provider.toUpperCase()} Key`,
-      key: key.trim(),
+      key,
       isActive: true,
       addedAt: Date.now()
     };
     this.cryptoService.saveApiKey(config);
-    this.vaultNotice.set(`${provider.toUpperCase()} key encrypted and stored in your active vault.`);
+    this.vaultNotice.set(`${provider.toUpperCase()} key encrypted and stored in your active account vault.`);
+  }
+
+  getRoleModelId(task: 'grammar' | 'drafting' | 'paraphrase' | 'chat'): string {
+    const roles = this.modelService.taskRoles();
+    if (task === 'grammar') return roles.grammarModelId;
+    if (task === 'drafting') return roles.draftingModelId;
+    if (task === 'paraphrase') return roles.paraphraseModelId;
+    return roles.chatModelId;
   }
 
   assignRole(task: 'grammar' | 'drafting' | 'paraphrase' | 'chat', modelId: string) {
@@ -871,15 +1162,21 @@ export class ModelsModalComponent {
     this.modelService.setTaskRole(map[task], modelId);
   }
 
-  async probeModel(m: CuratedModel) {
-    this.probingId.set(m.id);
-    await this.modelService.testModelProbe(m.id);
-    this.probingId.set(null);
+  async runSingleSuite(m: CuratedModel) {
+    await this.modelService.runModelSuite(m.id, {
+      allowPollinationsFallback: this.allowPollinationsFallback()
+    });
+  }
+
+  async testAllVisible() {
+    await this.modelService.runAllModelsSuite(this.visibleRoster(), {
+      allowPollinationsFallback: this.allowPollinationsFallback()
+    });
   }
 
   async testCustomModel(model: CustomModel) {
     this.testingCustomId.set(model.id);
-    await this.modelService.testModelConnection(model);
+    await this.modelService.runModelSuite(model.id, { customModel: model });
     this.testingCustomId.set(null);
   }
 
