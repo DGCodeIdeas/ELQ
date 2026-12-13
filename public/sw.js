@@ -1,5 +1,5 @@
-const CACHE_NAME = 'eloqui-pwa-shell-v6';
-const ASSET_CACHE = 'eloqui-pwa-assets-v6';
+const CACHE_NAME = 'eloqui-pwa-shell-v7';
+const ASSET_CACHE = 'eloqui-pwa-assets-v7';
 const FONT_CACHE = 'eloqui-fonts-cache';
 
 let swLowDataMode = false;
@@ -101,9 +101,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 1. Ignore backend API, OAuth callbacks, and Firebase Cloud endpoints
+  // 1. Ignore backend API, OBML routes, OAuth callbacks, and Firebase Cloud endpoints
   if (
     url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/obml') ||
     url.pathname.startsWith('/auth/') ||
     url.hostname.includes('firestore.googleapis.com') ||
     url.hostname.includes('identitytoolkit.googleapis.com') ||

@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject, Output, EventEmitter, signal, computed } from '@angular/core';
+import { Component, ChangeDetectionStrategy, OnInit, inject, Output, EventEmitter, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -57,6 +57,89 @@ interface VaultProviderCard {
       display: flex;
       flex-direction: column;
       gap: 14px;
+    }
+    .health-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      padding: 12px 14px;
+      border-radius: var(--ds-radius-lg);
+      border: none;
+      outline: none;
+      background-color: var(--ds-bg-elevated);
+    }
+    .health-banner--online {
+      background-color: var(--ds-success-soft);
+      color: var(--ds-success-text);
+    }
+    .health-banner--warning {
+      background-color: var(--ds-warning-soft);
+      color: var(--ds-warning-text);
+    }
+    .health-banner--danger {
+      background-color: var(--ds-danger-soft);
+      color: var(--ds-danger-text);
+    }
+    .health-banner--checking {
+      background-color: var(--ds-bg-elevated);
+      color: var(--ds-text-secondary);
+    }
+    .health-banner-main {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+    .health-banner-icon {
+      flex-shrink: 0;
+      margin-top: 1px;
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+    .health-banner-body {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    .health-banner-title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .health-banner-title {
+      font-size: 0.8125rem;
+      font-weight: 700;
+      color: var(--ds-text-primary);
+      line-height: 1.3;
+    }
+    .health-banner-meta {
+      font-family: var(--eloqui-font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: var(--ds-radius-sm);
+      border: none;
+      outline: none;
+      background-color: var(--ds-bg-surface);
+      color: var(--ds-text-primary);
+    }
+    .health-banner-detail {
+      margin: 3px 0 0;
+      font-size: 0.75rem;
+      line-height: 1.45;
+      color: var(--ds-text-secondary);
+    }
+    .health-banner-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
     }
     .models-toolbar {
       display: flex;
@@ -352,6 +435,65 @@ interface VaultProviderCard {
       </app-ui-modal-header>
 
       <div class="models-stack">
+        <!-- Live Backend Health & Routing Diagnostic Banner (100% Borderless) -->
+        @if (modelService.backendHealth(); as health) {
+          <div
+            class="health-banner"
+            role="status"
+            [class.health-banner--online]="health.state === 'online'"
+            [class.health-banner--warning]="health.state === 'missing_key' || health.state === 'static_spa' || health.state === 'warmup'"
+            [class.health-banner--danger]="health.state === 'forbidden' || health.state === 'unreachable'"
+            [class.health-banner--checking]="health.state === 'checking' || health.state === 'untested'"
+          >
+            <div class="health-banner-main">
+              <mat-icon fontSet="material-symbols-rounded" class="health-banner-icon" aria-hidden="true">
+                {{
+                  health.state === 'online'
+                    ? 'check_circle'
+                    : (health.state === 'checking' || health.state === 'untested')
+                      ? 'sync'
+                      : (health.state === 'forbidden' || health.state === 'unreachable')
+                        ? 'error'
+                        : 'warning'
+                }}
+              </mat-icon>
+              <div class="health-banner-body">
+                <div class="health-banner-title-row">
+                  <span class="health-banner-title">{{ health.summary }}</span>
+                  @if (health.httpStatus > 0 || health.latencyMs > 0) {
+                    <span class="health-banner-meta">
+                      {{ health.httpStatus > 0 ? 'HTTP ' + health.httpStatus : 'LOCAL' }} · {{ health.latencyMs }}ms
+                    </span>
+                  }
+                </div>
+                <p class="health-banner-detail">{{ health.detail }}</p>
+              </div>
+            </div>
+
+            <div class="health-banner-actions">
+              @if (health.state === 'static_spa' || health.state === 'missing_key') {
+                <app-ui-button variant="primary" size="xs" (click)="setActiveTab('vault')">
+                  <mat-icon fontSet="material-symbols-rounded">vpn_key</mat-icon>
+                  <span>Free Key Vault</span>
+                </app-ui-button>
+                <app-ui-button variant="secondary" size="xs" (click)="setActiveTab('custom')">
+                  <mat-icon fontSet="material-symbols-rounded">dns</mat-icon>
+                  <span>Custom &amp; Local</span>
+                </app-ui-button>
+              }
+              <app-ui-button
+                variant="secondary"
+                size="xs"
+                [loading]="health.state === 'checking'"
+                (click)="recheckBackendHealth()"
+              >
+                <mat-icon fontSet="material-symbols-rounded">refresh</mat-icon>
+                <span>{{ health.state === 'checking' ? 'Checking...' : 'Re-check' }}</span>
+              </app-ui-button>
+            </div>
+          </div>
+        }
+
         <app-ui-segmented-tabs
           [tabs]="hubTabs()"
           [activeId]="activeTab()"
@@ -942,11 +1084,19 @@ interface VaultProviderCard {
     </app-ui-modal-shell>
   `
 })
-export class ModelsModalComponent {
+export class ModelsModalComponent implements OnInit {
   modelService = inject(ModelService);
   authService = inject(AuthService);
   cryptoService = inject(CryptoService);
   @Output() close = new EventEmitter<void>();
+
+  ngOnInit() {
+    void this.modelService.checkBackendHealth();
+  }
+
+  recheckBackendHealth() {
+    void this.modelService.checkBackendHealth();
+  }
 
   activeTab = signal<'curated' | 'paid' | 'custom' | 'assignments' | 'vault'>('curated');
   selectedCategory = signal<ModelCategory | 'all'>('all');

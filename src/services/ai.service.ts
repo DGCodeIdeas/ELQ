@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { PrivacyService } from './privacy.service';
 import { ModelService } from './model.service';
 import { ParaphraseRequest, ParaphraseResponse } from './paraphrase.types';
+import { HtmlResponseKind, parseApiResponseText, resolveBrowserCorsTarget } from '../utils/ai-http.util';
 
 export interface Suggestion {
   original: string;
@@ -25,156 +26,9 @@ export class AiService {
     this.linguixScore.set(null);
   }
 
-  private async safeParseJsonResponse<T = any>(resp: Response): Promise<{
-    data: T | null;
-    rawText: string;
-    isHtml: boolean;
-    htmlKind: 'warmup' | 'forbidden' | 'spa_index' | 'unknown' | null;
-    htmlTitle: string;
-  }> {
-    const rawText = await resp.text();
-    const trimmed = rawText.replace(/^\uFEFF/, '').trim();
-    const contentType = (resp.headers.get('content-type') || '').toLowerCase();
-    const isHtml =
-      contentType.includes('text/html') ||
-      /^<!doctype\s+html/i.test(trimmed) ||
-      /^<html[\s>]/i.test(trimmed);
-
-    if (!trimmed) {
-      return { data: null, rawText, isHtml: false, htmlKind: null, htmlTitle: '' };
-    }
-
-    if (isHtml) {
-      const lower = trimmed.toLowerCase();
-      const titleMatch = trimmed.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-      const htmlTitle = titleMatch ? titleMatch[1].replace(/\s+/g, ' ').trim().slice(0, 80) : '';
-      let htmlKind: 'warmup' | 'forbidden' | 'spa_index' | 'unknown' = 'unknown';
-      if (lower.includes('starting up') || lower.includes('warming up') || lower.includes('please wait') || lower.includes('warmup')) {
-        htmlKind = 'warmup';
-      } else if (lower.includes('forbidden') || lower.includes('access denied')) {
-        htmlKind = 'forbidden';
-      } else if (lower.includes('<app-root') || lower.includes('eloqui - private ai') || /src=["']\.?\/?main-[a-z0-9]+\.js/i.test(lower)) {
-        htmlKind = 'spa_index';
-      }
-      return { data: null, rawText, isHtml: true, htmlKind, htmlTitle };
-    }
-
-    try {
-      return { data: JSON.parse(trimmed) as T, rawText, isHtml: false, htmlKind: null, htmlTitle: '' };
-    } catch {
-      const unfenced = trimmed
-        .replace(/<think>[\s\S]*?<\/think>/gi, '')
-        .replace(/^```(?:json)?\s*/i, '')
-        .replace(/```$/i, '')
-        .trim();
-      try {
-        return { data: JSON.parse(unfenced) as T, rawText, isHtml: false, htmlKind: null, htmlTitle: '' };
-      } catch {
-        return { data: null, rawText, isHtml: false, htmlKind: null, htmlTitle: '' };
-      }
-    }
-  }
-
-  private resolveCorsExternalTarget(modelId: string, customKey?: string, customModel?: any): {
-    providerLabel: string;
-    endpointUrl: string;
-    apiKey: string;
-    modelName: string;
-    extraHeaders?: Record<string, string>;
-  } | null {
-    const effectiveId = (customModel && !customModel.endpointUrl && customModel.name)
-      ? String(customModel.name).trim()
-      : String(modelId || '').trim();
-    const effectiveKey = (customModel?.apiKey || customKey || '').trim();
-    const lower = effectiveId.toLowerCase();
-
-    if (customModel?.endpointUrl && String(customModel.endpointUrl).trim()) {
-      let endpoint = String(customModel.endpointUrl).trim();
-      if (!endpoint.endsWith('/chat/completions') && !endpoint.includes('/api/')) {
-        endpoint = endpoint.replace(/\/+$/, '') + '/v1/chat/completions';
-      }
-      return {
-        providerLabel: 'Custom Node',
-        endpointUrl: endpoint,
-        apiKey: effectiveKey,
-        modelName: customModel.name || 'default'
-      };
-    }
-
-    if (lower.startsWith('pollinations-')) {
-      let pm = 'openai-fast';
-      if (lower.includes('deepseek')) pm = 'deepseek';
-      else if (lower.includes('gemini')) pm = 'gemini-fast';
-      else if (lower.includes('mistral')) pm = 'mistral';
-      else if (lower.includes('llama')) pm = 'llama';
-      return {
-        providerLabel: 'Pollinations AI',
-        endpointUrl: 'https://text.pollinations.ai/openai/chat/completions',
-        apiKey: '',
-        modelName: pm
-      };
-    }
-
-    if (!effectiveKey) return null;
-
-    if (lower.startsWith('groq:') || lower.includes('groq') || ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'qwen/qwen3-32b'].includes(lower)) {
-      return {
-        providerLabel: 'Groq Cloud',
-        endpointUrl: 'https://api.groq.com/openai/v1/chat/completions',
-        apiKey: effectiveKey,
-        modelName: lower.startsWith('groq:') ? effectiveId.slice(5) : effectiveId
-      };
-    }
-    if (lower.startsWith('mistral-api:')) {
-      return {
-        providerLabel: 'Mistral La Plateforme',
-        endpointUrl: 'https://api.mistral.ai/v1/chat/completions',
-        apiKey: effectiveKey,
-        modelName: effectiveId.slice(12)
-      };
-    }
-    if (lower.startsWith('together:')) {
-      return {
-        providerLabel: 'Together AI',
-        endpointUrl: 'https://api.together.xyz/v1/chat/completions',
-        apiKey: effectiveKey,
-        modelName: effectiveId.slice(9)
-      };
-    }
-    if (lower.startsWith('hf:')) {
-      return {
-        providerLabel: 'Hugging Face Router',
-        endpointUrl: 'https://router.huggingface.co/v1/chat/completions',
-        apiKey: effectiveKey,
-        modelName: effectiveId.slice(3)
-      };
-    }
-    if (lower.startsWith('cerebras')) {
-      return {
-        providerLabel: 'Cerebras Cloud',
-        endpointUrl: 'https://api.cerebras.ai/v1/chat/completions',
-        apiKey: effectiveKey,
-        modelName: lower.startsWith('cerebras:') ? effectiveId.slice(9) : (lower.includes('70b') ? 'llama-3.3-70b' : 'llama3.1-8b')
-      };
-    }
-    if (lower.startsWith('openrouter:') || lower.startsWith('openrouter/') || lower.includes(':free') || lower.includes('/')) {
-      return {
-        providerLabel: 'OpenRouter',
-        endpointUrl: 'https://openrouter.ai/api/v1/chat/completions',
-        apiKey: effectiveKey,
-        modelName: lower.startsWith('openrouter:') ? effectiveId.slice(11) : effectiveId,
-        extraHeaders: {
-          'HTTP-Referer': 'https://eloqui.studio',
-          'X-Title': 'Eloqui AI Studio'
-        }
-      };
-    }
-    return null;
-  }
-
   private async tryStaticSpaExternalFallback(url: string, body: any): Promise<any | null> {
     if (!body || typeof body !== 'object') return null;
-    const target = this.resolveCorsExternalTarget(body.modelId, body.customKey, body.customModel);
+    const target = resolveBrowserCorsTarget(body.modelId, body.customKey, body.customModel);
     if (!target) return null;
 
     let systemPrompt = 'You are Eloqui, an expert literary editor.';
@@ -188,7 +42,17 @@ export class AiService {
     } else if (url.endsWith('/generate')) {
       userPrompt = body.context ? `Context:\n${body.context}\n\nTask:\n${body.prompt}` : String(body.prompt || '');
     } else if (url.endsWith('/chat')) {
-      userPrompt = String(body.message || '');
+      const historyLines = Array.isArray(body.history)
+        ? body.history
+            .slice(-6)
+            .map((h: any) => `${h.role === 'user' ? 'User' : 'Assistant'}: ${Array.isArray(h.parts) ? h.parts.map((p: any) => p.text || '').join('') : ''}`)
+            .filter(Boolean)
+            .join('\n')
+        : '';
+      const contextPrefix = body.docContext ? `Document Context:\n${String(body.docContext).slice(0, 12000)}\n\n` : '';
+      userPrompt = historyLines
+        ? `${contextPrefix}Conversation:\n${historyLines}\n\nUser:\n${String(body.message || '')}`
+        : `${contextPrefix}${String(body.message || '')}`;
     } else if (url.endsWith('/content-assist')) {
       if (body.action === 'grammar') {
         systemPrompt = 'Return ONLY valid JSON: {"correctedText":"...","suggestions":[],"summary":"..."}';
@@ -264,7 +128,7 @@ export class AiService {
     const retryDelaysMs = [600, 1400, 2500];
     let lastStatus = 0;
     let lastWasHtml = false;
-    let lastHtmlKind: 'warmup' | 'forbidden' | 'spa_index' | 'unknown' | null = null;
+    let lastHtmlKind: HtmlResponseKind | null = null;
     let lastHtmlTitle = '';
     let lastErrorMessage = '';
 
@@ -288,7 +152,7 @@ export class AiService {
       }
 
       lastStatus = resp.status;
-      const { data, isHtml, htmlKind, htmlTitle } = await this.safeParseJsonResponse<T & { error?: string; message?: string }>(resp);
+      const { data, isHtml, htmlKind, htmlTitle } = await parseApiResponseText<T & { error?: string; message?: string }>(resp);
       lastWasHtml = isHtml;
       lastHtmlKind = htmlKind;
       lastHtmlTitle = htmlTitle;
@@ -302,8 +166,9 @@ export class AiService {
         throw new Error(lastErrorMessage);
       }
 
-      // If /api/* returned the static SPA index.html (static-only deployment), check CORS non-Gemini fallback
+      // If /api/* returned the static SPA index.html (static-only deployment), mark health and try CORS non-Gemini fallback
       if (htmlKind === 'spa_index') {
+        this.modelService.markStaticSpaDetected(resp.status);
         const directFallback = await this.tryStaticSpaExternalFallback(url, body);
         if (directFallback) {
           return directFallback as T;
@@ -616,6 +481,12 @@ export class AiService {
         })
       });
       const ct = (resp.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('text/html')) {
+        const probe = await parseApiResponseText(resp.clone());
+        if (probe.htmlKind === 'spa_index') {
+          break;
+        }
+      }
       const isWarmupOrBadGateway = ct.includes('text/html') || [502, 503, 504].includes(resp.status);
       if (isWarmupOrBadGateway && attempt < streamRetryDelays.length) {
         await new Promise(resolve => setTimeout(resolve, streamRetryDelays[attempt]));
@@ -629,11 +500,18 @@ export class AiService {
     }
 
     const respContentType = (resp.headers.get('content-type') || '').toLowerCase();
-    if (!resp.ok || respContentType.includes('text/html')) {
-      const { data: errData, isHtml, htmlKind } = await this.safeParseJsonResponse<{ error?: string }>(resp);
+    if (!resp.ok || !respContentType.includes('text/event-stream')) {
+      const { data: errData, isHtml, htmlKind, htmlTitle } = await parseApiResponseText<{ error?: string; message?: string; text?: string }>(resp);
+      if (resp.ok && errData?.text) {
+        yield errData.text;
+        return;
+      }
       if (isHtml) {
         if (htmlKind === 'spa_index') {
+          this.modelService.markStaticSpaDetected(resp.status);
           const fallback = await this.tryStaticSpaExternalFallback('/api/ai/chat', {
+            history,
+            docContext: context,
             message,
             modelId: modelPayload.modelId,
             customKey: modelPayload.customKey,
@@ -643,10 +521,17 @@ export class AiService {
             yield fallback.text;
             return;
           }
+          throw new Error(
+            `AI Chat endpoint returned the web app page instead of a stream (HTTP ${resp.status}). Ensure the server backend is running or select a BYOK external model.`
+          );
         }
-        throw new Error(`AI chat received an unexpected HTML response instead of a stream (HTTP ${resp.status}). Please retry.`);
+        if (htmlKind === 'forbidden') {
+          throw new Error(`AI Chat request was blocked by the hosting proxy (HTTP ${resp.status}).`);
+        }
+        const titleHint = htmlTitle ? ` (${htmlTitle})` : '';
+        throw new Error(`AI Chat received an unexpected HTML response${titleHint} instead of a stream (HTTP ${resp.status}). The AI backend may still be starting up—please retry.`);
       }
-      throw new Error(errData?.error || `AI chat service error (HTTP ${resp.status})`);
+      throw new Error(errData?.error || errData?.message || `AI chat service error (HTTP ${resp.status})`);
     }
 
     if (!resp.body) {

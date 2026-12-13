@@ -22,6 +22,10 @@ const PORT = 3000;
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(express.json({ limit: '15mb' }));
 
+app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  next();
+});
 app.use('/api', apiRouter);
 app.use('/api', (req: Request, res: Response) => {
   res.status(404).json({

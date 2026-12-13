@@ -1,6 +1,28 @@
 import { Injectable, signal, computed, inject } from '@angular/core';
 import { CryptoService, ByokProviderId } from './crypto.service';
 import { VaultContextService } from './vault-context.service';
+import { parseApiResponseText, resolveBrowserCorsTarget } from '../utils/ai-http.util';
+
+export type BackendHealthState =
+  | 'untested'
+  | 'checking'
+  | 'online'
+  | 'missing_key'
+  | 'static_spa'
+  | 'warmup'
+  | 'forbidden'
+  | 'unreachable';
+
+export interface BackendHealthStatus {
+  state: BackendHealthState;
+  httpStatus: number;
+  latencyMs: number;
+  hasGeminiKey: boolean;
+  pollinationsCooldownRemainingSec: number;
+  summary: string;
+  detail: string;
+  checkedAt: number;
+}
 
 export type ModelCapabilityTone = 'accent' | 'info' | 'success' | 'warning' | 'danger' | 'neutral';
 
@@ -1772,6 +1794,17 @@ export class ModelService {
   readonly batchTotalCount = signal<number>(0);
   private batchAbortRequested = false;
 
+  readonly backendHealth = signal<BackendHealthStatus>({
+    state: 'untested',
+    httpStatus: 0,
+    latencyMs: 0,
+    hasGeminiKey: false,
+    pollinationsCooldownRemainingSec: 0,
+    summary: 'Backend health not yet checked',
+    detail: 'Checking /api/health endpoint...',
+    checkedAt: 0
+  });
+
   readonly pollinationsCooldownRemainingSec = computed(() => {
     const diff = this.pollinationsCooldownUntil() - this.nowTick();
     return diff > 0 ? Math.ceil(diff / 1000) : 0;
@@ -1784,6 +1817,7 @@ export class ModelService {
   constructor() {
     this.reloadForNamespace(this.vaultContext.activeNamespace());
     if (typeof window !== 'undefined') {
+      void this.checkBackendHealth();
       window.setInterval(() => {
         if (this.pollinationsCooldownUntil() > Date.now()) {
           this.nowTick.set(Date.now());
@@ -2008,6 +2042,275 @@ export class ModelService {
     }
   }
 
+  markStaticSpaDetected(httpStatus = 200) {
+    this.backendHealth.set({
+      state: 'static_spa',
+      httpStatus,
+      latencyMs: this.backendHealth().latencyMs || 0,
+      hasGeminiKey: false,
+      pollinationsCooldownRemainingSec: this.pollinationsCooldownRemainingSec(),
+      summary: 'Static Web Host Detected · Node API Offline',
+      detail:
+        'Published host returned the web app HTML for /api/* routes instead of JSON. Server-side Gemini models require an active Node backend, while browser-direct CORS BYOK and local endpoints can run directly.',
+      checkedAt: Date.now()
+    });
+  }
+
+  async checkBackendHealth(): Promise<BackendHealthStatus> {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const offline: BackendHealthStatus = {
+        state: 'unreachable',
+        httpStatus: 0,
+        latencyMs: 0,
+        hasGeminiKey: false,
+        pollinationsCooldownRemainingSec: 0,
+        summary: 'Browser Offline',
+        detail: 'Reconnect to check live backend AI availability.',
+        checkedAt: Date.now()
+      };
+      this.backendHealth.set(offline);
+      return offline;
+    }
+
+    this.backendHealth.update(curr => ({ ...curr, state: 'checking' }));
+    const t0 = performance.now();
+    try {
+      const resp = await fetch('/api/health', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store'
+      });
+      const latencyMs = Math.max(1, Math.round(performance.now() - t0));
+      const parsed = await parseApiResponseText<{
+        status?: string;
+        hasGeminiKey?: boolean;
+        pollinationsCooldownRemainingSec?: number;
+        error?: string;
+      }>(resp);
+
+      if (resp.ok && parsed.data && parsed.data.status === 'ok') {
+        const hasKey = !!parsed.data.hasGeminiKey;
+        const cooldown = Number(parsed.data.pollinationsCooldownRemainingSec || 0);
+        if (cooldown > 0) {
+          this.pollinationsCooldownUntil.set(Date.now() + cooldown * 1000);
+          this.nowTick.set(Date.now());
+        }
+        const okStatus: BackendHealthStatus = {
+          state: hasKey ? 'online' : 'missing_key',
+          httpStatus: resp.status,
+          latencyMs,
+          hasGeminiKey: hasKey,
+          pollinationsCooldownRemainingSec: cooldown,
+          summary: hasKey
+            ? `Node API Online · Gemini Key Active (${latencyMs}ms)`
+            : `Node API Online · Server Gemini Key Missing (${latencyMs}ms)`,
+          detail: hasKey
+            ? 'All server-side Gemini models and third-party proxy routes are operational.'
+            : 'Node backend responded, but GEMINI_API_KEY is not set in this runtime. External BYOK models remain available.',
+          checkedAt: Date.now()
+        };
+        this.backendHealth.set(okStatus);
+        return okStatus;
+      }
+
+      if (parsed.isHtml) {
+        if (parsed.htmlKind === 'spa_index') {
+          const spaStatus: BackendHealthStatus = {
+            state: 'static_spa',
+            httpStatus: resp.status,
+            latencyMs,
+            hasGeminiKey: false,
+            pollinationsCooldownRemainingSec: 0,
+            summary: `Static Web Host Detected · Node API Offline (HTTP ${resp.status})`,
+            detail:
+              'The /api/health probe returned the Eloqui HTML page instead of API JSON. Server-side Gemini models require the Node backend, whereas CORS-enabled BYOK models (OpenRouter, Groq, HF, Cerebras, Mistral, Together) or local nodes run directly in-browser.',
+            checkedAt: Date.now()
+          };
+          this.backendHealth.set(spaStatus);
+          return spaStatus;
+        }
+        if (parsed.htmlKind === 'warmup') {
+          const warmStatus: BackendHealthStatus = {
+            state: 'warmup',
+            httpStatus: resp.status,
+            latencyMs,
+            hasGeminiKey: false,
+            pollinationsCooldownRemainingSec: 0,
+            summary: `Backend Server Starting Up (HTTP ${resp.status})`,
+            detail: 'The upstream Cloud Run container is still warming up. Retry in a few seconds.',
+            checkedAt: Date.now()
+          };
+          this.backendHealth.set(warmStatus);
+          return warmStatus;
+        }
+        if (parsed.htmlKind === 'forbidden' || resp.status === 403 || resp.status === 401) {
+          const forbStatus: BackendHealthStatus = {
+            state: 'forbidden',
+            httpStatus: resp.status,
+            latencyMs,
+            hasGeminiKey: false,
+            pollinationsCooldownRemainingSec: 0,
+            summary: `Proxy Blocked API Probe (HTTP ${resp.status})`,
+            detail: 'Hosting auth proxy intercepted the /api/health request.',
+            checkedAt: Date.now()
+          };
+          this.backendHealth.set(forbStatus);
+          return forbStatus;
+        }
+      }
+
+      const unknownStatus: BackendHealthStatus = {
+        state: 'unreachable',
+        httpStatus: resp.status,
+        latencyMs,
+        hasGeminiKey: false,
+        pollinationsCooldownRemainingSec: 0,
+        summary: `Unexpected Backend Response (HTTP ${resp.status})`,
+        detail: parsed.data?.error || parsed.htmlTitle || 'Backend returned non-JSON or empty payload for /api/health.',
+        checkedAt: Date.now()
+      };
+      this.backendHealth.set(unknownStatus);
+      return unknownStatus;
+    } catch (err: any) {
+      const latencyMs = Math.max(1, Math.round(performance.now() - t0));
+      const netErr: BackendHealthStatus = {
+        state: 'unreachable',
+        httpStatus: 0,
+        latencyMs,
+        hasGeminiKey: false,
+        pollinationsCooldownRemainingSec: 0,
+        summary: 'Backend Probe Failed',
+        detail: err?.message || 'Unable to reach /api/health.',
+        checkedAt: Date.now()
+      };
+      this.backendHealth.set(netErr);
+      return netErr;
+    }
+  }
+
+  private async runBrowserCorsDiagnosticSuite(
+    modelId: string,
+    modality: ModelModality,
+    customKey?: string,
+    customModel?: CustomModel
+  ): Promise<ModelDiagnosticSuiteResult | null> {
+    if (modality !== 'text') return null;
+    const target = resolveBrowserCorsTarget(modelId, customKey, customModel);
+    if (!target) return null;
+
+    const suiteStart = Date.now();
+    const checks: DiagnosticTaskCheck[] = [];
+    let firstError: string | undefined;
+    let snippet = '';
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(target.extraHeaders || {})
+    };
+    if (target.apiKey) {
+      headers['Authorization'] = `Bearer ${target.apiKey}`;
+    }
+
+    const callCorsPrompt = async (system: string, prompt: string): Promise<string> => {
+      const resp = await fetch(target.endpointUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: target.modelName,
+          messages: [
+            { role: 'system', content: system },
+            { role: 'user', content: prompt }
+          ],
+          temperature: 0.2,
+          max_tokens: 180
+        })
+      });
+      if (!resp.ok) {
+        const errJson = await resp.json().catch(() => null);
+        const msg = errJson?.error?.message || errJson?.message || `${target.providerLabel} returned HTTP ${resp.status}`;
+        throw new Error(msg);
+      }
+      const json = await resp.json().catch(() => null);
+      const text = String(json?.choices?.[0]?.message?.content || '').trim();
+      if (!text) throw new Error(`${target.providerLabel} returned empty output`);
+      return text;
+    };
+
+    // Check 1: Direct CORS Prose Reply
+    const t1 = Date.now();
+    try {
+      const reply = await callCorsPrompt(
+        'Reply in one concise sentence.',
+        'Confirm you are ready to edit a novel manuscript.'
+      );
+      snippet = reply.slice(0, 120);
+      checks.push({
+        taskId: 'cors-prose',
+        label: 'Direct CORS Prose',
+        status: 'passed',
+        latencyMs: Math.max(1, Date.now() - t1),
+        detail: `${target.providerLabel} (${target.modelName}) via browser`
+      });
+    } catch (err: any) {
+      const msg = err?.name === 'TypeError'
+        ? `${target.providerLabel} blocked direct browser CORS or network failed (${err?.message || 'CORS'})`
+        : (err?.message || 'CORS request failed');
+      firstError = msg;
+      checks.push({
+        taskId: 'cors-prose',
+        label: 'Direct CORS Prose',
+        status: 'failed',
+        latencyMs: Math.max(1, Date.now() - t1),
+        detail: msg
+      });
+    }
+
+    // Check 2: Direct CORS Structured JSON
+    if (!firstError) {
+      const t2 = Date.now();
+      try {
+        const jsonReply = await callCorsPrompt(
+          'Return ONLY valid JSON: {"ok":true,"word":"luminous"}',
+          'Return the JSON object now.'
+        );
+        const cleaned = jsonReply.replace(/```json\s*/gi, '').replace(/```/g, '').trim();
+        JSON.parse(cleaned);
+        checks.push({
+          taskId: 'cors-json',
+          label: 'Direct CORS JSON',
+          status: 'passed',
+          latencyMs: Math.max(1, Date.now() - t2),
+          detail: 'Valid JSON schema returned via browser CORS'
+        });
+      } catch (err: any) {
+        const msg = err?.message || 'Invalid JSON response';
+        firstError = msg;
+        checks.push({
+          taskId: 'cors-json',
+          label: 'Direct CORS JSON',
+          status: 'failed',
+          latencyMs: Math.max(1, Date.now() - t2),
+          detail: msg
+        });
+      }
+    }
+
+    const passedCount = checks.filter(c => c.status === 'passed').length;
+    const failedCount = checks.filter(c => c.status === 'failed').length;
+    return {
+      ok: failedCount === 0 && passedCount > 0,
+      status: failedCount === 0 && passedCount > 0 ? 'passed' : 'failed',
+      totalLatencyMs: Math.max(1, Date.now() - suiteStart),
+      passedCount,
+      degradedCount: 0,
+      failedCount,
+      snippet,
+      error: firstError,
+      checks,
+      lastRunAt: Date.now()
+    };
+  }
+
   async runModelSuite(
     modelId: string,
     options?: { customModel?: CustomModel; allowPollinationsFallback?: boolean }
@@ -2075,7 +2378,10 @@ export class ModelService {
     try {
       const resp = await fetch('/api/ai/suite-test', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
         body: JSON.stringify({
           modelId,
           modality,
@@ -2085,15 +2391,115 @@ export class ModelService {
         })
       });
 
-      const data = await resp.json().catch(() => ({}));
       const clientLatency = Math.max(1, Math.round(performance.now() - t0));
+      const parsed = await parseApiResponseText<any>(resp);
+
+      if (parsed.isHtml) {
+        if (parsed.htmlKind === 'spa_index') {
+          this.markStaticSpaDetected(resp.status);
+
+          const corsResult = await this.runBrowserCorsDiagnosticSuite(modelId, modality, customKey, customModel);
+          if (corsResult) {
+            this.setSuiteResult(modelId, corsResult);
+            if (curated) {
+              curated.testedLatencyMs = corsResult.totalLatencyMs;
+              curated.testStatus = corsResult.ok ? 'success' : 'failed';
+              curated.lastTestedSnippet = corsResult.snippet;
+              curated.lastTestedError = corsResult.error;
+            }
+            if (customModel) {
+              const updated = this.customModels().map(cm => cm.id === customModel.id
+                ? {
+                    ...cm,
+                    testedLatencyMs: corsResult.totalLatencyMs,
+                    testStatus: (corsResult.ok ? 'success' : 'failed') as CustomModel['testStatus'],
+                    lastTestedSnippet: corsResult.snippet,
+                    lastTestedError: corsResult.error
+                  }
+                : cm
+              );
+              this.customModels.set(updated);
+              localStorage.setItem(this.keyName(this.CUSTOM_MODELS_BASE), JSON.stringify(updated));
+            }
+            return corsResult;
+          }
+
+          const staticErrMsg =
+            'Published host returned the web app HTML page instead of /api/ai/suite-test JSON (HTTP ' +
+            resp.status +
+            '). Server-side Gemini models and backend-proxied keys require the Node backend; switch to a CORS-enabled BYOK provider (OpenRouter, Groq, HF, Cerebras, Mistral, Together) or local endpoint.';
+          const staticRes: ModelDiagnosticSuiteResult = {
+            ok: false,
+            status: 'failed',
+            totalLatencyMs: clientLatency,
+            failedCount: 1,
+            error: staticErrMsg,
+            checks: [{
+              taskId: 'backend-route',
+              label: 'Backend Route',
+              status: 'failed',
+              latencyMs: clientLatency,
+              detail: staticErrMsg
+            }],
+            lastRunAt: Date.now()
+          };
+          this.setSuiteResult(modelId, staticRes);
+          if (curated) {
+            curated.testedLatencyMs = clientLatency;
+            curated.testStatus = 'failed';
+            curated.lastTestedError = staticErrMsg;
+          }
+          return staticRes;
+        }
+
+        const htmlErrMsg = `Diagnostic endpoint returned unexpected HTML${parsed.htmlTitle ? ` (${parsed.htmlTitle})` : ''} instead of JSON (HTTP ${resp.status}).`;
+        const htmlRes: ModelDiagnosticSuiteResult = {
+          ok: false,
+          status: 'failed',
+          totalLatencyMs: clientLatency,
+          failedCount: 1,
+          error: htmlErrMsg,
+          checks: [{
+            taskId: 'backend-html',
+            label: 'Backend Gateway',
+            status: 'failed',
+            latencyMs: clientLatency,
+            detail: htmlErrMsg
+          }],
+          lastRunAt: Date.now()
+        };
+        this.setSuiteResult(modelId, htmlRes);
+        if (curated) {
+          curated.testedLatencyMs = clientLatency;
+          curated.testStatus = 'failed';
+          curated.lastTestedError = htmlErrMsg;
+        }
+        return htmlRes;
+      }
+
+      const data = parsed.data || {};
+      const checks: DiagnosticTaskCheck[] = Array.isArray(data.checks) ? data.checks : [];
+      const derivedError =
+        data.error ||
+        (!resp.ok ? `HTTP ${resp.status} diagnostic failure` : (!parsed.data ? 'Backend returned empty or invalid JSON' : undefined));
+
+      if (checks.length === 0 && derivedError) {
+        checks.push({
+          taskId: 'suite-error',
+          label: 'Diagnostic Request',
+          status: 'failed',
+          latencyMs: clientLatency,
+          detail: derivedError
+        });
+      }
+
       const result: ModelDiagnosticSuiteResult = {
         ok: !!data.ok,
         status: data.status || (resp.ok && data.ok ? 'passed' : 'failed'),
         totalLatencyMs: data.totalLatencyMs || clientLatency,
         passedCount: data.passedCount ?? 0,
         degradedCount: data.degradedCount ?? 0,
-        failedCount: data.failedCount ?? 0,
+        failedCount: data.failedCount ?? (derivedError ? 1 : 0),
         fallbackUsed: !!data.fallbackUsed,
         fallbackModelId: data.fallbackModelId,
         fallbackReason: data.fallbackReason,
@@ -2102,8 +2508,8 @@ export class ModelService {
         audioBase64: data.audioBase64,
         audioMimeType: data.audioMimeType,
         imageDataUrl: data.imageDataUrl,
-        error: data.error || (!resp.ok ? `HTTP ${resp.status} diagnostic failure` : undefined),
-        checks: Array.isArray(data.checks) ? data.checks : [],
+        error: derivedError,
+        checks,
         lastRunAt: Date.now()
       };
 
@@ -2138,6 +2544,7 @@ export class ModelService {
         ok: false,
         status: 'failed',
         totalLatencyMs: clientLatency,
+        failedCount: 1,
         error: err?.message || 'Network connection error during diagnostic suite',
         checks: [{
           taskId: 'network',
@@ -2169,6 +2576,7 @@ export class ModelService {
     this.batchCompletedCount.set(0);
 
     try {
+      await this.checkBackendHealth();
       for (let i = 0; i < models.length; i++) {
         if (this.batchAbortRequested) break;
         const m = models[i];

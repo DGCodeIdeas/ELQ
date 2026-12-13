@@ -17,6 +17,10 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  next();
+});
 app.use('/api', apiRouter);
 app.use('/api', (req, res) => {
   res.status(404).json({ ok: false, error: `Unknown API route: ${req.method} ${req.originalUrl}` });
