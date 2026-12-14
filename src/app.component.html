@@ -420,9 +420,12 @@
               type="button"
               (click)="openModal('metrics')"
               class="ds-focus-ring m3-quiet-status--btn eloqui-tabular"
-              title="Writing Progress & Readability"
+              title="Writing Progress, Live WPM & Readability"
             >
               <span>{{ blockService.wordCount() | number }} words</span>
+              @if (typingAnalytics.currentWpm() > 0) {
+                <span> · {{ typingAnalytics.currentWpm() }} wpm</span>
+              }
               @if (blockService.activeChapterReadability().wordCount > 5) {
                 <span> · Gr {{ blockService.activeChapterReadability().fleschKincaidGradeLevel }}</span>
               }
@@ -579,6 +582,7 @@
           (focusModeChange)="handleFocusMode($event)"
           (requestExport)="openModal('export')"
           (requestFontPicker)="openModal('font')"
+          (requestMetrics)="openModal('metrics')"
         ></app-editor>
       </main>
 

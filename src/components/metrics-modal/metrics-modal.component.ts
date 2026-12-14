@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { BlockService } from '../../services/block.service';
 import { ReadabilityService, AudienceLevelId, ReadabilityMetrics, AudienceMatchResult } from '../../services/readability.service';
+import { TypingAnalyticsService } from '../../services/typing-analytics.service';
 import {
   ButtonComponent,
   ContainerComponent,
@@ -331,6 +332,54 @@ import {
       </app-ui-modal-header>
 
       <div class="met-stack">
+        <!-- Live Typing Telemetry (Synced with Editor Drawer) -->
+        <app-ui-container surface="elevated" padding="md" radius="lg" border="subtle">
+          <div class="met-stack" style="gap: 12px;">
+            <div class="met-section-head" style="padding-bottom: 0;">
+              <div>
+                <div class="met-section-title">
+                  <mat-icon fontSet="material-symbols-rounded">speed</mat-icon>
+                  <span>Live Typing Telemetry</span>
+                  <span class="met-tag m3-tone--accent">{{ typingAnalytics.editorViewMode() === 'studio' ? 'Studio Mode' : 'Prose Mode' }}</span>
+                </div>
+                <p class="m3-dialog-subtitle" style="margin-top: 2px;">
+                  Real-time WPM cadence, character density, and keystroke accuracy synced with the editor
+                </p>
+              </div>
+              <app-ui-button variant="secondary" size="xs" (click)="typingAnalytics.resetSession()">
+                <mat-icon fontSet="material-symbols-rounded" class="met-btn-icon">restart_alt</mat-icon>
+                <span>Reset Session</span>
+              </app-ui-button>
+            </div>
+
+            <div class="met-stat-grid">
+              <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">
+                <span class="met-stat-label">Live Speed</span>
+                <span class="met-stat-val eloqui-tabular">{{ typingAnalytics.currentWpm() }} WPM</span>
+                <span class="met-stat-sub">Peak {{ typingAnalytics.peakWpm() }} · Avg {{ typingAnalytics.avgSessionWpm() }}</span>
+              </app-ui-container>
+
+              <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">
+                <span class="met-stat-label">Characters</span>
+                <span class="met-stat-val eloqui-tabular">{{ typingAnalytics.charCount() | number }}</span>
+                <span class="met-stat-sub">{{ typingAnalytics.charCountNoSpaces() | number }} without spaces</span>
+              </app-ui-container>
+
+              <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">
+                <span class="met-stat-label">Keystroke Accuracy</span>
+                <span class="met-stat-val eloqui-tabular">{{ typingAnalytics.accuracyPct() }}%</span>
+                <span class="met-stat-sub">{{ typingAnalytics.productiveKeystrokes() }} clean · {{ typingAnalytics.correctionKeystrokes() }} edits</span>
+              </app-ui-container>
+
+              <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">
+                <span class="met-stat-label">Active Time</span>
+                <span class="met-stat-val eloqui-tabular">{{ typingAnalytics.formattedActiveTime() }}</span>
+                <span class="met-stat-sub">+{{ typingAnalytics.netWordsDelta() | number }} net words · {{ typingAnalytics.cpm() }} CPM</span>
+              </app-ui-container>
+            </div>
+          </div>
+        </app-ui-container>
+
         <!-- Core Stat Cards -->
         <div class="met-stat-grid">
           <app-ui-container surface="elevated" padding="sm" radius="lg" border="subtle">
@@ -757,6 +806,7 @@ import {
 export class MetricsModalComponent {
   blockService = inject(BlockService);
   readabilityService = inject(ReadabilityService);
+  typingAnalytics = inject(TypingAnalyticsService);
   @Output() close = new EventEmitter<void>();
 
   readonly scopeTabs: UiSegmentedTab[] = [

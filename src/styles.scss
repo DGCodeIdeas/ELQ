@@ -1350,3 +1350,159 @@ html.dark .ao3-preface-container .bg-purple-100 { background-color: rgba(109, 40
 html.dark .ao3-preface-container .bg-blue-50 { background-color: rgba(30, 58, 138, 0.35); color: #bfdbfe; }
 html.dark .ao3-preface-container .bg-red-50 { background-color: rgba(127, 29, 29, 0.35); color: #fecaca; }
 html.dark .ao3-preface-container .bg-gray-200 { background-color: #2e2c28; color: #d6d0c4; }
+
+/* ==========================================================================
+   HugeRTE Borderless M3 Chrome & Dialog Overrides (Light & Dark)
+   ========================================================================== */
+
+.tox.tox-hugerte {
+  border: none !important;
+  border-radius: 0 !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  font-family: var(--eloqui-font-ui) !important;
+}
+
+.tox .tox-editor-container,
+.tox .tox-sidebar-wrap,
+.tox .tox-edit-area,
+.tox .tox-edit-area__iframe {
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.tox .tox-edit-area::before {
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.tox .tox-editor-header {
+  background-color: var(--ds-bg-elevated) !important;
+  border: none !important;
+  box-shadow: var(--ds-shadow-xs) !important;
+  padding: 4px 6px !important;
+}
+
+.tox .tox-menubar,
+.tox .tox-toolbar,
+.tox .tox-toolbar__overflow,
+.tox .tox-toolbar__primary,
+.tox .tox-toolbar-overlord {
+  background: transparent !important;
+  border: none !important;
+}
+
+.tox .tox-toolbar__group {
+  border: none !important;
+  padding: 0 3px !important;
+}
+
+.tox .tox-mbtn,
+.tox .tox-tbtn,
+.tox .tox-split-button {
+  color: var(--ds-text-primary) !important;
+  border-radius: var(--ds-radius-sm) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.tox .tox-mbtn:hover:not(:disabled),
+.tox .tox-tbtn:hover:not(:disabled),
+.tox .tox-split-button:hover:not(:disabled) {
+  background-color: var(--ds-bg-hover) !important;
+  color: var(--ds-text-primary) !important;
+}
+
+.tox .tox-tbtn--enabled,
+.tox .tox-tbtn--enabled:hover,
+.tox .tox-mbtn--active {
+  background-color: var(--ds-accent-soft) !important;
+  color: var(--ds-accent-text) !important;
+}
+
+.tox .tox-tbtn svg,
+.tox .tox-mbtn svg,
+.tox .tox-collection__item-icon svg {
+  fill: currentColor !important;
+}
+
+.tox .tox-pop .tox-pop__dialog,
+.tox .tox-menu,
+.tox .tox-dialog,
+.tox .tox-autocompleter .tox-menu {
+  background-color: var(--ds-bg-surface) !important;
+  color: var(--ds-text-primary) !important;
+  border: none !important;
+  border-radius: var(--ds-radius-lg) !important;
+  box-shadow: var(--ds-shadow-modal) !important;
+}
+
+.tox .tox-pop::before,
+.tox .tox-pop::after {
+  display: none !important;
+}
+
+.tox .tox-dialog-wrap__backdrop {
+  background-color: rgba(20, 19, 17, 0.56) !important;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.tox .tox-dialog__header,
+.tox .tox-dialog__footer {
+  background-color: var(--ds-bg-elevated) !important;
+  color: var(--ds-text-primary) !important;
+  border: none !important;
+}
+
+.tox .tox-dialog__body-content,
+.tox .tox-label,
+.tox .tox-dialog__title {
+  color: var(--ds-text-primary) !important;
+}
+
+.tox .tox-textfield,
+.tox .tox-textarea,
+.tox .tox-listboxfield .tox-listbox--select {
+  background-color: var(--ds-bg-subtle) !important;
+  color: var(--ds-text-primary) !important;
+  border: none !important;
+  border-radius: var(--ds-radius-md) !important;
+}
+
+.tox .tox-button {
+  background-color: var(--ds-accent) !important;
+  color: var(--ds-accent-fg) !important;
+  border: none !important;
+  border-radius: var(--ds-radius-md) !important;
+}
+
+.tox .tox-button--secondary,
+.tox .tox-button--naked {
+  background-color: var(--ds-bg-subtle) !important;
+  color: var(--ds-text-primary) !important;
+  border: none !important;
+}
+
+.tox .tox-collection__item {
+  color: var(--ds-text-primary) !important;
+  border-radius: var(--ds-radius-sm) !important;
+}
+
+.tox .tox-collection__item--active,
+.tox .tox-collection--list .tox-collection__item--active {
+  background-color: var(--ds-accent-soft) !important;
+  color: var(--ds-accent-text) !important;
+}
+
+.tox .tox-collection__item-accessory {
+  color: var(--ds-text-muted) !important;
+}
+
+.tox.tox-fullscreen {
+  z-index: 200 !important;
+  background-color: var(--ds-bg-surface) !important;
+  padding: 12px 24px !important;
+}
+

@@ -41,6 +41,7 @@ import { FontService } from './services/font.service';
 import { OfflineService } from './services/offline.service';
 import { StorageProviderService } from './services/storage-provider.service';
 import { OrientationService, OrientationLockPreference } from './services/orientation.service';
+import { TypingAnalyticsService } from './services/typing-analytics.service';
 
 declare global {
   interface Window {
@@ -105,6 +106,7 @@ export class AppComponent implements OnInit {
   offlineService = inject(OfflineService);
   storageProvider = inject(StorageProviderService);
   orientationService = inject(OrientationService);
+  typingAnalytics = inject(TypingAnalyticsService);
 
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
   @ViewChild(EditorComponent) editorComponent!: EditorComponent;

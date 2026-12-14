@@ -14,6 +14,32 @@
   } @else {
     <!-- Sticky Formatting & Assistant Toolbar -->
     <div class="editor-toolbar-rail no-scrollbar">
+      <!-- Prose vs Studio Mode Switcher -->
+      <div class="editor-mode-switch" role="group" aria-label="Editor Workspace Mode">
+        <button
+          type="button"
+          (click)="setViewMode('prose')"
+          (mousedown)="$event.preventDefault()"
+          class="editor-mode-btn"
+          [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'prose'"
+          title="Distraction-Free Prose Mode (Quickbars + Slash Commands)"
+        >
+          <mat-icon fontSet="material-symbols-rounded">menu_book</mat-icon>
+          <span>Prose</span>
+        </button>
+        <button
+          type="button"
+          (click)="setViewMode('studio')"
+          (mousedown)="$event.preventDefault()"
+          class="editor-mode-btn"
+          [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'studio'"
+          title="Full Studio Mode (HugeRTE Menubar + Full Rich Toolbar)"
+        >
+          <mat-icon fontSet="material-symbols-rounded">tune</mat-icon>
+          <span>Studio</span>
+        </button>
+      </div>
+
       <div class="editor-format-group">
         <button type="button" (click)="exec('formatBlock', 'h1')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" title="Heading 1">H1</button>
         <button type="button" (click)="exec('formatBlock', 'h2')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" title="Heading 2">H2</button>
@@ -21,6 +47,12 @@
         <button type="button" (click)="exec('bold')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" title="Bold">B</button>
         <button type="button" (click)="exec('italic')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" style="font-style: italic; font-family: var(--eloqui-font-serif);" title="Italic">I</button>
         <button type="button" (click)="exec('underline')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" style="text-decoration: underline;" title="Underline">U</button>
+        <button type="button" (click)="exec('checklist')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" title="Insert Checklist">
+          <mat-icon fontSet="material-symbols-rounded" style="font-size: 16px; width: 16px; height: 16px;">check_box</mat-icon>
+        </button>
+        <button type="button" (click)="exec('searchreplace')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" title="Find & Replace">
+          <mat-icon fontSet="material-symbols-rounded" style="font-size: 16px; width: 16px; height: 16px;">find_replace</mat-icon>
+        </button>
         <span class="editor-fmt-vr"></span>
         <button
           type="button"
@@ -278,26 +310,152 @@
           [innerHTML]="redactedSafeContent()"
         ></div>
       } @else {
+        <!-- Fused HugeRTE Canvas (Prose & Studio Mode) -->
         <div
-          #editor
-          contenteditable="true"
-          class="eloqui-prose editor-canvas-prose"
-          [style.fontFamily]="fontService.activeFontFamily()"
-          [style.fontSize]="fontService.activeFontSize()"
-          [style.lineHeight]="fontService.activeLineHeight()"
-          [style.letterSpacing]="fontService.activeLetterSpacing()"
-          [innerHTML]="safeContent()"
-          (focus)="onEditorFocus()"
-          (keydown)="onEditorKeyDown($event)"
-          (input)="onInput($event)"
-          (paste)="onPaste($event)"
-          (blur)="onBlur()"
-          (mouseup)="onDocumentSelectionChange()"
-          (keyup)="onDocumentSelectionChange()"
-          (touchend)="onDocumentSelectionChange()"
-          placeholder="Start writing freely. Use formatting tools or type '/' for structure..."
-        ></div>
+          class="eloqui-hugerte-host"
+          [class.eloqui-hugerte-host--prose]="typingAnalytics.editorViewMode() === 'prose'"
+          [class.eloqui-hugerte-host--studio]="typingAnalytics.editorViewMode() === 'studio'"
+        >
+          <editor
+            [init]="hugeRteInit"
+            (onInit)="onHugeRteInit($event)"
+            (onKeyDown)="onHugeRteKeyDown($event)"
+            (onInput)="onHugeRteInput($event)"
+            (onChange)="onHugeRteChange($event)"
+            (onPaste)="onHugeRtePaste($event)"
+            (onBlur)="onHugeRteBlur($event)"
+            (onSelectionChange)="onHugeRteSelectionChange()"
+          ></editor>
+        </div>
       }
+
+      <!-- Compact Real-Time Typing Telemetry Bar & Expandable Drawer -->
+      <section class="typing-telemetry-shell" aria-label="Live Typing Analytics">
+        <div class="typing-telemetry-bar">
+          <div class="typing-telemetry-metrics eloqui-mono">
+            <span class="typing-telemetry-item" title="Live typing speed in words per minute (rolling 15s window)">
+              <span class="typing-live-dot" [class.typing-live-dot--active]="typingAnalytics.isActivelyTyping()"></span>
+              <strong data-testid="live-wpm-value">{{ typingAnalytics.currentWpm() }}</strong>
+              <span class="typing-unit">WPM</span>
+            </span>
+
+            <span class="typing-sep">·</span>
+
+            <span class="typing-telemetry-item" title="Total characters in active chapter (including spaces)">
+              <strong data-testid="live-char-count">{{ typingAnalytics.charCount() | number }}</strong>
+              <span class="typing-unit">chars</span>
+            </span>
+
+            <span class="typing-sep">·</span>
+
+            <span class="typing-telemetry-item" title="Keystroke accuracy percentage (clean vs backspace/delete corrections)">
+              <strong data-testid="live-accuracy-pct">{{ typingAnalytics.accuracyPct() }}%</strong>
+              <span class="typing-unit">accuracy</span>
+            </span>
+
+            <span class="typing-sep typing-hide-sm">·</span>
+
+            <span class="typing-telemetry-item typing-hide-sm" title="Active writing time in current session">
+              <strong>{{ typingAnalytics.formattedActiveTime() }}</strong>
+            </span>
+          </div>
+
+          <button
+            type="button"
+            (click)="typingAnalytics.toggleDrawerExpanded()"
+            class="ds-focus-ring typing-expand-btn"
+            [attr.aria-expanded]="typingAnalytics.drawerExpanded()"
+            data-testid="toggle-telemetry-drawer"
+          >
+            <mat-icon fontSet="material-symbols-rounded">speed</mat-icon>
+            <span>{{ typingAnalytics.drawerExpanded() ? 'Hide' : 'Analytics' }}</span>
+            <mat-icon fontSet="material-symbols-rounded">
+              {{ typingAnalytics.drawerExpanded() ? 'expand_less' : 'expand_more' }}
+            </mat-icon>
+          </button>
+        </div>
+
+        @if (typingAnalytics.drawerExpanded()) {
+          <div class="typing-telemetry-drawer" data-testid="typing-telemetry-drawer">
+            <div class="typing-drawer-grid">
+              <div class="typing-stat-tile">
+                <span class="typing-tile-label">Live Velocity</span>
+                <div class="typing-tile-val eloqui-mono">
+                  {{ typingAnalytics.currentWpm() }} <span class="typing-tile-unit">WPM</span>
+                </div>
+                <span class="typing-tile-sub eloqui-mono">
+                  Peak {{ typingAnalytics.peakWpm() }} · Avg {{ typingAnalytics.avgSessionWpm() }} · {{ typingAnalytics.cpm() }} CPM
+                </span>
+              </div>
+
+              <div class="typing-stat-tile">
+                <span class="typing-tile-label">Characters & Words</span>
+                <div class="typing-tile-val eloqui-mono">
+                  {{ typingAnalytics.charCount() | number }} <span class="typing-tile-unit">chars</span>
+                </div>
+                <span class="typing-tile-sub eloqui-mono">
+                  {{ typingAnalytics.charCountNoSpaces() | number }} no spaces · {{ typingAnalytics.wordCount() | number }} words
+                </span>
+              </div>
+
+              <div class="typing-stat-tile">
+                <span class="typing-tile-label">Keystroke Accuracy</span>
+                <div class="typing-tile-val eloqui-mono">
+                  {{ typingAnalytics.accuracyPct() }}%
+                </div>
+                <span class="typing-tile-sub eloqui-mono">
+                  {{ typingAnalytics.productiveKeystrokes() }} clean · {{ typingAnalytics.correctionKeystrokes() }} edits
+                </span>
+              </div>
+
+              <div class="typing-stat-tile">
+                <span class="typing-tile-label">Session Flow</span>
+                <div class="typing-tile-val eloqui-mono">
+                  {{ typingAnalytics.formattedActiveTime() }}
+                </div>
+                <span class="typing-tile-sub eloqui-mono">
+                  +{{ typingAnalytics.netWordsDelta() | number }} net words · {{ typingAnalytics.editorViewMode() === 'studio' ? 'Studio' : 'Prose' }}
+                </span>
+              </div>
+            </div>
+
+            <div class="typing-drawer-foot">
+              <div class="typing-sparkline-wrap" title="Recent WPM trajectory">
+                <span class="typing-spark-label">WPM Pace</span>
+                @if (typingAnalytics.wpmHistory().length > 0) {
+                  <svg class="typing-spark-svg" viewBox="0 0 220 40" preserveAspectRatio="none">
+                    <polygon [attr.points]="sparklineArea()" class="typing-spark-area" />
+                    <polyline [attr.points]="sparklinePolyline()" class="typing-spark-line" />
+                  </svg>
+                } @else {
+                  <span class="typing-spark-empty">Start typing to plot live WPM cadence</span>
+                }
+              </div>
+
+              <div class="typing-drawer-actions">
+                <button
+                  type="button"
+                  (click)="typingAnalytics.resetSession()"
+                  class="ds-focus-ring typing-action-btn"
+                  title="Reset WPM, accuracy, and active session timer"
+                >
+                  <mat-icon fontSet="material-symbols-rounded">restart_alt</mat-icon>
+                  <span>Reset Session</span>
+                </button>
+                <button
+                  type="button"
+                  (click)="requestMetrics.emit()"
+                  class="ds-focus-ring typing-action-btn typing-action-btn--primary"
+                  title="Open full Writing Metrics & Readability modal"
+                >
+                  <mat-icon fontSet="material-symbols-rounded">analytics</mat-icon>
+                  <span>Full Writing Metrics</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+      </section>
 
       <!-- Chapter Navigation Footer -->
       <div class="editor-chapter-footer">
@@ -403,25 +561,6 @@
   </div>
 }
 
-<!-- Floating Selection Quick Action Bar -->
-@if (showFloatingPill()) {
-  <div
-    class="selection-float-bar"
-    [style.top.px]="floatingPillTop()"
-    [style.left.px]="floatingPillLeft()"
-    (mousedown)="$event.preventDefault()"
-  >
-    <button type="button" (click)="openAiBubble()" class="selection-float-btn selection-float-btn--primary">
-      <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
-      <span>AI Assist</span>
-    </button>
-    <button type="button" (click)="openParaphraseModal()" class="selection-float-btn">
-      <span>Paraphrase</span>
-    </button>
-    <span class="selection-float-words">{{ selectionWordCount() }}w</span>
-  </div>
-}
-
 <!-- Inline AI Content Assist Bubble -->
 @if (showAiBubble()) {
   <app-editor-ai-bubble
@@ -449,7 +588,7 @@
   ></app-paraphrase-modal>
 }
 
-<!-- HugeRTE-Inspired Mobile Formatting Dock (Optimized for Small Mobile Screens) -->
+<!-- Mobile Formatting & HugeRTE Tools Dock (Optimized for Small Mobile Screens) -->
 <div class="hugerte-mobile-root">
   @if (!showMobileFormatBar()) {
     <div class="hugerte-mobile-fab-wrap">
@@ -467,7 +606,6 @@
     </div>
   } @else {
     <div class="hugerte-mobile-dock custom-scrollbar" (mousedown)="$event.preventDefault()">
-      <!-- Category Strip -->
       <div class="hugerte-dock-header">
         <div class="hugerte-dock-tabs">
           <button
@@ -492,7 +630,7 @@
             class="hugerte-dock-tab"
             [class.hugerte-dock-tab--active]="mobileFormatCategory() === 'lists'"
           >
-            Lists
+            Lists & Tools
           </button>
           <button
             type="button"
@@ -500,7 +638,7 @@
             class="hugerte-dock-tab"
             [class.hugerte-dock-tab--active]="mobileFormatCategory() === 'ai'"
           >
-            AI Assist
+            AI & Mode
           </button>
         </div>
 
@@ -515,7 +653,6 @@
         </button>
       </div>
 
-      <!-- Action Row (44px Minimum Touch Hitbox) -->
       <div class="hugerte-dock-actions custom-scrollbar">
         @if (mobileFormatCategory() === 'styles') {
           <button type="button" (click)="exec('formatBlock', 'p')" class="hugerte-action-btn">
@@ -572,6 +709,14 @@
             <mat-icon fontSet="material-symbols-rounded">format_list_numbered</mat-icon>
             <span>Numbered List</span>
           </button>
+          <button type="button" (click)="exec('checklist')" class="hugerte-action-btn">
+            <mat-icon fontSet="material-symbols-rounded">check_box</mat-icon>
+            <span>Checklist</span>
+          </button>
+          <button type="button" (click)="exec('searchreplace')" class="hugerte-action-btn">
+            <mat-icon fontSet="material-symbols-rounded">find_replace</mat-icon>
+            <span>Find & Replace</span>
+          </button>
           <button type="button" (click)="exec('insertHorizontalRule')" class="hugerte-action-btn">
             <mat-icon fontSet="material-symbols-rounded">horizontal_rule</mat-icon>
             <span>Divider</span>
@@ -583,6 +728,16 @@
         }
 
         @if (mobileFormatCategory() === 'ai') {
+          <button
+            type="button"
+            (click)="typingAnalytics.toggleEditorViewMode()"
+            class="hugerte-action-btn"
+          >
+            <mat-icon fontSet="material-symbols-rounded">
+              {{ typingAnalytics.editorViewMode() === 'studio' ? 'menu_book' : 'tune' }}
+            </mat-icon>
+            <span>{{ typingAnalytics.editorViewMode() === 'studio' ? 'Prose Mode' : 'Studio Mode' }}</span>
+          </button>
           <button type="button" (click)="openAiBubble()" class="hugerte-action-btn hugerte-action-btn--primary">
             <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
             <span>AI Assist</span>
