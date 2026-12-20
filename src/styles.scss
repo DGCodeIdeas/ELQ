@@ -1352,157 +1352,469 @@ html.dark .ao3-preface-container .bg-red-50 { background-color: rgba(127, 29, 29
 html.dark .ao3-preface-container .bg-gray-200 { background-color: #2e2c28; color: #d6d0c4; }
 
 /* ==========================================================================
-   HugeRTE Borderless M3 Chrome & Dialog Overrides (Light & Dark)
+   Custom Typora-Style Markdown WYSIWYM Content Styles & Print/PDF Layout
    ========================================================================== */
 
-.tox.tox-hugerte {
-  border: none !important;
-  border-radius: 0 !important;
-  background-color: transparent !important;
-  box-shadow: none !important;
-  font-family: var(--eloqui-font-ui) !important;
+.eloqui-wysiwym-surface {
+  color: var(--eloqui-ed-ink, var(--ds-text-primary));
+  font-family: var(--eloqui-font-serif);
+  font-size: var(--eloqui-ed-font-size, 17px);
+  line-height: var(--eloqui-ed-line-height, 1.78);
+  outline: none;
+  border: none;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
 }
 
-.tox .tox-editor-container,
-.tox .tox-sidebar-wrap,
-.tox .tox-edit-area,
-.tox .tox-edit-area__iframe {
-  background-color: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
+.eloqui-wysiwym-surface:empty::before {
+  content: attr(data-placeholder);
+  color: var(--ds-text-muted);
+  opacity: 0.72;
+  font-style: italic;
+  pointer-events: none;
+  display: block;
 }
 
-.tox .tox-edit-area::before {
-  border: none !important;
-  box-shadow: none !important;
+.eloqui-wysiwym-surface p {
+  margin: 0 0 1.05em;
 }
 
-.tox .tox-editor-header {
-  background-color: var(--ds-bg-elevated) !important;
-  border: none !important;
-  box-shadow: var(--ds-shadow-xs) !important;
-  padding: 4px 6px !important;
+.eloqui-wysiwym-surface h1,
+.eloqui-wysiwym-surface h2,
+.eloqui-wysiwym-surface h3,
+.eloqui-wysiwym-surface h4,
+.eloqui-wysiwym-surface h5,
+.eloqui-wysiwym-surface h6 {
+  font-family: var(--eloqui-font-display, var(--eloqui-font-serif));
+  color: var(--eloqui-ed-ink, var(--ds-text-primary));
+  line-height: 1.28;
+  margin: 1.35em 0 0.45em;
+  scroll-margin-top: 84px;
 }
 
-.tox .tox-menubar,
-.tox .tox-toolbar,
-.tox .tox-toolbar__overflow,
-.tox .tox-toolbar__primary,
-.tox .tox-toolbar-overlord {
-  background: transparent !important;
-  border: none !important;
+.eloqui-wysiwym-surface h1 { font-size: 1.85em; font-weight: 700; }
+.eloqui-wysiwym-surface h2 { font-size: 1.48em; font-weight: 700; }
+.eloqui-wysiwym-surface h3 { font-size: 1.22em; font-weight: 600; }
+.eloqui-wysiwym-surface h4 { font-size: 1.05em; font-weight: 600; }
+.eloqui-wysiwym-surface h5,
+.eloqui-wysiwym-surface h6 { font-size: 0.94em; font-weight: 600; color: var(--ds-text-secondary); }
+
+.eloqui-wysiwym-surface blockquote {
+  margin: 1.2em 0;
+  padding: 12px 18px;
+  background-color: var(--eloqui-ed-subtle, var(--ds-bg-subtle));
+  border: none;
+  border-radius: 10px;
+  color: var(--ds-text-secondary);
+  font-style: italic;
 }
 
-.tox .tox-toolbar__group {
-  border: none !important;
-  padding: 0 3px !important;
+.eloqui-wysiwym-surface hr {
+  border: none;
+  height: 1px;
+  background-color: var(--ds-bg-hover);
+  margin: 2rem 0;
+  opacity: 0.7;
 }
 
-.tox .tox-mbtn,
-.tox .tox-tbtn,
-.tox .tox-split-button {
-  color: var(--ds-text-primary) !important;
-  border-radius: var(--ds-radius-sm) !important;
-  border: none !important;
-  box-shadow: none !important;
+.eloqui-wysiwym-surface a {
+  color: var(--ds-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-.tox .tox-mbtn:hover:not(:disabled),
-.tox .tox-tbtn:hover:not(:disabled),
-.tox .tox-split-button:hover:not(:disabled) {
-  background-color: var(--ds-bg-hover) !important;
-  color: var(--ds-text-primary) !important;
+.eloqui-wysiwym-surface ul,
+.eloqui-wysiwym-surface ol {
+  padding-left: 1.5em;
+  margin: 0.55em 0 1.05em;
 }
 
-.tox .tox-tbtn--enabled,
-.tox .tox-tbtn--enabled:hover,
-.tox .tox-mbtn--active {
-  background-color: var(--ds-accent-soft) !important;
-  color: var(--ds-accent-text) !important;
+.eloqui-wysiwym-surface ul { list-style-type: disc; }
+.eloqui-wysiwym-surface ol { list-style-type: decimal; }
+.eloqui-wysiwym-surface li { margin-bottom: 0.25em; }
+
+/* Interactive Task Checklist (44px touch target friendly on mobile) */
+.eloqui-wysiwym-surface ul.eloqui-checklist {
+  list-style: none;
+  padding-left: 0;
+  margin: 0.85em 0 1.15em;
 }
 
-.tox .tox-tbtn svg,
-.tox .tox-mbtn svg,
-.tox .tox-collection__item-icon svg {
-  fill: currentColor !important;
+.eloqui-wysiwym-surface ul.eloqui-checklist > li {
+  position: relative;
+  padding: 6px 10px 6px 38px;
+  min-height: 36px;
+  border-radius: 8px;
+  margin-bottom: 4px;
+  cursor: text;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
-.tox .tox-pop .tox-pop__dialog,
-.tox .tox-menu,
-.tox .tox-dialog,
-.tox .tox-autocompleter .tox-menu {
-  background-color: var(--ds-bg-surface) !important;
-  color: var(--ds-text-primary) !important;
-  border: none !important;
-  border-radius: var(--ds-radius-lg) !important;
-  box-shadow: var(--ds-shadow-modal) !important;
+.eloqui-wysiwym-surface ul.eloqui-checklist > li::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background-color: var(--ds-bg-subtle);
+  box-shadow: inset 0 0 0 1.5px rgba(122, 116, 105, 0.35);
+  cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
-.tox .tox-pop::before,
-.tox .tox-pop::after {
-  display: none !important;
+.eloqui-wysiwym-surface ul.eloqui-checklist > li[data-checked="true"]::before {
+  background-color: var(--ds-accent);
+  box-shadow: none;
 }
 
-.tox .tox-dialog-wrap__backdrop {
-  background-color: rgba(20, 19, 17, 0.56) !important;
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
+.eloqui-wysiwym-surface ul.eloqui-checklist > li[data-checked="true"]::after {
+  content: '✓';
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-53%);
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  pointer-events: none;
 }
 
-.tox .tox-dialog__header,
-.tox .tox-dialog__footer {
-  background-color: var(--ds-bg-elevated) !important;
-  color: var(--ds-text-primary) !important;
-  border: none !important;
+.eloqui-wysiwym-surface ul.eloqui-checklist > li[data-checked="true"] {
+  color: var(--ds-text-muted);
+  text-decoration: line-through;
 }
 
-.tox .tox-dialog__body-content,
-.tox .tox-label,
-.tox .tox-dialog__title {
-  color: var(--ds-text-primary) !important;
+@media (max-width: 767px) {
+  .eloqui-wysiwym-surface ul.eloqui-checklist > li {
+    min-height: 44px;
+    padding: 10px 10px 10px 44px;
+    display: flex;
+    align-items: center;
+  }
+  .eloqui-wysiwym-surface ul.eloqui-checklist > li::before {
+    left: 10px;
+    width: 22px;
+    height: 22px;
+  }
+  .eloqui-wysiwym-surface ul.eloqui-checklist > li[data-checked="true"]::after {
+    left: 15px;
+    font-size: 14px;
+  }
 }
 
-.tox .tox-textfield,
-.tox .tox-textarea,
-.tox .tox-listboxfield .tox-listbox--select {
-  background-color: var(--ds-bg-subtle) !important;
-  color: var(--ds-text-primary) !important;
-  border: none !important;
-  border-radius: var(--ds-radius-md) !important;
+/* Interactive GFM Tables with horizontal touch scroll wrapper */
+.eloqui-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 1.25em 0;
+  border-radius: 10px;
 }
 
-.tox .tox-button {
-  background-color: var(--ds-accent) !important;
-  color: var(--ds-accent-fg) !important;
-  border: none !important;
-  border-radius: var(--ds-radius-md) !important;
+.eloqui-wysiwym-surface table {
+  width: 100%;
+  min-width: 320px;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 1.15em 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background-color: var(--ds-bg-elevated);
 }
 
-.tox .tox-button--secondary,
-.tox .tox-button--naked {
-  background-color: var(--ds-bg-subtle) !important;
-  color: var(--ds-text-primary) !important;
-  border: none !important;
+.eloqui-table-scroll > table {
+  margin: 0;
 }
 
-.tox .tox-collection__item {
-  color: var(--ds-text-primary) !important;
-  border-radius: var(--ds-radius-sm) !important;
+.eloqui-wysiwym-surface th,
+.eloqui-wysiwym-surface td {
+  border: none;
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: top;
+  min-width: 90px;
 }
 
-.tox .tox-collection__item--active,
-.tox .tox-collection--list .tox-collection__item--active {
-  background-color: var(--ds-accent-soft) !important;
-  color: var(--ds-accent-text) !important;
+.eloqui-wysiwym-surface th {
+  background-color: var(--ds-bg-subtle);
+  font-weight: 700;
+  font-size: 0.88em;
 }
 
-.tox .tox-collection__item-accessory {
-  color: var(--ds-text-muted) !important;
+.eloqui-wysiwym-surface tr:nth-child(even) td {
+  background-color: rgba(122, 116, 105, 0.045);
 }
 
-.tox.tox-fullscreen {
-  z-index: 200 !important;
-  background-color: var(--ds-bg-surface) !important;
-  padding: 12px 24px !important;
+.eloqui-wysiwym-surface td:focus-within,
+.eloqui-wysiwym-surface th:focus-within {
+  background-color: var(--ds-accent-soft);
 }
+
+/* Inline Code & Syntax-Highlighted Code Fences */
+.eloqui-wysiwym-surface code {
+  font-family: var(--eloqui-font-mono);
+  background-color: var(--ds-bg-subtle);
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 0.86em;
+  color: var(--ds-accent-text);
+}
+
+.eloqui-wysiwym-surface pre {
+  position: relative;
+  font-family: var(--eloqui-font-mono);
+  background-color: var(--ds-bg-subtle);
+  color: var(--ds-text-primary);
+  padding: 16px 18px;
+  border-radius: 12px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  margin: 1.15em 0;
+}
+
+.eloqui-wysiwym-surface pre[data-lang]::before {
+  content: attr(data-lang);
+  position: absolute;
+  top: 7px;
+  right: 12px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ds-text-muted);
+  pointer-events: none;
+}
+
+.eloqui-wysiwym-surface pre code {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+/* Lightweight Syntax Token Accents */
+.md-tok-kw { color: #7c3aed; font-weight: 600; }
+.md-tok-str { color: #059669; }
+.md-tok-num { color: #d97706; }
+.md-tok-com { color: #7a7469; font-style: italic; }
+html.dark .md-tok-kw { color: #c4b5fd; }
+html.dark .md-tok-str { color: #6ee7b7; }
+html.dark .md-tok-num { color: #fcd34d; }
+html.dark .md-tok-com { color: #9c9488; }
+
+/* Inline Images */
+.eloqui-wysiwym-surface img.eloqui-md-img,
+.eloqui-wysiwym-surface img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  margin: 1em auto;
+  cursor: pointer;
+  background-color: var(--ds-bg-subtle);
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+
+.eloqui-wysiwym-surface img:hover {
+  opacity: 0.94;
+}
+
+/* Inline & Display Math Blocks */
+.eloqui-math-inline {
+  display: inline-flex;
+  align-items: baseline;
+  padding: 1px 6px;
+  margin: 0 2px;
+  border-radius: 6px;
+  background-color: var(--ds-bg-subtle);
+  font-family: var(--eloqui-font-serif);
+  font-style: italic;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.eloqui-math-inline:hover {
+  background-color: var(--ds-accent-soft);
+}
+
+.eloqui-math-block {
+  margin: 1.2em 0;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background-color: var(--ds-bg-elevated);
+  text-align: center;
+  font-family: var(--eloqui-font-serif);
+  font-size: 1.15em;
+  overflow-x: auto;
+  cursor: pointer;
+  position: relative;
+  transition: background-color 150ms ease;
+}
+
+.eloqui-math-block:hover {
+  background-color: var(--ds-bg-subtle);
+}
+
+.eloqui-math-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 0.16em;
+  font-size: 0.88em;
+  line-height: 1.15;
+}
+
+.eloqui-math-num {
+  padding: 0 4px 2px;
+  border-bottom: 1.2px solid currentColor;
+}
+
+.eloqui-math-den {
+  padding: 2px 4px 0;
+}
+
+.eloqui-math-sqrt {
+  display: inline-flex;
+  align-items: center;
+}
+
+.eloqui-math-sqrt-body {
+  border-top: 1.2px solid currentColor;
+  padding: 0 3px;
+}
+
+/* Mermaid Diagram Block */
+.eloqui-diagram-block {
+  margin: 1.25em 0;
+  padding: 16px;
+  border-radius: 12px;
+  background-color: var(--ds-bg-elevated);
+  text-align: center;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.eloqui-diagram-block:hover {
+  background-color: var(--ds-bg-subtle);
+}
+
+.eloqui-diagram-block svg {
+  max-width: 100%;
+  height: auto;
+  display: inline-block;
+}
+
+.eloqui-diagram-label {
+  display: block;
+  font-family: var(--eloqui-font-mono);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ds-text-muted);
+  text-align: right;
+  margin-bottom: 6px;
+}
+
+/* Typora Focus Mode Block Emphasis */
+.eloqui-focus-paragraphs > * {
+  opacity: 0.34;
+  transition: opacity 180ms ease, filter 180ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .eloqui-focus-paragraphs > * {
+    filter: blur(0.6px);
+  }
+}
+
+.eloqui-focus-paragraphs > *.eloqui-block-active {
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+/* Find & Replace Highlight */
+mark.eloqui-search-hit {
+  background-color: rgba(245, 158, 11, 0.32);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+mark.eloqui-search-hit--active {
+  background-color: var(--ds-accent);
+  color: var(--ds-accent-fg);
+}
+
+/* Editorial Print / PDF Stylesheet with Clean Heading Hierarchy */
+@media print {
+  body, html {
+    background: #ffffff !important;
+    color: #111111 !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .m3-topbar,
+  .editor-toolbar-rail,
+  .outline-rail,
+  .typing-telemetry-shell,
+  .editor-chapter-footer,
+  .adaptive-mobile-bar,
+  .app-left-drawer,
+  .app-right-drawer,
+  .editor-find-bar,
+  .editor-source-pane,
+  .editor-split-divider,
+  .floating-selection-bar,
+  .slash-popover,
+  .table-micro-toolbar,
+  .linguix-panel,
+  .m3-snackbar,
+  .editor-focus-backdrop {
+    display: none !important;
+  }
+  .editor-paper,
+  .editor-stage,
+  .app-main-canvas,
+  .mat-drawer-container,
+  .mat-drawer-content {
+    position: static !important;
+    overflow: visible !important;
+    height: auto !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+  .editor-chapter-title-input {
+    font-size: 24pt !important;
+    margin-bottom: 12pt !important;
+    color: #111111 !important;
+  }
+  .eloqui-wysiwym-surface {
+    font-size: 11.5pt !important;
+    line-height: 1.55 !important;
+    color: #111111 !important;
+  }
+  h1, h2, h3, h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  pre, blockquote, table, .eloqui-math-block, .eloqui-diagram-block {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
 

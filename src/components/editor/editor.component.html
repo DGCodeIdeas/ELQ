@@ -3,7 +3,11 @@
   <div class="editor-focus-backdrop"></div>
 }
 
-<div class="editor-stage" [class.editor-stage--focus]="isFocusMode()">
+<div
+  class="editor-stage"
+  [class.editor-stage--focus]="isFocusMode()"
+  [class.editor-stage--outline]="typingAnalytics.outlineOpen() && !isCompactMobile()"
+>
   @if (blockService.isLoading()) {
     <div class="editor-skeleton">
       <div class="editor-skel-bar editor-skel-bar--title"></div>
@@ -12,494 +16,953 @@
       <div class="editor-skel-bar" style="width: 82%;"></div>
     </div>
   } @else {
-    <!-- Sticky Formatting & Assistant Toolbar -->
-    <div class="editor-toolbar-rail no-scrollbar">
-      <!-- Prose vs Studio Mode Switcher -->
-      <div class="editor-mode-switch" role="group" aria-label="Editor Workspace Mode">
+    <!-- Single-Owner Editor Rail (Desktop: wrapped · Mobile: calm single row) -->
+    <div class="editor-toolbar-rail">
+      <div class="editor-mode-switch" role="group" aria-label="Editor Mode">
         <button
           type="button"
-          (click)="setViewMode('prose')"
+          (click)="setViewMode('wysiwyg')"
           (mousedown)="$event.preventDefault()"
           class="editor-mode-btn"
-          [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'prose'"
-          title="Distraction-Free Prose Mode (Quickbars + Slash Commands)"
+          [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'wysiwyg'"
+          title="Live WYSIWYM Preview (Typora mode)"
+          data-testid="mode-wysiwyg-btn"
         >
           <mat-icon fontSet="material-symbols-rounded">menu_book</mat-icon>
-          <span>Prose</span>
+          <span>Write</span>
         </button>
         <button
           type="button"
-          (click)="setViewMode('studio')"
+          (click)="setViewMode('split')"
           (mousedown)="$event.preventDefault()"
           class="editor-mode-btn"
-          [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'studio'"
-          title="Full Studio Mode (HugeRTE Menubar + Full Rich Toolbar)"
+          [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'split'"
+          title="Split Pane: Markdown Source + Live Preview"
+          data-testid="mode-split-btn"
         >
-          <mat-icon fontSet="material-symbols-rounded">tune</mat-icon>
-          <span>Studio</span>
+          <mat-icon fontSet="material-symbols-rounded">vertical_split</mat-icon>
+          <span>Split</span>
         </button>
-      </div>
-
-      <div class="editor-format-group">
-        <button type="button" (click)="exec('formatBlock', 'h1')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" title="Heading 1">H1</button>
-        <button type="button" (click)="exec('formatBlock', 'h2')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" title="Heading 2">H2</button>
-        <span class="editor-fmt-vr"></span>
-        <button type="button" (click)="exec('bold')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" title="Bold">B</button>
-        <button type="button" (click)="exec('italic')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" style="font-style: italic; font-family: var(--eloqui-font-serif);" title="Italic">I</button>
-        <button type="button" (click)="exec('underline')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" style="text-decoration: underline;" title="Underline">U</button>
-        <button type="button" (click)="exec('checklist')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" title="Insert Checklist">
-          <mat-icon fontSet="material-symbols-rounded" style="font-size: 16px; width: 16px; height: 16px;">check_box</mat-icon>
-        </button>
-        <button type="button" (click)="exec('searchreplace')" (mousedown)="$event.preventDefault()" class="editor-fmt-btn" title="Find & Replace">
-          <mat-icon fontSet="material-symbols-rounded" style="font-size: 16px; width: 16px; height: 16px;">find_replace</mat-icon>
-        </button>
-        <span class="editor-fmt-vr"></span>
         <button
           type="button"
-          (click)="requestFontPicker.emit()"
+          (click)="setViewMode('source')"
           (mousedown)="$event.preventDefault()"
-          class="editor-fmt-btn"
-          title="Typography & Fonts"
+          class="editor-mode-btn"
+          [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'source'"
+          title="Raw Markdown Source"
+          data-testid="mode-source-btn"
         >
-          <span style="font-family: var(--eloqui-font-serif); font-weight: 700;">Aa</span>
-          <span class="editor-fmt-font-name editor-hide-sm">{{ fontService.activeBodyFont().name }}</span>
+          <mat-icon fontSet="material-symbols-rounded">code</mat-icon>
+          <span>Source</span>
         </button>
       </div>
 
-      <button
-        type="button"
-        (click)="openAiBubble()"
-        class="ds-focus-ring editor-chip-btn editor-chip-btn--primary"
-        title="AI Content Assist: Grammar, Style & Prompts"
-      >
-        <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
-        <span class="editor-hide-sm">AI Assist</span>
-      </button>
+      <!-- Desktop Writing Aids & Tools (Zero Duplicates) -->
+      <div class="editor-rail-desktop">
+        <button
+          type="button"
+          (click)="typingAnalytics.toggleOutlineOpen()"
+          (mousedown)="$event.preventDefault()"
+          class="ds-focus-ring editor-chip-btn"
+          [class.editor-chip-btn--active]="typingAnalytics.outlineOpen()"
+          title="Toggle Document Heading Outline"
+          data-testid="toggle-outline-btn"
+        >
+          <mat-icon fontSet="material-symbols-rounded">format_list_bulleted</mat-icon>
+          <span>Outline</span>
+        </button>
 
-      <button
-        type="button"
-        (click)="openParaphraseModal()"
-        class="ds-focus-ring editor-chip-btn editor-chip-btn--tonal"
-        title="AI Paraphrase & Style Transformer (Ctrl+Shift+P)"
-      >
-        <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
-        <span>Paraphrase</span>
-        @if (selectionWordCount() > 0) {
-          <span class="editor-chip-count">({{ selectionWordCount() }}w)</span>
-        }
-      </button>
+        <button
+          type="button"
+          (click)="typingAnalytics.toggleFocusParagraphMode(); toggleFocusMode()"
+          (mousedown)="$event.preventDefault()"
+          class="ds-focus-ring editor-chip-btn"
+          [class.editor-chip-btn--active]="isFocusMode() || typingAnalytics.focusParagraphMode()"
+          title="Focus Mode: dim surrounding paragraphs & hide chrome"
+        >
+          <mat-icon fontSet="material-symbols-rounded">
+            {{ isFocusMode() ? 'fullscreen_exit' : 'center_focus_strong' }}
+          </mat-icon>
+          <span>{{ isFocusMode() ? 'Exit Focus' : 'Focus' }}</span>
+        </button>
 
-      <button
-        type="button"
-        (click)="runLinguixScan()"
-        [disabled]="isScanning()"
-        class="ds-focus-ring editor-chip-btn"
-        title="Linguix AI Grammar & Quality Inspector"
-      >
-        @if (isScanning()) {
-          <mat-spinner [diameter]="14" strokeWidth="2"></mat-spinner>
-          <span>Scanning...</span>
-        } @else {
-          <mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon>
-          <span>Linguix</span>
-          @if (scanResults().length > 0) {
-            <span class="editor-chip-count">({{ scanResults().length }})</span>
-          }
-        }
-      </button>
+        <button
+          type="button"
+          (click)="typingAnalytics.toggleTypewriterMode()"
+          (mousedown)="$event.preventDefault()"
+          class="ds-focus-ring editor-chip-btn"
+          [class.editor-chip-btn--active]="typingAnalytics.typewriterMode()"
+          title="Typewriter Mode: keep active line centered vertically"
+        >
+          <mat-icon fontSet="material-symbols-rounded">vertical_align_center</mat-icon>
+          <span>Typewriter</span>
+        </button>
 
-      <button
-        type="button"
-        (click)="blockService.toggleProcessingMode()"
-        class="ds-focus-ring editor-chip-btn"
-        [class.editor-chip-btn--active]="blockService.isUnfiltered()"
-        [title]="blockService.isUnfiltered() ? 'Mode: Unfiltered. Click to switch to Filtered.' : 'Mode: Filtered. Click to switch to Unfiltered.'"
-      >
-        <mat-icon fontSet="material-symbols-rounded">
-          {{ blockService.isUnfiltered() ? 'all_inclusive' : 'tune' }}
-        </mat-icon>
-        <span>{{ blockService.isUnfiltered() ? 'Unfiltered' : 'Filtered' }}</span>
-        @if (!blockService.isUnfiltered() && blockService.sensitiveTermsCount() > 0) {
-          <span class="editor-chip-count">({{ blockService.sensitiveTermsCount() }})</span>
-        }
-      </button>
-
-      <button
-        type="button"
-        (click)="toggleFocusMode()"
-        class="ds-focus-ring editor-chip-btn"
-        [class.editor-chip-btn--active]="isFocusMode()"
-      >
-        <mat-icon fontSet="material-symbols-rounded">
-          {{ isFocusMode() ? 'fullscreen_exit' : 'center_focus_strong' }}
-        </mat-icon>
-        <span class="editor-hide-sm">{{ isFocusMode() ? 'Exit Focus' : 'Focus Mode' }}</span>
-      </button>
-    </div>
-
-    <!-- Manuscript Paper Container -->
-    <div class="editor-paper">
-      <div class="editor-register-bar">
-        <div class="editor-register-left">
-          <span class="editor-register-label">Document Register:</span>
-          <select
-            [ngModel]="blockService.documentType()"
-            (ngModelChange)="blockService.setDocumentType($event)"
-            class="editor-register-select"
-            title="Sets the writing register and tone tuning for AI paraphrasing and suggestions"
-          >
-            <optgroup label="Fiction & Creative">
-              <option value="novel_sfw">Novel / Fiction (SFW)</option>
-              <option value="novel_nsfw">Novel / Erotica (NSFW 18+)</option>
-              <option value="fantasy_scifi">Fantasy & Sci-Fi</option>
-              <option value="thriller_mystery">Thriller & Mystery</option>
-              <option value="horror_gothic">Horror & Dark Gothic</option>
-              <option value="young_adult">Young Adult (YA)</option>
-              <option value="historical_fiction">Historical Fiction</option>
-              <option value="poetry_lyrical">Poetry & Lyrical Prose</option>
-              <option value="fanfiction">AO3 / Fanfiction</option>
-            </optgroup>
-            <optgroup label="Academic & Research">
-              <option value="academic_paper">Academic Journal / Research Paper</option>
-              <option value="dissertation">Dissertation / Thesis</option>
-              <option value="literature_review">Literature Review</option>
-              <option value="stem_technical">STEM Technical Paper</option>
-              <option value="humanities_essay">Humanities & Philosophy</option>
-            </optgroup>
-            <optgroup label="Legal & Regulatory">
-              <option value="legal_contract">Legal Contract & Agreement</option>
-              <option value="legal_brief">Legal Brief & Court Memorandum</option>
-              <option value="terms_privacy">Terms of Service & Privacy Policy</option>
-            </optgroup>
-            <optgroup label="Professional & Business">
-              <option value="executive_memo">Executive Memo & Business Proposal</option>
-              <option value="technical_docs">Technical Documentation & Spec</option>
-              <option value="marketing_copy">Strategic Marketing & Copywriting</option>
-            </optgroup>
-            <optgroup label="Specialized & Media">
-              <option value="journalism">Journalistic News & Op-Ed</option>
-              <option value="memoir">Memoir & Personal Essay</option>
-            </optgroup>
-          </select>
-
-          @if (blockService.documentType() === 'novel_nsfw') {
-            <span class="editor-mature-note">· Mature 18+ Uncensored</span>
-          }
-        </div>
+        <button
+          type="button"
+          (click)="openFindBar()"
+          (mousedown)="$event.preventDefault()"
+          class="ds-focus-ring editor-chip-btn"
+          [class.editor-chip-btn--active]="showFindBar()"
+          title="Find & Replace (Ctrl/Cmd+F)"
+          data-testid="open-find-btn"
+        >
+          <mat-icon fontSet="material-symbols-rounded">find_replace</mat-icon>
+          <span>Find</span>
+        </button>
 
         <button
           type="button"
           (click)="openParaphraseModal()"
-          class="ds-focus-ring editor-paraphrase-link"
-          title="Open AI Paraphraser for selection or text"
+          (mousedown)="$event.preventDefault()"
+          class="ds-focus-ring editor-chip-btn editor-chip-btn--tonal"
+          title="AI Paraphrase & Style Transformer (Ctrl+Shift+P)"
         >
-          <mat-icon fontSet="material-symbols-rounded">auto_fix_high</mat-icon>
-          <span>Open Paraphraser</span>
+          <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
+          <span>Paraphrase</span>
+          @if (selectionWordCount() > 0) {
+            <span class="editor-chip-count">({{ selectionWordCount() }}w)</span>
+          }
+        </button>
+
+        <button
+          type="button"
+          (click)="runLinguixScan()"
+          [disabled]="isScanning()"
+          class="ds-focus-ring editor-chip-btn"
+          title="Linguix AI Grammar & Quality Inspector"
+        >
+          @if (isScanning()) {
+            <mat-spinner [diameter]="14" strokeWidth="2"></mat-spinner>
+          } @else {
+            <mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon>
+          }
+          <span>Linguix</span>
+          @if (scanResults().length > 0) {
+            <span class="editor-chip-count">({{ scanResults().length }})</span>
+          }
+        </button>
+
+        <button
+          type="button"
+          (click)="blockService.toggleProcessingMode()"
+          class="ds-focus-ring editor-chip-btn"
+          [class.editor-chip-btn--active]="blockService.isUnfiltered()"
+          title="Toggle Filtered / Unfiltered preview"
+        >
+          <mat-icon fontSet="material-symbols-rounded">
+            {{ blockService.isUnfiltered() ? 'all_inclusive' : 'filter_alt' }}
+          </mat-icon>
+          <span>{{ blockService.isUnfiltered() ? 'Unfiltered' : 'Filtered' }}</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="showThemePanel.set(!showThemePanel())"
+          (mousedown)="$event.preventDefault()"
+          class="ds-focus-ring editor-chip-btn"
+          [class.editor-chip-btn--active]="showThemePanel()"
+          title="Writing Theme, Custom CSS & Auto-Pair Options"
+        >
+          <mat-icon fontSet="material-symbols-rounded">tune</mat-icon>
+          <span>Canvas</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="openExportInspector('markdown')"
+          (mousedown)="$event.preventDefault()"
+          class="ds-focus-ring editor-chip-btn"
+          title="Inspect & Export Markdown (.md), HTML (.html), or Print/PDF"
+          data-testid="open-md-export-btn"
+        >
+          <mat-icon fontSet="material-symbols-rounded">ios_share</mat-icon>
+          <span>MD / PDF</span>
         </button>
       </div>
 
-      <!-- Book Title -->
-      <div class="editor-book-title-wrap">
-        <input
-          [ngModel]="blockService.docTitle()"
-          (ngModelChange)="blockService.updateTitle($event)"
-          placeholder="Document Title"
-          class="editor-book-title-input"
-          [style.fontFamily]="fontService.activeHeadingFontFamily()"
-        />
+      <!-- Mobile Compact Right Controls -->
+      <div class="editor-rail-mobile">
+        <button
+          type="button"
+          (click)="typingAnalytics.toggleOutlineOpen()"
+          class="editor-icon-pill"
+          [class.editor-icon-pill--active]="typingAnalytics.outlineOpen()"
+          aria-label="Toggle Outline"
+        >
+          <mat-icon fontSet="material-symbols-rounded">format_list_bulleted</mat-icon>
+        </button>
+        <button
+          type="button"
+          (click)="showMobileMoreMenu.set(true)"
+          class="editor-icon-pill"
+          aria-label="Editor options"
+        >
+          <mat-icon fontSet="material-symbols-rounded">more_horiz</mat-icon>
+        </button>
       </div>
+    </div>
 
-      <!-- Chapter Title -->
-      <input
-        [ngModel]="blockService.activeChapterTitle()"
-        (ngModelChange)="blockService.updateActiveChapterTitle($event)"
-        placeholder="Chapter Title"
-        class="editor-chapter-title-input"
-        [style.fontFamily]="fontService.activeHeadingFontFamily()"
-      />
+    <!-- Inline Toast Cue -->
+    @if (editorNotice()) {
+      <div class="editor-inline-toast" role="status">{{ editorNotice() }}</div>
+    }
 
-      <!-- Active Chapter Content -->
-      @if (offlineService.isExtremeModeActive()) {
-        <div class="extreme-stack" data-testid="opera-mini-extreme-workspace">
-          <div class="m3-callout m3-callout--warning">
-            <mat-icon fontSet="material-symbols-rounded">data_saver_on</mat-icon>
-            <div style="flex: 1 1 auto;">
-              <div class="extreme-row-head">
-                <strong>Opera Mini Extreme / Lightweight Mode Active</strong>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button
-                    matButton="tonal"
-                    type="button"
-                    (click)="offlineService.openObmlServerView()"
-                  >
-                    Open OBML Server View
-                  </button>
-                  <button
-                    matButton="tonal"
-                    type="button"
-                    (click)="exitExtremeFallbackMode()"
-                  >
-                    Use Full Rich Editor
-                  </button>
-                </div>
-              </div>
-              <p class="m3-body-text" style="margin-top: 6px;">
-                Opera Mini Extreme Data Saving restricts live rich-text DOM editing and browser databases. Switch Opera O Menu &gt; Data Savings to High or Off for live formatting and AES-256 IndexedDB sync.
-              </p>
-            </div>
+    <!-- Non-Blocking Find & Replace Bar -->
+    @if (showFindBar()) {
+      <div class="editor-find-bar" role="search" aria-label="Find and Replace">
+        <div class="editor-find-row">
+          <mat-icon fontSet="material-symbols-rounded" class="find-lead-icon">search</mat-icon>
+          <input
+            type="text"
+            class="editor-find-input"
+            placeholder="Find..."
+            [ngModel]="findQuery()"
+            (ngModelChange)="onFindQueryChange($event)"
+            (keydown.enter)="stepFindMatch(1)"
+            data-testid="find-input"
+          />
+          <span class="editor-find-count eloqui-mono">
+            {{ findMatchCount() > 0 ? (findActiveIndex() + 1) + '/' + findMatchCount() : '0' }}
+          </span>
+          <button
+            type="button"
+            class="editor-find-btn"
+            [class.editor-find-btn--active]="findCaseSensitive()"
+            (click)="toggleFindCase()"
+            title="Match Case"
+          >Aa</button>
+          <button type="button" class="editor-find-btn" (click)="stepFindMatch(-1)" aria-label="Previous match">
+            <mat-icon fontSet="material-symbols-rounded">keyboard_arrow_up</mat-icon>
+          </button>
+          <button type="button" class="editor-find-btn" (click)="stepFindMatch(1)" aria-label="Next match">
+            <mat-icon fontSet="material-symbols-rounded">keyboard_arrow_down</mat-icon>
+          </button>
+          <button type="button" class="editor-find-btn" (click)="closeFindBar()" aria-label="Close Find">
+            <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+          </button>
+        </div>
+        <div class="editor-find-row">
+          <mat-icon fontSet="material-symbols-rounded" class="find-lead-icon">find_replace</mat-icon>
+          <input
+            type="text"
+            class="editor-find-input"
+            placeholder="Replace with..."
+            [ngModel]="replaceQuery()"
+            (ngModelChange)="replaceQuery.set($event)"
+            data-testid="replace-input"
+          />
+          <button type="button" class="editor-find-action" (click)="replaceOneMatch()" data-testid="replace-one-btn">
+            Replace
+          </button>
+          <button type="button" class="editor-find-action editor-find-action--accent" (click)="replaceAllMatches()" data-testid="replace-all-btn">
+            All
+          </button>
+        </div>
+      </div>
+    }
+
+    <div class="editor-workspace-row">
+      <!-- Collapsible Outline Panel (Desktop Rail) -->
+      @if (typingAnalytics.outlineOpen() && !isCompactMobile()) {
+        <aside class="outline-rail" aria-label="Document Outline">
+          <div class="outline-head">
+            <span>Outline</span>
+            <button type="button" class="outline-close-btn" (click)="typingAnalytics.setOutlineOpen(false)" aria-label="Close Outline">
+              <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+            </button>
           </div>
+          @if (outlineHeadings().length === 0) {
+            <div class="outline-empty">
+              Add <code>#</code> headings to build a navigable outline.
+            </div>
+          } @else {
+            <nav class="outline-list custom-scrollbar">
+              @for (h of outlineHeadings(); track h.id) {
+                <button
+                  type="button"
+                  class="outline-item"
+                  [class.outline-item--active]="activeOutlineIndex() === h.index"
+                  [style.paddingLeft.px]="10 + (h.level - 1) * 12"
+                  (click)="jumpToOutlineHeading(h)"
+                >
+                  <span class="outline-lvl eloqui-mono">H{{ h.level }}</span>
+                  <span class="outline-txt">{{ h.text }}</span>
+                </button>
+              }
+            </nav>
+          }
+        </aside>
+      }
 
-          <div class="m3-card m3-card--elevated extreme-stack">
-            <div class="extreme-row-head">
-              <div>
-                <strong style="font-size: 0.875rem;">Lightweight Draft Composer</strong>
-                <div class="m3-body-text" style="font-size: 0.75rem;">
-                  Works without rich-text scripts · Save locally before closing
+      <!-- Manuscript Paper Container (Reclaims Vertical Height!) -->
+      <div
+        class="editor-paper"
+        [ngClass]="editorSurfaceClass()"
+        [class.editor-paper--split]="typingAnalytics.editorViewMode() === 'split'"
+      >
+        <!-- Single Quiet Editorial Chapter Header (Replaces Stacked Double Titles + Register Strip) -->
+        <header class="editor-chapter-header">
+          <input
+            [ngModel]="blockService.activeChapterTitle()"
+            (ngModelChange)="blockService.updateActiveChapterTitle($event)"
+            placeholder="Chapter Title"
+            class="editor-chapter-title-input"
+            aria-label="Chapter Title"
+            [style.fontFamily]="fontService.activeHeadingFontFamily()"
+          />
+
+          <div class="editor-chapter-meta">
+            <span class="eloqui-tabular editor-meta-text">
+              Ch {{ blockService.activeChapterIndex() + 1 }} of {{ blockService.chapters().length }}
+            </span>
+            <span class="editor-meta-dot">·</span>
+            <select
+              [ngModel]="blockService.documentType()"
+              (ngModelChange)="blockService.setDocumentType($event)"
+              class="editor-register-select"
+              aria-label="Document Writing Register"
+              title="Sets the writing register and tone tuning for AI"
+            >
+              <optgroup label="Fiction & Creative">
+                <option value="novel_sfw">Novel / Fiction (SFW)</option>
+                <option value="novel_nsfw">Novel / Erotica (18+)</option>
+                <option value="fantasy_scifi">Fantasy & Sci-Fi</option>
+                <option value="thriller_mystery">Thriller & Mystery</option>
+                <option value="horror_gothic">Horror & Dark Gothic</option>
+                <option value="young_adult">Young Adult (YA)</option>
+                <option value="historical_fiction">Historical Fiction</option>
+                <option value="poetry_lyrical">Poetry & Lyrical</option>
+                <option value="fanfiction">AO3 / Fanfiction</option>
+              </optgroup>
+              <optgroup label="Academic & Technical">
+                <option value="academic_paper">Academic Paper</option>
+                <option value="dissertation">Dissertation / Thesis</option>
+                <option value="stem_technical">STEM Technical</option>
+                <option value="technical_docs">Technical Docs / Spec</option>
+              </optgroup>
+              <optgroup label="Business & Media">
+                <option value="executive_memo">Executive Memo</option>
+                <option value="legal_contract">Legal Contract</option>
+                <option value="marketing_copy">Marketing Copy</option>
+                <option value="journalism">Journalism & Op-Ed</option>
+                <option value="memoir">Memoir & Essay</option>
+              </optgroup>
+            </select>
+            @if (blockService.documentType() === 'novel_nsfw') {
+              <span class="editor-meta-dot">·</span>
+              <span class="editor-mature-note">18+</span>
+            }
+          </div>
+        </header>
+
+        <!-- Active Chapter Canvas -->
+        @if (offlineService.isExtremeModeActive()) {
+          <div class="extreme-stack" data-testid="opera-mini-extreme-workspace">
+            <div class="m3-callout m3-callout--warning">
+              <mat-icon fontSet="material-symbols-rounded">data_saver_on</mat-icon>
+              <div style="flex: 1 1 auto;">
+                <div class="extreme-row-head">
+                  <strong>Opera Mini Extreme Mode Active</strong>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button matButton="tonal" type="button" (click)="offlineService.openObmlServerView()">OBML View</button>
+                    <button matButton="tonal" type="button" (click)="exitExtremeFallbackMode()">Use Rich Editor</button>
+                  </div>
                 </div>
               </div>
-              @if (extremeActionNotice()) {
-                <span style="font-size: 0.75rem; font-weight: 600; color: var(--ds-success-text);">
-                  {{ extremeActionNotice() }}
-                </span>
-              }
             </div>
-
             <textarea
               [ngModel]="extremeDraftText()"
               (ngModelChange)="onExtremeDraftChange($event)"
-              rows="10"
-              placeholder="Write or edit chapter prose cleanly in lightweight mode..."
-              aria-label="Lightweight plain-text draft composer"
+              rows="12"
+              placeholder="Write cleanly in lightweight Markdown mode..."
               class="extreme-textarea"
-              [style.fontFamily]="fontService.activeFontFamily()"
             ></textarea>
-
             <div class="extreme-actions">
-              <button mat-flat-button color="primary" type="button" (click)="saveExtremeDraftToChapter()">
-                Apply to Chapter
-              </button>
-              <button matButton="tonal" type="button" (click)="downloadExtremeDraft('md')">
-                Download .md
-              </button>
-              <button matButton="tonal" type="button" (click)="downloadExtremeDraft('txt')">
-                Download .txt
-              </button>
-              <button matButton="tonal" type="button" (click)="copyExtremeDraft()">
-                Copy Text
-              </button>
+              <button mat-flat-button color="primary" type="button" (click)="saveExtremeDraftToChapter()">Apply</button>
+              <button matButton="tonal" type="button" (click)="downloadExtremeDraft('md')">.md</button>
+              <button matButton="tonal" type="button" (click)="downloadExtremeDraft('txt')">.txt</button>
+              <button matButton="tonal" type="button" (click)="copyExtremeDraft()">Copy</button>
             </div>
           </div>
-
-          <hr class="m3-divider" />
-          <div class="m3-section-label">Read-Only Chapter View</div>
+        } @else if (showRedactedPreview() && !blockService.isUncensored()) {
           <div
-            class="eloqui-prose"
+            class="eloqui-wysiwym-surface editor-canvas-prose"
             [style.fontFamily]="fontService.activeFontFamily()"
             [style.fontSize]="fontService.activeFontSize()"
             [style.lineHeight]="fontService.activeLineHeight()"
-            [innerHTML]="safeContent()"
+            [innerHTML]="redactedSafeContent()"
           ></div>
-        </div>
-      } @else if (showRedactedPreview() && !blockService.isUncensored()) {
-        <div
-          class="eloqui-prose editor-canvas-prose"
-          [style.fontFamily]="fontService.activeFontFamily()"
-          [style.fontSize]="fontService.activeFontSize()"
-          [style.lineHeight]="fontService.activeLineHeight()"
-          [style.letterSpacing]="fontService.activeLetterSpacing()"
-          [innerHTML]="redactedSafeContent()"
-        ></div>
-      } @else {
-        <!-- Fused HugeRTE Canvas (Prose & Studio Mode) -->
-        <div
-          class="eloqui-hugerte-host"
-          [class.eloqui-hugerte-host--prose]="typingAnalytics.editorViewMode() === 'prose'"
-          [class.eloqui-hugerte-host--studio]="typingAnalytics.editorViewMode() === 'studio'"
-        >
-          <editor
-            [init]="hugeRteInit"
-            (onInit)="onHugeRteInit($event)"
-            (onKeyDown)="onHugeRteKeyDown($event)"
-            (onInput)="onHugeRteInput($event)"
-            (onChange)="onHugeRteChange($event)"
-            (onPaste)="onHugeRtePaste($event)"
-            (onBlur)="onHugeRteBlur($event)"
-            (onSelectionChange)="onHugeRteSelectionChange()"
-          ></editor>
-        </div>
-      }
-
-      <!-- Compact Real-Time Typing Telemetry Bar & Expandable Drawer -->
-      <section class="typing-telemetry-shell" aria-label="Live Typing Analytics">
-        <div class="typing-telemetry-bar">
-          <div class="typing-telemetry-metrics eloqui-mono">
-            <span class="typing-telemetry-item" title="Live typing speed in words per minute (rolling 15s window)">
-              <span class="typing-live-dot" [class.typing-live-dot--active]="typingAnalytics.isActivelyTyping()"></span>
-              <strong data-testid="live-wpm-value">{{ typingAnalytics.currentWpm() }}</strong>
-              <span class="typing-unit">WPM</span>
-            </span>
-
-            <span class="typing-sep">·</span>
-
-            <span class="typing-telemetry-item" title="Total characters in active chapter (including spaces)">
-              <strong data-testid="live-char-count">{{ typingAnalytics.charCount() | number }}</strong>
-              <span class="typing-unit">chars</span>
-            </span>
-
-            <span class="typing-sep">·</span>
-
-            <span class="typing-telemetry-item" title="Keystroke accuracy percentage (clean vs backspace/delete corrections)">
-              <strong data-testid="live-accuracy-pct">{{ typingAnalytics.accuracyPct() }}%</strong>
-              <span class="typing-unit">accuracy</span>
-            </span>
-
-            <span class="typing-sep typing-hide-sm">·</span>
-
-            <span class="typing-telemetry-item typing-hide-sm" title="Active writing time in current session">
-              <strong>{{ typingAnalytics.formattedActiveTime() }}</strong>
-            </span>
+        } @else if (typingAnalytics.editorViewMode() === 'wysiwyg') {
+          <!-- Typora-Inspired Live WYSIWYM Surface -->
+          <div
+            #wysiwymEl
+            contenteditable="true"
+            spellcheck="true"
+            class="eloqui-wysiwym-surface editor-canvas-prose"
+            [class.eloqui-focus-paragraphs]="typingAnalytics.focusParagraphMode()"
+            data-placeholder="Start writing… Type # for heading, > quote, - [ ] task, $$ math, or / for commands"
+            data-testid="wysiwym-editor"
+            [style.fontFamily]="fontService.activeFontFamily()"
+            [style.fontSize]="isCompactMobile() ? 'max(16px, ' + fontService.activeFontSize() + ')' : fontService.activeFontSize()"
+            [style.lineHeight]="fontService.activeLineHeight()"
+            [style.letterSpacing]="fontService.activeLetterSpacing()"
+            (keydown)="onWysiwymKeyDown($event)"
+            (input)="onWysiwymInput($event)"
+            (click)="onWysiwymClick($event)"
+            (paste)="onWysiwymPaste($event)"
+            (focus)="onEditorFocus()"
+            (blur)="onWysiwymBlur()"
+            (touchstart)="onEditorTouchStart()"
+            (touchend)="onEditorTouchEnd()"
+          ></div>
+        } @else if (typingAnalytics.editorViewMode() === 'source') {
+          <!-- Raw Markdown Source Editor -->
+          <div class="editor-source-pane editor-source-pane--solo">
+            <textarea
+              #sourceEl
+              class="editor-source-textarea eloqui-mono custom-scrollbar"
+              [ngModel]="markdownDraft()"
+              (ngModelChange)="onSourceInput($event)"
+              (keydown)="onSourceKeyDown($event)"
+              (focus)="onEditorFocus()"
+              (touchstart)="onEditorTouchStart()"
+              (touchend)="onEditorTouchEnd()"
+              placeholder="# Write raw GitHub Flavored Markdown..."
+              aria-label="Markdown Source Editor"
+              data-testid="markdown-source-editor"
+              spellcheck="true"
+            ></textarea>
           </div>
-
-          <button
-            type="button"
-            (click)="typingAnalytics.toggleDrawerExpanded()"
-            class="ds-focus-ring typing-expand-btn"
-            [attr.aria-expanded]="typingAnalytics.drawerExpanded()"
-            data-testid="toggle-telemetry-drawer"
-          >
-            <mat-icon fontSet="material-symbols-rounded">speed</mat-icon>
-            <span>{{ typingAnalytics.drawerExpanded() ? 'Hide' : 'Analytics' }}</span>
-            <mat-icon fontSet="material-symbols-rounded">
-              {{ typingAnalytics.drawerExpanded() ? 'expand_less' : 'expand_more' }}
-            </mat-icon>
-          </button>
-        </div>
-
-        @if (typingAnalytics.drawerExpanded()) {
-          <div class="typing-telemetry-drawer" data-testid="typing-telemetry-drawer">
-            <div class="typing-drawer-grid">
-              <div class="typing-stat-tile">
-                <span class="typing-tile-label">Live Velocity</span>
-                <div class="typing-tile-val eloqui-mono">
-                  {{ typingAnalytics.currentWpm() }} <span class="typing-tile-unit">WPM</span>
-                </div>
-                <span class="typing-tile-sub eloqui-mono">
-                  Peak {{ typingAnalytics.peakWpm() }} · Avg {{ typingAnalytics.avgSessionWpm() }} · {{ typingAnalytics.cpm() }} CPM
-                </span>
+        } @else {
+          <!-- Split-Pane: Side-by-side on desktop, Stacked top/bottom on mobile -->
+          <div class="editor-split-grid">
+            <div class="editor-source-pane">
+              <div class="editor-pane-label">
+                <span>Markdown</span>
+                <button
+                  type="button"
+                  class="editor-sync-toggle"
+                  [class.editor-sync-toggle--on]="typingAnalytics.syncSplitScroll()"
+                  (click)="typingAnalytics.toggleSyncSplitScroll()"
+                  title="Sync scroll position between panes"
+                >
+                  Sync Scroll
+                </button>
               </div>
-
-              <div class="typing-stat-tile">
-                <span class="typing-tile-label">Characters & Words</span>
-                <div class="typing-tile-val eloqui-mono">
-                  {{ typingAnalytics.charCount() | number }} <span class="typing-tile-unit">chars</span>
-                </div>
-                <span class="typing-tile-sub eloqui-mono">
-                  {{ typingAnalytics.charCountNoSpaces() | number }} no spaces · {{ typingAnalytics.wordCount() | number }} words
-                </span>
-              </div>
-
-              <div class="typing-stat-tile">
-                <span class="typing-tile-label">Keystroke Accuracy</span>
-                <div class="typing-tile-val eloqui-mono">
-                  {{ typingAnalytics.accuracyPct() }}%
-                </div>
-                <span class="typing-tile-sub eloqui-mono">
-                  {{ typingAnalytics.productiveKeystrokes() }} clean · {{ typingAnalytics.correctionKeystrokes() }} edits
-                </span>
-              </div>
-
-              <div class="typing-stat-tile">
-                <span class="typing-tile-label">Session Flow</span>
-                <div class="typing-tile-val eloqui-mono">
-                  {{ typingAnalytics.formattedActiveTime() }}
-                </div>
-                <span class="typing-tile-sub eloqui-mono">
-                  +{{ typingAnalytics.netWordsDelta() | number }} net words · {{ typingAnalytics.editorViewMode() === 'studio' ? 'Studio' : 'Prose' }}
-                </span>
-              </div>
+              <textarea
+                #sourceEl
+                class="editor-source-textarea eloqui-mono custom-scrollbar"
+                [ngModel]="markdownDraft()"
+                (ngModelChange)="onSourceInput($event)"
+                (keydown)="onSourceKeyDown($event)"
+                (scroll)="onSourceScroll()"
+                (focus)="onEditorFocus()"
+                placeholder="# Markdown source..."
+                aria-label="Split Markdown Source"
+                data-testid="split-source-editor"
+              ></textarea>
             </div>
 
-            <div class="typing-drawer-foot">
-              <div class="typing-sparkline-wrap" title="Recent WPM trajectory">
-                <span class="typing-spark-label">WPM Pace</span>
-                @if (typingAnalytics.wpmHistory().length > 0) {
-                  <svg class="typing-spark-svg" viewBox="0 0 220 40" preserveAspectRatio="none">
-                    <polygon [attr.points]="sparklineArea()" class="typing-spark-area" />
-                    <polyline [attr.points]="sparklinePolyline()" class="typing-spark-line" />
-                  </svg>
-                } @else {
-                  <span class="typing-spark-empty">Start typing to plot live WPM cadence</span>
-                }
-              </div>
+            <div class="editor-split-divider" aria-hidden="true"></div>
 
-              <div class="typing-drawer-actions">
-                <button
-                  type="button"
-                  (click)="typingAnalytics.resetSession()"
-                  class="ds-focus-ring typing-action-btn"
-                  title="Reset WPM, accuracy, and active session timer"
-                >
-                  <mat-icon fontSet="material-symbols-rounded">restart_alt</mat-icon>
-                  <span>Reset Session</span>
-                </button>
-                <button
-                  type="button"
-                  (click)="requestMetrics.emit()"
-                  class="ds-focus-ring typing-action-btn typing-action-btn--primary"
-                  title="Open full Writing Metrics & Readability modal"
-                >
-                  <mat-icon fontSet="material-symbols-rounded">analytics</mat-icon>
-                  <span>Full Writing Metrics</span>
-                </button>
+            <div class="editor-preview-pane">
+              <div class="editor-pane-label">
+                <span>Live Preview</span>
               </div>
+              <div
+                #splitPreviewEl
+                class="eloqui-wysiwym-surface editor-split-preview custom-scrollbar"
+                [style.fontFamily]="fontService.activeFontFamily()"
+                [style.lineHeight]="fontService.activeLineHeight()"
+                [innerHTML]="splitPreviewHtml()"
+                (scroll)="onSplitPreviewScroll()"
+              ></div>
             </div>
           </div>
         }
-      </section>
 
-      <!-- Chapter Navigation Footer -->
-      <div class="editor-chapter-footer">
-        <button type="button" (click)="prevChapter()" class="ds-focus-ring editor-nav-btn">
-          <mat-icon fontSet="material-symbols-rounded">arrow_back</mat-icon>
-          <span>Previous</span>
-        </button>
-        <span class="eloqui-tabular">
-          Chapter {{ blockService.activeChapterIndex() + 1 }} of {{ blockService.chapters().length }}
-        </span>
-        <button type="button" (click)="nextChapter()" class="ds-focus-ring editor-nav-btn">
-          <span>Next</span>
-          <mat-icon fontSet="material-symbols-rounded">arrow_forward</mat-icon>
-        </button>
+        <!-- Single Live Typing Telemetry Bar & Expandable Analytics Drawer -->
+        <section class="typing-telemetry-shell" aria-label="Live Typing Analytics">
+          <div class="typing-telemetry-bar">
+            <div class="typing-telemetry-metrics eloqui-mono">
+              <span class="typing-telemetry-item" title="Live WPM (rolling 15s window)">
+                <span class="typing-live-dot" [class.typing-live-dot--active]="typingAnalytics.isActivelyTyping()"></span>
+                <strong data-testid="live-wpm-value">{{ typingAnalytics.currentWpm() }}</strong>
+                <span class="typing-unit">WPM</span>
+              </span>
+              <span class="typing-sep">·</span>
+              <span class="typing-telemetry-item" title="Total words in active chapter">
+                <strong>{{ typingAnalytics.wordCount() | number }}</strong>
+                <span class="typing-unit">words</span>
+              </span>
+              <span class="typing-sep typing-hide-sm">·</span>
+              <span class="typing-telemetry-item typing-hide-sm" title="Total characters">
+                <strong data-testid="live-char-count">{{ typingAnalytics.charCount() | number }}</strong>
+                <span class="typing-unit">chars</span>
+              </span>
+              <span class="typing-sep typing-hide-sm">·</span>
+              <span class="typing-telemetry-item typing-hide-sm" title="Estimated reading time">
+                <strong>{{ typingAnalytics.readingMinutes() }}m</strong>
+                <span class="typing-unit">read</span>
+              </span>
+              <span class="typing-sep">·</span>
+              <span class="typing-telemetry-item" title="Keystroke accuracy percentage">
+                <strong data-testid="live-accuracy-pct">{{ typingAnalytics.accuracyPct() }}%</strong>
+                <span class="typing-unit">acc</span>
+              </span>
+            </div>
+
+            <button
+              type="button"
+              (click)="typingAnalytics.toggleDrawerExpanded()"
+              class="ds-focus-ring typing-expand-btn"
+              [attr.aria-expanded]="typingAnalytics.drawerExpanded()"
+              data-testid="toggle-telemetry-drawer"
+            >
+              <mat-icon fontSet="material-symbols-rounded">speed</mat-icon>
+              <span class="typing-hide-sm">{{ typingAnalytics.drawerExpanded() ? 'Hide' : 'Analytics' }}</span>
+              <mat-icon fontSet="material-symbols-rounded">
+                {{ typingAnalytics.drawerExpanded() ? 'expand_less' : 'expand_more' }}
+              </mat-icon>
+            </button>
+          </div>
+
+          @if (typingAnalytics.drawerExpanded()) {
+            <div class="typing-telemetry-drawer" data-testid="typing-telemetry-drawer">
+              <div class="typing-drawer-grid">
+                <div class="typing-stat-tile">
+                  <span class="typing-tile-label">Live Velocity</span>
+                  <div class="typing-tile-val eloqui-mono">{{ typingAnalytics.currentWpm() }} <span class="typing-tile-unit">WPM</span></div>
+                  <span class="typing-tile-sub eloqui-mono">Peak {{ typingAnalytics.peakWpm() }} · Avg {{ typingAnalytics.avgSessionWpm() }}</span>
+                </div>
+                <div class="typing-stat-tile">
+                  <span class="typing-tile-label">Length & Reading</span>
+                  <div class="typing-tile-val eloqui-mono">{{ typingAnalytics.wordCount() | number }} <span class="typing-tile-unit">words</span></div>
+                  <span class="typing-tile-sub eloqui-mono">{{ typingAnalytics.lineCount() }} lines · {{ typingAnalytics.readingMinutes() }} min read</span>
+                </div>
+                <div class="typing-stat-tile">
+                  <span class="typing-tile-label">Characters</span>
+                  <div class="typing-tile-val eloqui-mono">{{ typingAnalytics.charCount() | number }}</div>
+                  <span class="typing-tile-sub eloqui-mono">{{ typingAnalytics.charCountNoSpaces() | number }} no spaces · {{ typingAnalytics.paragraphCount() }} paras</span>
+                </div>
+                <div class="typing-stat-tile">
+                  <span class="typing-tile-label">Accuracy & Flow</span>
+                  <div class="typing-tile-val eloqui-mono">{{ typingAnalytics.accuracyPct() }}%</div>
+                  <span class="typing-tile-sub eloqui-mono">{{ typingAnalytics.formattedActiveTime() }} · {{ typingAnalytics.editorModeLabel() }}</span>
+                </div>
+              </div>
+
+              <div class="typing-drawer-foot">
+                <div class="typing-sparkline-wrap">
+                  <span class="typing-spark-label">WPM Pace</span>
+                  @if (typingAnalytics.wpmHistory().length > 0) {
+                    <svg class="typing-spark-svg" viewBox="0 0 220 40" preserveAspectRatio="none">
+                      <polygon [attr.points]="sparklineArea()" class="typing-spark-area" />
+                      <polyline [attr.points]="sparklinePolyline()" class="typing-spark-line" />
+                    </svg>
+                  } @else {
+                    <span class="typing-spark-empty">Start typing to plot live cadence</span>
+                  }
+                </div>
+                <div class="typing-drawer-actions">
+                  <button type="button" (click)="typingAnalytics.resetSession()" class="ds-focus-ring typing-action-btn">
+                    <mat-icon fontSet="material-symbols-rounded">restart_alt</mat-icon>
+                    <span>Reset</span>
+                  </button>
+                  <button type="button" (click)="requestMetrics.emit()" class="ds-focus-ring typing-action-btn typing-action-btn--primary">
+                    <mat-icon fontSet="material-symbols-rounded">analytics</mat-icon>
+                    <span>Full Metrics</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          }
+        </section>
+
+        <!-- Chapter Navigation Footer -->
+        <div class="editor-chapter-footer">
+          <button type="button" (click)="prevChapter()" class="ds-focus-ring editor-nav-btn">
+            <mat-icon fontSet="material-symbols-rounded">arrow_back</mat-icon>
+            <span>Previous</span>
+          </button>
+          <span class="eloqui-tabular">
+            {{ blockService.activeChapterIndex() + 1 }} / {{ blockService.chapters().length }}
+          </span>
+          <button type="button" (click)="nextChapter()" class="ds-focus-ring editor-nav-btn">
+            <span>Next</span>
+            <mat-icon fontSet="material-symbols-rounded">arrow_forward</mat-icon>
+          </button>
+        </div>
       </div>
     </div>
   }
 </div>
 
+<!-- Mobile Outline Bottom Sheet -->
+@if (typingAnalytics.outlineOpen() && isCompactMobile()) {
+  <div class="sheet-scrim" (click)="typingAnalytics.setOutlineOpen(false)"></div>
+  <div class="editor-bottom-sheet" role="dialog" aria-label="Document Outline">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <strong>Document Outline</strong>
+      <button type="button" class="outline-close-btn" (click)="typingAnalytics.setOutlineOpen(false)" aria-label="Close">
+        <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+      </button>
+    </div>
+    @if (outlineHeadings().length === 0) {
+      <div class="outline-empty">Add <code>#</code> headings to jump between sections.</div>
+    } @else {
+      <nav class="outline-list outline-list--sheet custom-scrollbar">
+        @for (h of outlineHeadings(); track h.id) {
+          <button
+            type="button"
+            class="outline-item outline-item--touch"
+            [class.outline-item--active]="activeOutlineIndex() === h.index"
+            [style.paddingLeft.px]="14 + (h.level - 1) * 14"
+            (click)="jumpToOutlineHeading(h)"
+          >
+            <span class="outline-lvl eloqui-mono">H{{ h.level }}</span>
+            <span class="outline-txt">{{ h.text }}</span>
+          </button>
+        }
+      </nav>
+    }
+  </div>
+}
+
+<!-- Mobile Overflow Options Bottom Sheet -->
+@if (showMobileMoreMenu()) {
+  <div class="sheet-scrim" (click)="showMobileMoreMenu.set(false)"></div>
+  <div class="editor-bottom-sheet" role="dialog" aria-label="Editor Options">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <strong>Editor Options</strong>
+      <button type="button" class="outline-close-btn" (click)="showMobileMoreMenu.set(false)" aria-label="Close">
+        <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+      </button>
+    </div>
+    <div class="mobile-options-grid">
+      <button type="button" class="mobile-opt-btn" [class.mobile-opt-btn--on]="typingAnalytics.focusParagraphMode()" (click)="typingAnalytics.toggleFocusParagraphMode(); showMobileMoreMenu.set(false)">
+        <mat-icon fontSet="material-symbols-rounded">center_focus_strong</mat-icon>
+        <span>Focus Mode</span>
+      </button>
+      <button type="button" class="mobile-opt-btn" [class.mobile-opt-btn--on]="typingAnalytics.typewriterMode()" (click)="typingAnalytics.toggleTypewriterMode(); showMobileMoreMenu.set(false)">
+        <mat-icon fontSet="material-symbols-rounded">vertical_align_center</mat-icon>
+        <span>Typewriter</span>
+      </button>
+      <button type="button" class="mobile-opt-btn" (click)="openFindBar(); showMobileMoreMenu.set(false)">
+        <mat-icon fontSet="material-symbols-rounded">find_replace</mat-icon>
+        <span>Find & Replace</span>
+      </button>
+      <button type="button" class="mobile-opt-btn" (click)="openParaphraseModal(); showMobileMoreMenu.set(false)">
+        <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
+        <span>Paraphrase</span>
+      </button>
+      <button type="button" class="mobile-opt-btn" (click)="runLinguixScan()">
+        <mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon>
+        <span>Linguix</span>
+      </button>
+      <button type="button" class="mobile-opt-btn" (click)="showThemePanel.set(true); showMobileMoreMenu.set(false)">
+        <mat-icon fontSet="material-symbols-rounded">tune</mat-icon>
+        <span>Canvas & Auto-Pair</span>
+      </button>
+      <button type="button" class="mobile-opt-btn" (click)="openExportInspector('markdown')">
+        <mat-icon fontSet="material-symbols-rounded">ios_share</mat-icon>
+        <span>MD / HTML / PDF</span>
+      </button>
+      <button type="button" class="mobile-opt-btn" (click)="blockService.toggleProcessingMode(); showMobileMoreMenu.set(false)">
+        <mat-icon fontSet="material-symbols-rounded">filter_alt</mat-icon>
+        <span>{{ blockService.isUnfiltered() ? 'Unfiltered' : 'Filtered' }}</span>
+      </button>
+    </div>
+  </div>
+}
+
+<!-- Slash Command Menu (Desktop Popover / Mobile Bottom Sheet) -->
+@if (showSlashMenu()) {
+  @if (isCompactMobile()) {
+    <div class="sheet-scrim" (click)="showSlashMenu.set(false)"></div>
+  }
+  <div
+    class="slash-popover"
+    [class.slash-popover--sheet]="isCompactMobile()"
+    [style.top.px]="isCompactMobile() ? null : slashTop()"
+    [style.left.px]="isCompactMobile() ? null : slashLeft()"
+    role="listbox"
+    aria-label="Insert block command"
+    data-testid="slash-menu"
+  >
+    @if (isCompactMobile()) {
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <strong>Insert Block</strong>
+        <button type="button" class="outline-close-btn" (click)="showSlashMenu.set(false)">
+          <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+        </button>
+      </div>
+    }
+    <div class="slash-list custom-scrollbar">
+      @for (cmd of filteredSlashCommands(); track cmd.id; let i = $index) {
+        <button
+          type="button"
+          class="slash-item"
+          [class.slash-item--active]="slashSelectedIndex() === i"
+          (mousedown)="$event.preventDefault()"
+          (click)="executeSlashCommand(cmd.id)"
+        >
+          <mat-icon fontSet="material-symbols-rounded">{{ cmd.icon }}</mat-icon>
+          <span class="slash-copy">
+            <strong>{{ cmd.label }}</strong>
+            <small>{{ cmd.hint }}</small>
+          </span>
+        </button>
+      }
+    </div>
+  </div>
+}
+
+<!-- Floating Selection Toolbar (Desktop Only) -->
+@if (showSelectionBar() && !isCompactMobile()) {
+  <div
+    class="floating-selection-bar"
+    [style.top.px]="selectionBarTop()"
+    [style.left.px]="selectionBarLeft()"
+    (mousedown)="$event.preventDefault()"
+    role="toolbar"
+    aria-label="Selection formatting"
+    data-testid="floating-selection-bar"
+  >
+    <button type="button" class="fsb-btn" (click)="exec('bold')" title="Bold"><strong>B</strong></button>
+    <button type="button" class="fsb-btn" (click)="exec('italic')" title="Italic"><em>I</em></button>
+    <button type="button" class="fsb-btn" (click)="exec('underline')" title="Underline"><u>U</u></button>
+    <button type="button" class="fsb-btn" (click)="exec('strikeThrough')" title="Strikethrough"><s>S</s></button>
+    <button type="button" class="fsb-btn" (click)="exec('code')" title="Inline Code"><mat-icon fontSet="material-symbols-rounded">code</mat-icon></button>
+    <button type="button" class="fsb-btn" (click)="exec('createLink')" title="Insert Link"><mat-icon fontSet="material-symbols-rounded">link</mat-icon></button>
+    <button type="button" class="fsb-btn" (click)="exec('formatBlock', 'h2')" title="Heading 2">H2</button>
+    <button type="button" class="fsb-btn" (click)="exec('formatBlock', 'blockquote')" title="Quote"><mat-icon fontSet="material-symbols-rounded">format_quote</mat-icon></button>
+    <span class="fsb-sep"></span>
+    <span class="fsb-wc eloqui-mono">{{ selectionWordCount() }}w</span>
+    <button type="button" class="fsb-btn fsb-btn--accent" (click)="openAiBubble()" title="AI Assist">
+      <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
+    </button>
+    <button type="button" class="fsb-btn fsb-btn--accent" (click)="openParaphraseModal()" title="Paraphrase">
+      <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
+    </button>
+  </div>
+}
+
+<!-- Interactive GFM Table Controls (Desktop Popover / Mobile Sheet) -->
+@if (showTableToolbar()) {
+  @if (isCompactMobile()) {
+    <div class="sheet-scrim" (click)="showTableToolbar.set(false)"></div>
+  }
+  <div
+    class="table-micro-toolbar"
+    [class.table-micro-toolbar--sheet]="isCompactMobile()"
+    [style.top.px]="isCompactMobile() ? null : tableToolbarTop()"
+    [style.left.px]="isCompactMobile() ? null : tableToolbarLeft()"
+    (mousedown)="$event.preventDefault()"
+    role="toolbar"
+    aria-label="Table controls"
+    data-testid="table-toolbar"
+  >
+    <button type="button" class="tbl-btn" (click)="tableAddRow('before')" title="Add row above">+Row↑</button>
+    <button type="button" class="tbl-btn" (click)="tableAddRow('after')" title="Add row below">+Row↓</button>
+    <button type="button" class="tbl-btn tbl-btn--danger" (click)="tableDeleteRow()" title="Delete row">-Row</button>
+    <button type="button" class="tbl-btn" (click)="tableAddColumn('before')" title="Add col left">+Col←</button>
+    <button type="button" class="tbl-btn" (click)="tableAddColumn('after')" title="Add col right">+Col→</button>
+    <button type="button" class="tbl-btn tbl-btn--danger" (click)="tableDeleteColumn()" title="Delete col">-Col</button>
+    <button type="button" class="tbl-btn" (click)="tableAlignColumn('left')" aria-label="Align left"><mat-icon fontSet="material-symbols-rounded">format_align_left</mat-icon></button>
+    <button type="button" class="tbl-btn" (click)="tableAlignColumn('center')" aria-label="Align center"><mat-icon fontSet="material-symbols-rounded">format_align_center</mat-icon></button>
+    <button type="button" class="tbl-btn" (click)="tableAlignColumn('right')" aria-label="Align right"><mat-icon fontSet="material-symbols-rounded">format_align_right</mat-icon></button>
+    <button type="button" class="tbl-btn tbl-btn--danger" (click)="tableDelete()" aria-label="Delete table"><mat-icon fontSet="material-symbols-rounded">delete_outline</mat-icon></button>
+  </div>
+}
+
+<!-- Click / Tap-to-Edit Math, Mermaid Diagram & Image Modal/Sheet -->
+@if (mediaEditor(); as med) {
+  <div class="sheet-scrim" (click)="mediaEditor.set(null)"></div>
+  <div class="editor-modal-card" [class.editor-bottom-sheet]="isCompactMobile()" role="dialog" aria-label="Edit block">
+    @if (isCompactMobile()) {
+      <div class="sheet-handle"></div>
+    }
+    <div class="sheet-head">
+      <strong>
+        @if (med.type === 'image') { Inline Image }
+        @else if (med.type === 'mermaid') { Mermaid Diagram }
+        @else { LaTeX Equation }
+      </strong>
+      <button type="button" class="outline-close-btn" (click)="mediaEditor.set(null)">
+        <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+      </button>
+    </div>
+
+    @if (med.type === 'image') {
+      <label class="med-label">Image URL</label>
+      <input
+        type="url"
+        class="med-input"
+        [ngModel]="med.value"
+        (ngModelChange)="mediaEditor.set({ type: med.type, element: med.element, value: $event, alt: med.alt })"
+        placeholder="https://example.com/photo.jpg"
+      />
+      <label class="med-label">Alt Text</label>
+      <input
+        type="text"
+        class="med-input"
+        [ngModel]="med.alt || ''"
+        (ngModelChange)="mediaEditor.set({ type: med.type, element: med.element, value: med.value, alt: $event })"
+        placeholder="Describe this image"
+      />
+    } @else {
+      <textarea
+        rows="4"
+        class="med-textarea eloqui-mono"
+        [ngModel]="med.value"
+        (ngModelChange)="mediaEditor.set({ type: med.type, element: med.element, value: $event })"
+        [placeholder]="med.type === 'mermaid' ? 'flowchart LR\n  A[Start] --> B[End]' : 'E = mc^2'"
+      ></textarea>
+      <div class="med-preview" [innerHTML]="mediaEditorPreview()"></div>
+    }
+
+    <div class="med-actions">
+      @if (med.element.isConnected) {
+        <button type="button" class="editor-find-action tbl-btn--danger" (click)="deleteMediaElement()">Delete</button>
+      }
+      <div style="display:flex;gap:8px;margin-left:auto;">
+        <button type="button" class="editor-find-action" (click)="mediaEditor.set(null)">Cancel</button>
+        <button type="button" class="editor-find-action editor-find-action--accent" (click)="applyMediaEditor()">Apply</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Theme Presets, Custom CSS & Auto-Pair Panel -->
+@if (showThemePanel()) {
+  <div class="sheet-scrim" (click)="showThemePanel.set(false)"></div>
+  <div class="editor-modal-card" [class.editor-bottom-sheet]="isCompactMobile()" role="dialog" aria-label="Canvas Settings">
+    @if (isCompactMobile()) {
+      <div class="sheet-handle"></div>
+    }
+    <div class="sheet-head">
+      <strong>Canvas, Auto-Pair & Themes</strong>
+      <button type="button" class="outline-close-btn" (click)="showThemePanel.set(false)">
+        <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+      </button>
+    </div>
+
+    <div class="preset-grid">
+      @for (p of themePresets; track p.id) {
+        <button
+          type="button"
+          class="preset-swatch-btn"
+          [class.preset-swatch-btn--active]="typingAnalytics.editorThemePreset() === p.id"
+          [style.backgroundColor]="p.bg"
+          [style.color]="p.ink"
+          (click)="typingAnalytics.setEditorThemePreset(p.id)"
+        >
+          {{ p.label }}
+        </button>
+      }
+    </div>
+
+    @if (typingAnalytics.editorThemePreset() === 'custom') {
+      <label class="med-label">Scoped CSS Variables</label>
+      <textarea
+        rows="4"
+        class="med-textarea eloqui-mono"
+        [ngModel]="typingAnalytics.customEditorCss()"
+        (ngModelChange)="typingAnalytics.setCustomEditorCss($event)"
+        placeholder="--eloqui-ed-bg: #fffdf7; --eloqui-ed-ink: #2b2620;"
+      ></textarea>
+    }
+
+    <div class="canvas-toggles">
+      <button type="button" class="canvas-toggle-row" (click)="typingAnalytics.toggleAutoPairBrackets()">
+        <span>Auto-pair brackets & quotes <code>() [] &#123;&#125; ""</code></span>
+        <strong>{{ typingAnalytics.autoPairBrackets() ? 'On' : 'Off' }}</strong>
+      </button>
+      <button type="button" class="canvas-toggle-row" (click)="typingAnalytics.toggleAutoPairMarkdown()">
+        <span>Auto-pair Markdown symbols <code>* _ ` ~ $</code></span>
+        <strong>{{ typingAnalytics.autoPairMarkdown() ? 'On' : 'Off' }}</strong>
+      </button>
+      <button type="button" class="canvas-toggle-row" (click)="typingAnalytics.toggleTypewriterMode()">
+        <span>Typewriter scroll (keep active line centered)</span>
+        <strong>{{ typingAnalytics.typewriterMode() ? 'On' : 'Off' }}</strong>
+      </button>
+      <button type="button" class="canvas-toggle-row" (click)="typingAnalytics.toggleFocusParagraphMode()">
+        <span>Focus paragraph dimming</span>
+        <strong>{{ typingAnalytics.focusParagraphMode() ? 'On' : 'Off' }}</strong>
+      </button>
+    </div>
+  </div>
+}
+
+<!-- Markdown / HTML / Print-PDF Export Inspector -->
+@if (showExportInspector()) {
+  <div class="sheet-scrim" (click)="showExportInspector.set(false)"></div>
+  <div class="editor-modal-card editor-modal-card--wide" [class.editor-bottom-sheet]="isCompactMobile()" role="dialog" aria-label="Export Inspector">
+    @if (isCompactMobile()) {
+      <div class="sheet-handle"></div>
+    }
+    <div class="sheet-head">
+      <strong>Chapter Export & Source</strong>
+      <button type="button" class="outline-close-btn" (click)="showExportInspector.set(false)">
+        <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+      </button>
+    </div>
+
+    <div class="export-tabs">
+      <button type="button" class="export-tab" [class.export-tab--active]="exportFormat() === 'markdown'" (click)="exportFormat.set('markdown')">Markdown (.md)</button>
+      <button type="button" class="export-tab" [class.export-tab--active]="exportFormat() === 'html'" (click)="exportFormat.set('html')">HTML (.html)</button>
+      <button type="button" class="export-tab" [class.export-tab--active]="exportFormat() === 'pdf'" (click)="exportFormat.set('pdf')">Print / PDF</button>
+    </div>
+
+    @if (exportFormat() === 'pdf') {
+      <div class="pdf-info-box">
+        <mat-icon fontSet="material-symbols-rounded">picture_as_pdf</mat-icon>
+        <p>Prints the active chapter with editorial serif typography, preserved heading hierarchy, clean page breaks around tables/diagrams, and zero app chrome.</p>
+      </div>
+    } @else {
+      <pre class="export-code-view eloqui-mono custom-scrollbar">{{ exportPreviewText() }}</pre>
+    }
+
+    <div class="med-actions">
+      <button type="button" class="editor-find-action" (click)="requestExport.emit(); showExportInspector.set(false)">Full Book Export</button>
+      <div style="display:flex;gap:8px;margin-left:auto;">
+        @if (exportFormat() !== 'pdf') {
+          <button type="button" class="editor-find-action" (click)="copyExportPreview()">Copy</button>
+        }
+        <button type="button" class="editor-find-action editor-find-action--accent" (click)="downloadExportFile()">
+          {{ exportFormat() === 'pdf' ? 'Print / Save PDF' : 'Download' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
 <!-- Linguix Review Panel -->
 @if (showReviewDrawer()) {
-  <div class="linguix-panel" role="dialog" aria-label="Linguix Quality Review">
+  <div class="linguix-panel" [class.editor-bottom-sheet]="isCompactMobile()" role="dialog" aria-label="Linguix Quality Review">
     <div class="linguix-header">
       <div class="linguix-title-wrap">
-        <div class="linguix-badge-icon">
-          <mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon>
-        </div>
+        <div class="linguix-badge-icon"><mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon></div>
         <div>
           <h3 class="linguix-title">Linguix Quality Score</h3>
           <p class="linguix-sub">Grammar & clarity analysis</p>
         </div>
       </div>
-
       <div style="display: flex; align-items: center; gap: 6px;">
         @if (linguixScore() !== null) {
           <span class="linguix-score">{{ linguixScore() }}/100</span>
         }
-        <button mat-icon-button type="button" (click)="showReviewDrawer.set(false)" aria-label="Close Linguix review">
+        <button mat-icon-button type="button" (click)="showReviewDrawer.set(false)" aria-label="Close Linguix">
           <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
         </button>
       </div>
     </div>
-
-    <div style="padding: 8px 16px; background-color: var(--ds-bg-elevated); display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+    <div style="padding: 8px 16px; background-color: var(--ds-bg-elevated);">
       <app-ui-model-picker
         label="Model"
         [compact]="true"
@@ -508,35 +971,25 @@
         ariaLabel="Linguix review AI model"
       ></app-ui-model-picker>
     </div>
-
     <div class="linguix-body custom-scrollbar">
       @if (scanResults().length > 0) {
         <div class="linguix-summary-row">
-          <span>{{ scanResults().length }} improvements found</span>
-          <button type="button" (click)="applyAllSuggestions()" class="linguix-accept-all">
-            Accept All
-          </button>
+          <span>{{ scanResults().length }} improvements</span>
+          <button type="button" (click)="applyAllSuggestions()" class="linguix-accept-all">Accept All</button>
         </div>
-
         @for (s of scanResults(); track $index) {
           <div class="linguix-item">
             <div class="linguix-item-head">
               <span class="linguix-item-type">{{ s.type }}</span>
               <span class="linguix-item-exp">{{ s.explanation }}</span>
             </div>
-
             <div class="linguix-diff">
               <span class="linguix-old">{{ s.original }}</span>
               <span class="linguix-new">→ {{ s.suggestion }}</span>
             </div>
-
             <div class="linguix-item-actions">
-              <button mat-button type="button" (click)="dismissSuggestion(s)">
-                Dismiss
-              </button>
-              <button mat-flat-button color="primary" type="button" (click)="acceptSuggestion(s)">
-                Apply Fix
-              </button>
+              <button mat-button type="button" (click)="dismissSuggestion(s)">Dismiss</button>
+              <button mat-flat-button color="primary" type="button" (click)="acceptSuggestion(s)">Apply Fix</button>
             </div>
           </div>
         }
@@ -548,13 +1001,12 @@
       } @else if (isScanning()) {
         <div class="linguix-empty">
           <mat-spinner [diameter]="28" strokeWidth="3"></mat-spinner>
-          <p>Analyzing chapter for grammar, syntax, and clarity enhancements...</p>
+          <p>Analyzing chapter...</p>
         </div>
       } @else {
         <div class="linguix-empty">
           <mat-icon fontSet="material-symbols-rounded" style="color: var(--ds-success-text);">check_circle</mat-icon>
           <strong>Your text is looking sharp</strong>
-          <span>No grammatical, spelling, or clarity issues detected.</span>
         </div>
       }
     </div>
@@ -587,171 +1039,3 @@
     (replace)="applyParaphraseReplacement($event)"
   ></app-paraphrase-modal>
 }
-
-<!-- Mobile Formatting & HugeRTE Tools Dock (Optimized for Small Mobile Screens) -->
-<div class="hugerte-mobile-root">
-  @if (!showMobileFormatBar()) {
-    <div class="hugerte-mobile-fab-wrap">
-      <button
-        type="button"
-        (click)="toggleMobileFormatBar()"
-        (mousedown)="$event.preventDefault()"
-        class="ds-focus-ring hugerte-mobile-fab"
-        title="Open Formatting Tools"
-        aria-label="Open Formatting Toolbar"
-      >
-        <mat-icon fontSet="material-symbols-rounded">format_paint</mat-icon>
-        <span>Format</span>
-      </button>
-    </div>
-  } @else {
-    <div class="hugerte-mobile-dock custom-scrollbar" (mousedown)="$event.preventDefault()">
-      <div class="hugerte-dock-header">
-        <div class="hugerte-dock-tabs">
-          <button
-            type="button"
-            (click)="setMobileFormatCategory('styles')"
-            class="hugerte-dock-tab"
-            [class.hugerte-dock-tab--active]="mobileFormatCategory() === 'styles'"
-          >
-            Styles
-          </button>
-          <button
-            type="button"
-            (click)="setMobileFormatCategory('inline')"
-            class="hugerte-dock-tab"
-            [class.hugerte-dock-tab--active]="mobileFormatCategory() === 'inline'"
-          >
-            Format
-          </button>
-          <button
-            type="button"
-            (click)="setMobileFormatCategory('lists')"
-            class="hugerte-dock-tab"
-            [class.hugerte-dock-tab--active]="mobileFormatCategory() === 'lists'"
-          >
-            Lists & Tools
-          </button>
-          <button
-            type="button"
-            (click)="setMobileFormatCategory('ai')"
-            class="hugerte-dock-tab"
-            [class.hugerte-dock-tab--active]="mobileFormatCategory() === 'ai'"
-          >
-            AI & Mode
-          </button>
-        </div>
-
-        <button
-          type="button"
-          (click)="toggleMobileFormatBar()"
-          class="hugerte-dock-close"
-          title="Minimize formatting tools"
-          aria-label="Minimize formatting tools"
-        >
-          <mat-icon fontSet="material-symbols-rounded">expand_more</mat-icon>
-        </button>
-      </div>
-
-      <div class="hugerte-dock-actions custom-scrollbar">
-        @if (mobileFormatCategory() === 'styles') {
-          <button type="button" (click)="exec('formatBlock', 'p')" class="hugerte-action-btn">
-            <span class="hugerte-badge">¶</span>
-            <span>Paragraph</span>
-          </button>
-          <button type="button" (click)="exec('formatBlock', 'h1')" class="hugerte-action-btn">
-            <span class="hugerte-badge">H1</span>
-            <span>Heading 1</span>
-          </button>
-          <button type="button" (click)="exec('formatBlock', 'h2')" class="hugerte-action-btn">
-            <span class="hugerte-badge">H2</span>
-            <span>Heading 2</span>
-          </button>
-          <button type="button" (click)="exec('formatBlock', 'h3')" class="hugerte-action-btn">
-            <span class="hugerte-badge">H3</span>
-            <span>Heading 3</span>
-          </button>
-          <button type="button" (click)="exec('formatBlock', 'blockquote')" class="hugerte-action-btn">
-            <mat-icon fontSet="material-symbols-rounded">format_quote</mat-icon>
-            <span>Quote</span>
-          </button>
-        }
-
-        @if (mobileFormatCategory() === 'inline') {
-          <button type="button" (click)="exec('bold')" class="hugerte-action-btn">
-            <strong style="font-size: 1.1rem;">B</strong>
-            <span>Bold</span>
-          </button>
-          <button type="button" (click)="exec('italic')" class="hugerte-action-btn">
-            <span style="font-style: italic; font-family: var(--eloqui-font-serif); font-size: 1.1rem;">I</span>
-            <span>Italic</span>
-          </button>
-          <button type="button" (click)="exec('underline')" class="hugerte-action-btn">
-            <span style="text-decoration: underline; font-size: 1.1rem;">U</span>
-            <span>Underline</span>
-          </button>
-          <button type="button" (click)="exec('strikeThrough')" class="hugerte-action-btn">
-            <span style="text-decoration: line-through; font-size: 1.1rem;">S</span>
-            <span>Strike</span>
-          </button>
-          <button type="button" (click)="exec('formatBlock', 'pre')" class="hugerte-action-btn">
-            <mat-icon fontSet="material-symbols-rounded">code</mat-icon>
-            <span>Code</span>
-          </button>
-        }
-
-        @if (mobileFormatCategory() === 'lists') {
-          <button type="button" (click)="exec('insertUnorderedList')" class="hugerte-action-btn">
-            <mat-icon fontSet="material-symbols-rounded">format_list_bulleted</mat-icon>
-            <span>Bullet List</span>
-          </button>
-          <button type="button" (click)="exec('insertOrderedList')" class="hugerte-action-btn">
-            <mat-icon fontSet="material-symbols-rounded">format_list_numbered</mat-icon>
-            <span>Numbered List</span>
-          </button>
-          <button type="button" (click)="exec('checklist')" class="hugerte-action-btn">
-            <mat-icon fontSet="material-symbols-rounded">check_box</mat-icon>
-            <span>Checklist</span>
-          </button>
-          <button type="button" (click)="exec('searchreplace')" class="hugerte-action-btn">
-            <mat-icon fontSet="material-symbols-rounded">find_replace</mat-icon>
-            <span>Find & Replace</span>
-          </button>
-          <button type="button" (click)="exec('insertHorizontalRule')" class="hugerte-action-btn">
-            <mat-icon fontSet="material-symbols-rounded">horizontal_rule</mat-icon>
-            <span>Divider</span>
-          </button>
-          <button type="button" (click)="requestFontPicker.emit()" class="hugerte-action-btn">
-            <mat-icon fontSet="material-symbols-rounded">text_fields</mat-icon>
-            <span>Fonts</span>
-          </button>
-        }
-
-        @if (mobileFormatCategory() === 'ai') {
-          <button
-            type="button"
-            (click)="typingAnalytics.toggleEditorViewMode()"
-            class="hugerte-action-btn"
-          >
-            <mat-icon fontSet="material-symbols-rounded">
-              {{ typingAnalytics.editorViewMode() === 'studio' ? 'menu_book' : 'tune' }}
-            </mat-icon>
-            <span>{{ typingAnalytics.editorViewMode() === 'studio' ? 'Prose Mode' : 'Studio Mode' }}</span>
-          </button>
-          <button type="button" (click)="openAiBubble()" class="hugerte-action-btn hugerte-action-btn--primary">
-            <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
-            <span>AI Assist</span>
-          </button>
-          <button type="button" (click)="openParaphraseModal()" class="hugerte-action-btn">
-            <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
-            <span>Paraphrase</span>
-          </button>
-          <button type="button" (click)="runLinguixScan()" [disabled]="isScanning()" class="hugerte-action-btn">
-            <mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon>
-            <span>Linguix Scan</span>
-          </button>
-        }
-      </div>
-    </div>
-  }
-</div>

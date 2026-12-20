@@ -1,6 +1,7 @@
 import { Injectable, signal, computed, OnDestroy } from '@angular/core';
 
-export type EditorViewMode = 'prose' | 'studio';
+export type EditorViewMode = 'wysiwyg' | 'split' | 'source';
+export type EditorThemePreset = 'parchment' | 'crisp' | 'sepia' | 'charcoal' | 'custom';
 
 export interface TypingTelemetrySnapshot {
   currentWpm: number;
@@ -9,6 +10,9 @@ export interface TypingTelemetrySnapshot {
   charCount: number;
   charCountNoSpaces: number;
   wordCount: number;
+  lineCount: number;
+  paragraphCount: number;
+  readingMinutes: number;
   totalKeystrokes: number;
   productiveKeystrokes: number;
   correctionKeystrokes: number;
@@ -26,18 +30,50 @@ export interface TypingTelemetrySnapshot {
 export class TypingAnalyticsService implements OnDestroy {
   private readonly MODE_STORAGE_KEY = 'eloqui_editor_view_mode';
   private readonly DRAWER_STORAGE_KEY = 'eloqui_typing_drawer_expanded';
+  private readonly TYPEWRITER_STORAGE_KEY = 'eloqui_typewriter_mode';
+  private readonly FOCUS_PARAGRAPH_STORAGE_KEY = 'eloqui_focus_paragraph_mode';
+  private readonly OUTLINE_STORAGE_KEY = 'eloqui_outline_open';
+  private readonly AUTOPAIR_BRACKETS_KEY = 'eloqui_autopair_brackets';
+  private readonly AUTOPAIR_MARKDOWN_KEY = 'eloqui_autopair_markdown';
+  private readonly THEME_PRESET_KEY = 'eloqui_editor_theme_preset';
+  private readonly CUSTOM_CSS_KEY = 'eloqui_editor_custom_css';
+  private readonly SYNC_SCROLL_KEY = 'eloqui_split_scroll_sync';
+
   private readonly IDLE_THRESHOLD_MS = 5000;
   private readonly ROLLING_WINDOW_MS = 15000;
   private readonly MAX_REALISTIC_WPM = 240;
 
-  // Editor presentation state shared cleanly
+  // Editor presentation & Typora writing aids
   readonly editorViewMode = signal<EditorViewMode>(this.loadEditorMode());
-  readonly drawerExpanded = signal<boolean>(this.loadDrawerExpanded());
+  readonly drawerExpanded = signal<boolean>(this.loadBool(this.DRAWER_STORAGE_KEY, false));
+  readonly typewriterMode = signal<boolean>(this.loadBool(this.TYPEWRITER_STORAGE_KEY, false));
+  readonly focusParagraphMode = signal<boolean>(this.loadBool(this.FOCUS_PARAGRAPH_STORAGE_KEY, false));
+  readonly outlineOpen = signal<boolean>(this.loadBool(this.OUTLINE_STORAGE_KEY, false));
+  readonly autoPairBrackets = signal<boolean>(this.loadBool(this.AUTOPAIR_BRACKETS_KEY, true));
+  readonly autoPairMarkdown = signal<boolean>(this.loadBool(this.AUTOPAIR_MARKDOWN_KEY, true));
+  readonly syncSplitScroll = signal<boolean>(this.loadBool(this.SYNC_SCROLL_KEY, true));
+  readonly editorThemePreset = signal<EditorThemePreset>(this.loadThemePreset());
+  readonly customEditorCss = signal<string>(this.loadString(this.CUSTOM_CSS_KEY, ''));
+
+  readonly editorModeLabel = computed(() => {
+    const mode = this.editorViewMode();
+    if (mode === 'split') return 'Split';
+    if (mode === 'source') return 'Source';
+    return 'Write';
+  });
 
   // Document & chapter content metrics
   readonly charCount = signal<number>(0);
   readonly charCountNoSpaces = signal<number>(0);
   readonly wordCount = signal<number>(0);
+  readonly lineCount = signal<number>(0);
+  readonly paragraphCount = signal<number>(0);
+
+  readonly readingMinutes = computed(() => {
+    const w = this.wordCount();
+    if (w === 0) return 0;
+    return Math.max(1, Math.ceil(w / 225));
+  });
 
   // Live typing session metrics
   readonly totalKeystrokes = signal<number>(0);
@@ -81,6 +117,9 @@ export class TypingAnalyticsService implements OnDestroy {
     charCount: this.charCount(),
     charCountNoSpaces: this.charCountNoSpaces(),
     wordCount: this.wordCount(),
+    lineCount: this.lineCount(),
+    paragraphCount: this.paragraphCount(),
+    readingMinutes: this.readingMinutes(),
     totalKeystrokes: this.totalKeystrokes(),
     productiveKeystrokes: this.productiveKeystrokes(),
     correctionKeystrokes: this.correctionKeystrokes(),
@@ -102,64 +141,142 @@ export class TypingAnalyticsService implements OnDestroy {
   private loadEditorMode(): EditorViewMode {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(this.MODE_STORAGE_KEY) : null;
-      return saved === 'studio' ? 'studio' : 'prose';
+      if (saved === 'wysiwyg' || saved === 'split' || saved === 'source') return saved;
+      // Legacy migration from HugeRTE mode names
+      if (saved === 'studio') return 'split';
+      return 'wysiwyg';
     } catch {
-      return 'prose';
+      return 'wysiwyg';
     }
   }
 
-  private loadDrawerExpanded(): boolean {
+  private loadThemePreset(): EditorThemePreset {
     try {
-      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(this.DRAWER_STORAGE_KEY) : null;
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(this.THEME_PRESET_KEY) : null;
+      if (saved === 'parchment' || saved === 'crisp' || saved === 'sepia' || saved === 'charcoal' || saved === 'custom') {
+        return saved;
+      }
+      return 'parchment';
+    } catch {
+      return 'parchment';
+    }
+  }
+
+  private loadBool(key: string, fallback: boolean): boolean {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+      if (saved === null) return fallback;
       return saved === 'true';
     } catch {
-      return false;
+      return fallback;
     }
+  }
+
+  private loadString(key: string, fallback: string): string {
+    try {
+      return (typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  private persist(key: string, value: string) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {}
   }
 
   setEditorViewMode(mode: EditorViewMode) {
     this.editorViewMode.set(mode);
-    try {
-      localStorage.setItem(this.MODE_STORAGE_KEY, mode);
-    } catch {}
+    this.persist(this.MODE_STORAGE_KEY, mode);
   }
 
   toggleEditorViewMode() {
-    this.setEditorViewMode(this.editorViewMode() === 'prose' ? 'studio' : 'prose');
+    const order: EditorViewMode[] = ['wysiwyg', 'split', 'source'];
+    const next = order[(order.indexOf(this.editorViewMode()) + 1) % order.length];
+    this.setEditorViewMode(next);
+  }
+
+  cycleMobileMode() {
+    this.setEditorViewMode(this.editorViewMode() === 'source' ? 'wysiwyg' : 'source');
   }
 
   setDrawerExpanded(expanded: boolean) {
     this.drawerExpanded.set(expanded);
-    try {
-      localStorage.setItem(this.DRAWER_STORAGE_KEY, expanded ? 'true' : 'false');
-    } catch {}
+    this.persist(this.DRAWER_STORAGE_KEY, expanded ? 'true' : 'false');
   }
 
   toggleDrawerExpanded() {
     this.setDrawerExpanded(!this.drawerExpanded());
   }
 
-  /**
-   * Call before pasting or AI text insertion so pasted characters update counts
-   * without artificially spiking typing speed (WPM).
-   */
+  toggleTypewriterMode() {
+    const next = !this.typewriterMode();
+    this.typewriterMode.set(next);
+    this.persist(this.TYPEWRITER_STORAGE_KEY, String(next));
+  }
+
+  toggleFocusParagraphMode() {
+    const next = !this.focusParagraphMode();
+    this.focusParagraphMode.set(next);
+    this.persist(this.FOCUS_PARAGRAPH_STORAGE_KEY, String(next));
+  }
+
+  setOutlineOpen(open: boolean) {
+    this.outlineOpen.set(open);
+    this.persist(this.OUTLINE_STORAGE_KEY, String(open));
+  }
+
+  toggleOutlineOpen() {
+    this.setOutlineOpen(!this.outlineOpen());
+  }
+
+  toggleAutoPairBrackets() {
+    const next = !this.autoPairBrackets();
+    this.autoPairBrackets.set(next);
+    this.persist(this.AUTOPAIR_BRACKETS_KEY, String(next));
+  }
+
+  toggleAutoPairMarkdown() {
+    const next = !this.autoPairMarkdown();
+    this.autoPairMarkdown.set(next);
+    this.persist(this.AUTOPAIR_MARKDOWN_KEY, String(next));
+  }
+
+  toggleSyncSplitScroll() {
+    const next = !this.syncSplitScroll();
+    this.syncSplitScroll.set(next);
+    this.persist(this.SYNC_SCROLL_KEY, String(next));
+  }
+
+  setEditorThemePreset(preset: EditorThemePreset) {
+    this.editorThemePreset.set(preset);
+    this.persist(this.THEME_PRESET_KEY, preset);
+  }
+
+  setCustomEditorCss(css: string) {
+    this.customEditorCss.set(css);
+    this.persist(this.CUSTOM_CSS_KEY, css);
+  }
+
   suppressSpeedBurst(durationMs = 400) {
     this.suppressBurstUntil = Date.now() + durationMs;
   }
 
-  /**
-   * Synchronize live character and word counts from plain text or HTML content.
-   */
   syncContent(contentOrPlainText: string, isHtml = true) {
     const plain = isHtml ? this.extractPlainText(contentOrPlainText) : (contentOrPlainText || '');
     const chars = plain.length;
     const charsNoSpaces = plain.replace(/\s+/g, '').length;
     const trimmed = plain.trim();
     const words = trimmed ? trimmed.split(/\s+/).length : 0;
+    const lines = trimmed ? plain.split('\n').filter(l => l.length > 0).length : 0;
+    const paragraphs = trimmed ? plain.split(/\n{1,}/).filter(l => l.trim().length > 0).length : 0;
 
     this.charCount.set(chars);
     this.charCountNoSpaces.set(charsNoSpaces);
     this.wordCount.set(words);
+    this.lineCount.set(Math.max(lines, trimmed ? 1 : 0));
+    this.paragraphCount.set(paragraphs);
 
     if (this.baselineWordCount === null) {
       this.baselineWordCount = words;
@@ -167,10 +284,6 @@ export class TypingAnalyticsService implements OnDestroy {
     this.netWordsDelta.set(Math.max(0, words - this.baselineWordCount));
   }
 
-  /**
-   * Call when switching chapters or resetting baseline so chapter-to-chapter switches
-   * update counts cleanly without distorting net words typed.
-   */
   syncChapterSwitch(htmlContent: string) {
     const plain = this.extractPlainText(htmlContent);
     const trimmed = plain.trim();
@@ -179,9 +292,6 @@ export class TypingAnalyticsService implements OnDestroy {
     this.syncContent(plain, false);
   }
 
-  /**
-   * Record a real keyboard interaction inside the editor.
-   */
   recordKeyDown(e: KeyboardEvent) {
     if (!e || e.isComposing) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -191,12 +301,8 @@ export class TypingAnalyticsService implements OnDestroy {
     if (!key) return;
 
     const isCorrection = key === 'Backspace' || key === 'Delete';
-    const isProductiveKey =
-      key.length === 1 || key === 'Enter' || key === ' ';
-
-    if (!isCorrection && !isProductiveKey) {
-      return;
-    }
+    const isProductiveKey = key.length === 1 || key === 'Enter' || key === ' ';
+    if (!isCorrection && !isProductiveKey) return;
 
     const now = Date.now();
     const prevAt = this.lastKeystrokeAt;
@@ -207,7 +313,6 @@ export class TypingAnalyticsService implements OnDestroy {
       if (delta <= this.IDLE_THRESHOLD_MS) {
         this.activeTypingMs.update(ms => ms + delta);
       } else {
-        // Seed new active burst with realistic baseline keystroke interval
         this.activeTypingMs.update(ms => ms + 320);
       }
     } else {
@@ -226,10 +331,6 @@ export class TypingAnalyticsService implements OnDestroy {
     this.scheduleIdleSettling();
   }
 
-  /**
-   * Direct helper for programmatic fallback/input events (e.g., mobile virtual keyboards
-   * where keydown may report 'Unidentified').
-   */
   recordInputDelta(addedChars: number, deletedChars: number) {
     if (Date.now() < this.suppressBurstUntil) return;
     if (addedChars <= 0 && deletedChars <= 0) return;

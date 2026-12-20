@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject, ViewChild, ElementRef, signal, computed, OnInit, effect } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, ViewChild, ElementRef, signal, computed, OnInit, OnDestroy, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatSidenavModule } from '@angular/material/sidenav';
@@ -92,7 +92,7 @@ declare global {
     '(window:resize)': 'handleViewportResize()'
   }
 })
-export class AppComponent implements OnInit {
+export class AppComponent implements OnInit, OnDestroy {
   blockService = inject(BlockService);
   importService = inject(ImportService);
   authService = inject(AuthService);
@@ -109,6 +109,7 @@ export class AppComponent implements OnInit {
   typingAnalytics = inject(TypingAnalyticsService);
 
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
+  @ViewChild('docTitleInput') docTitleInput?: ElementRef<HTMLInputElement>;
   @ViewChild(EditorComponent) editorComponent!: EditorComponent;
 
   viewportWidth = signal<number>(typeof window !== 'undefined' ? window.innerWidth : 1440);
@@ -121,6 +122,15 @@ export class AppComponent implements OnInit {
   isDraggingFile = signal(false);
   private fileDragDepth = 0;
   importStatusMessage = signal<string | null>(null);
+
+  // Inline Top Bar Document Title Editing State
+  isEditingDocTitle = signal(false);
+  docTitleDraft = signal('');
+
+  // Single Adaptive Mobile Bottom Bar State
+  isMobileEditing = signal(false);
+  keyboardInsetBottom = signal(0);
+  private boundVvUpdate = () => this.syncKeyboardInset();
 
   /**
    * Symmetrical Orientation Drawer Layout Rules:
@@ -194,6 +204,11 @@ export class AppComponent implements OnInit {
   ngOnInit() {
     if (typeof window === 'undefined') return;
     this.viewportWidth.set(window.innerWidth);
+    this.syncKeyboardInset();
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', this.boundVvUpdate);
+      window.visualViewport.addEventListener('scroll', this.boundVvUpdate);
+    }
 
     const params = new URLSearchParams(window.location.search);
     const action = params.get('action');
@@ -239,6 +254,13 @@ export class AppComponent implements OnInit {
           this.pendingLaunchFiles.push(...files);
         }
       });
+    }
+  }
+
+  ngOnDestroy() {
+    if (typeof window !== 'undefined' && window.visualViewport) {
+      window.visualViewport.removeEventListener('resize', this.boundVvUpdate);
+      window.visualViewport.removeEventListener('scroll', this.boundVvUpdate);
     }
   }
 
@@ -765,5 +787,70 @@ export class AppComponent implements OnInit {
 
   toggleFocusMode() {
     this.isFocusMode.update(v => !v);
+  }
+
+  // Inline Document Title Editing (Single Source in Top Bar)
+  startDocTitleEdit() {
+    this.docTitleDraft.set(this.blockService.docTitle() || '');
+    this.isEditingDocTitle.set(true);
+    setTimeout(() => {
+      const el = this.docTitleInput?.nativeElement;
+      if (el) {
+        el.focus();
+        el.select();
+      }
+    }, 0);
+  }
+
+  commitDocTitleEdit() {
+    if (!this.isEditingDocTitle()) return;
+    const next = this.docTitleDraft().trim();
+    if (next) {
+      this.blockService.updateTitle(next);
+    }
+    this.isEditingDocTitle.set(false);
+  }
+
+  cancelDocTitleEdit() {
+    this.isEditingDocTitle.set(false);
+  }
+
+  // Single Adaptive Mobile Bottom Bar Helpers
+  handleMobileEditingChange(active: boolean) {
+    this.isMobileEditing.set(active);
+    this.syncKeyboardInset();
+  }
+
+  enterMobileWrite() {
+    this.isMobileEditing.set(true);
+    this.editorComponent?.enterMobileEditMode();
+    this.syncKeyboardInset();
+  }
+
+  exitMobileWrite() {
+    this.isMobileEditing.set(false);
+    this.editorComponent?.exitMobileEditMode();
+  }
+
+  mobileExec(cmd: string, val = '') {
+    this.editorComponent?.exec(cmd, val);
+  }
+
+  mobileInsertSheet() {
+    this.editorComponent?.openInsertSheet();
+  }
+
+  mobileCycleMode() {
+    this.typingAnalytics.cycleMobileMode();
+  }
+
+  private syncKeyboardInset() {
+    if (typeof window === 'undefined' || !window.visualViewport) {
+      this.keyboardInsetBottom.set(0);
+      return;
+    }
+    const vv = window.visualViewport;
+    const inset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    this.keyboardInsetBottom.set(inset > 80 ? inset : 0);
   }
 }

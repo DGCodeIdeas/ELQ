@@ -340,7 +340,7 @@ import {
                 <div class="met-section-title">
                   <mat-icon fontSet="material-symbols-rounded">speed</mat-icon>
                   <span>Live Typing Telemetry</span>
-                  <span class="met-tag m3-tone--accent">{{ typingAnalytics.editorViewMode() === 'studio' ? 'Studio Mode' : 'Prose Mode' }}</span>
+                  <span class="met-tag m3-tone--accent">{{ typingAnalytics.editorModeLabel() }} Mode</span>
                 </div>
                 <p class="m3-dialog-subtitle" style="margin-top: 2px;">
                   Real-time WPM cadence, character density, and keystroke accuracy synced with the editor
@@ -360,9 +360,9 @@ import {
               </app-ui-container>
 
               <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">
-                <span class="met-stat-label">Characters</span>
+                <span class="met-stat-label">Characters & Lines</span>
                 <span class="met-stat-val eloqui-tabular">{{ typingAnalytics.charCount() | number }}</span>
-                <span class="met-stat-sub">{{ typingAnalytics.charCountNoSpaces() | number }} without spaces</span>
+                <span class="met-stat-sub">{{ typingAnalytics.charCountNoSpaces() | number }} no spaces · {{ typingAnalytics.lineCount() }} lines · {{ typingAnalytics.readingMinutes() }}m read</span>
               </app-ui-container>
 
               <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">

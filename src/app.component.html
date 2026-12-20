@@ -201,16 +201,6 @@
                 <span class="drawer-tool-meta">Tokens</span>
               </button>
 
-              <button type="button" (click)="themeService.toggleTheme()" class="ds-focus-ring drawer-tool-btn">
-                <span class="drawer-tool-left">
-                  <mat-icon fontSet="material-symbols-rounded">
-                    {{ themeService.isDark() ? 'light_mode' : 'dark_mode' }}
-                  </mat-icon>
-                  <span>{{ themeService.isDark() ? 'Dark Mode' : 'Light Mode' }}</span>
-                </span>
-                <span class="drawer-tool-meta">{{ themeService.isDark() ? 'Dark' : 'Light' }}</span>
-              </button>
-
               <button type="button" (click)="openModal('models')" class="ds-focus-ring drawer-tool-btn">
                 <span class="drawer-tool-left">
                   <mat-icon fontSet="material-symbols-rounded">smart_toy</mat-icon>
@@ -243,28 +233,12 @@
                 <span class="drawer-tool-meta">Sync</span>
               </button>
 
-              <button type="button" (click)="openModal('font')" class="ds-focus-ring drawer-tool-btn">
-                <span class="drawer-tool-left">
-                  <mat-icon fontSet="material-symbols-rounded">text_fields</mat-icon>
-                  <span>Typography & Fonts</span>
-                </span>
-                <span class="drawer-tool-meta">{{ fontService.activeBodyFont().name }}</span>
-              </button>
-
               <button type="button" (click)="openModal('offline')" class="ds-focus-ring drawer-tool-btn">
                 <span class="drawer-tool-left">
                   <mat-icon fontSet="material-symbols-rounded">offline_bolt</mat-icon>
                   <span>Offline Mode & PWA</span>
                 </span>
                 <span class="drawer-tool-meta">{{ offlineService.isOffline() ? 'Offline' : 'Online' }}</span>
-              </button>
-
-              <button type="button" (click)="openModal('metrics')" class="ds-focus-ring drawer-tool-btn">
-                <span class="drawer-tool-left">
-                  <mat-icon fontSet="material-symbols-rounded">analytics</mat-icon>
-                  <span>Writing Metrics</span>
-                </span>
-                <span class="drawer-tool-meta">{{ blockService.wordCount() }}w</span>
               </button>
             </div>
           </section>
@@ -327,22 +301,10 @@
             }
           </app-ui-button>
 
-          <div class="drawer-actions-grid">
-            <app-ui-button variant="secondary" size="sm" [fullWidth]="true" (click)="triggerImport()">
-              <mat-icon fontSet="material-symbols-rounded">upload_file</mat-icon>
-              <span>Import</span>
-            </app-ui-button>
-            <app-ui-button
-              variant="primary"
-              size="sm"
-              [fullWidth]="true"
-              title="Export manuscript (Ctrl+E)"
-              (click)="openModal('export')"
-            >
-              <mat-icon fontSet="material-symbols-rounded">download</mat-icon>
-              <span>Export</span>
-            </app-ui-button>
-          </div>
+          <app-ui-button variant="secondary" size="sm" [fullWidth]="true" (click)="triggerImport()">
+            <mat-icon fontSet="material-symbols-rounded">upload_file</mat-icon>
+            <span>Import Manuscript</span>
+          </app-ui-button>
         </div>
       </div>
     </mat-sidenav>
@@ -379,14 +341,31 @@
               </mat-icon>
             </button>
 
-            <div
-              class="m3-breadcrumb"
-              [title]="(blockService.docTitle() || 'Untitled') + ' / ' + (blockService.activeChapterTitle() || 'Chapter')"
-            >
-              <span class="m3-breadcrumb-doc">{{ blockService.docTitle() || 'Untitled' }}</span>
-              <span class="m3-breadcrumb-sep">/</span>
-              <span class="m3-breadcrumb-ch">{{ blockService.activeChapterTitle() || 'Chapter' }}</span>
-            </div>
+            @if (isEditingDocTitle()) {
+              <input
+                #docTitleInput
+                type="text"
+                class="m3-doc-title-input"
+                [ngModel]="docTitleDraft()"
+                (ngModelChange)="docTitleDraft.set($event)"
+                (blur)="commitDocTitleEdit()"
+                (keydown.enter)="commitDocTitleEdit()"
+                (keydown.escape)="cancelDocTitleEdit()"
+                placeholder="Untitled Document"
+                aria-label="Document Title"
+              />
+            } @else {
+              <button
+                type="button"
+                class="ds-focus-ring m3-doc-title-btn"
+                (click)="startDocTitleEdit()"
+                [title]="(blockService.docTitle() || 'Untitled Document') + ' — Click to rename'"
+                aria-label="Rename document"
+              >
+                <span class="m3-doc-title-text">{{ blockService.docTitle() || 'Untitled Document' }}</span>
+                <mat-icon fontSet="material-symbols-rounded" class="m3-doc-title-edit-icon">edit</mat-icon>
+              </button>
+            }
 
             <span
               class="m3-quiet-status"
@@ -403,43 +382,6 @@
                 <span class="m3-xl-only">Saved</span>
               }
             </span>
-
-            <button
-              type="button"
-              (click)="openModal('offline')"
-              class="ds-focus-ring m3-quiet-status--btn m3-desktop-only eloqui-mono"
-              title="Offline & PWA Studio (Ctrl+Shift+O)"
-            >
-              {{ offlineService.isOffline() ? 'Offline' : 'Online' }}
-            </button>
-          </div>
-
-          <!-- Zone 2: Metrics & Zen Focus (Wide Desktop) -->
-          <div class="m3-topbar-center">
-            <button
-              type="button"
-              (click)="openModal('metrics')"
-              class="ds-focus-ring m3-quiet-status--btn eloqui-tabular"
-              title="Writing Progress, Live WPM & Readability"
-            >
-              <span>{{ blockService.wordCount() | number }} words</span>
-              @if (typingAnalytics.currentWpm() > 0) {
-                <span> · {{ typingAnalytics.currentWpm() }} wpm</span>
-              }
-              @if (blockService.activeChapterReadability().wordCount > 5) {
-                <span> · Gr {{ blockService.activeChapterReadability().fleschKincaidGradeLevel }}</span>
-              }
-            </button>
-
-            <button
-              type="button"
-              (click)="toggleFocusMode()"
-              class="ds-focus-ring m3-topbar-btn"
-              title="Zen Writing Mode (Ctrl+Shift+Z)"
-            >
-              <mat-icon fontSet="material-symbols-rounded">center_focus_strong</mat-icon>
-              <span>Focus</span>
-            </button>
           </div>
 
           <!-- Zone 3: Quick Actions, M3 Tools Menu, Theme, Account & AI Toggle -->
@@ -580,44 +522,191 @@
       <main class="app-main-canvas custom-scrollbar">
         <app-editor
           (focusModeChange)="handleFocusMode($event)"
+          (mobileEditingChange)="handleMobileEditingChange($event)"
           (requestExport)="openModal('export')"
           (requestFontPicker)="openModal('font')"
           (requestMetrics)="openModal('metrics')"
         ></app-editor>
       </main>
 
-      <!-- Mobile Bottom Navigation Bar: follows locked/effective Portrait mode and hides in Landscape -->
+      <!-- Single Adaptive Mobile Bottom Bar: Browsing Nav ↔ visualViewport-aware Formatting Dock -->
       @if (!isFocusMode() && orientationService.shouldShowMobileNav()) {
-        <nav class="m3-mobile-nav pwa-safe-bottom" aria-label="Workspace actions">
-          <button type="button" (click)="toggleLeftSidebar()" class="ds-focus-ring m3-mobile-nav-btn">
-            <mat-icon fontSet="material-symbols-rounded">menu_book</mat-icon>
-            <span>Library</span>
-          </button>
+        <nav
+          class="adaptive-mobile-bar pwa-safe-bottom"
+          [class.adaptive-mobile-bar--editing]="isMobileEditing()"
+          [style.bottom.px]="keyboardInsetBottom()"
+          [attr.aria-label]="isMobileEditing() ? 'Formatting dock' : 'Workspace navigation'"
+        >
+          @if (!isMobileEditing()) {
+            <button type="button" (click)="toggleLeftSidebar()" class="ds-focus-ring adaptive-nav-btn">
+              <mat-icon fontSet="material-symbols-rounded">menu_book</mat-icon>
+              <span>Library</span>
+            </button>
 
-          <button type="button" (click)="undo()" class="ds-focus-ring m3-mobile-nav-btn">
-            <mat-icon fontSet="material-symbols-rounded">undo</mat-icon>
-            <span>Undo</span>
-          </button>
+            <button type="button" (click)="enterMobileWrite()" class="ds-focus-ring adaptive-nav-write-btn">
+              <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
+              <span>Write</span>
+            </button>
 
-          <button type="button" (click)="openInlineAi()" class="ds-focus-ring m3-mobile-assist-btn">
-            <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
-            <span>AI Assist</span>
-          </button>
+            <button type="button" (click)="openModal('history')" class="ds-focus-ring adaptive-nav-btn">
+              <mat-icon fontSet="material-symbols-rounded">history</mat-icon>
+              <span>History</span>
+            </button>
 
-          <button type="button" (click)="openModal('history')" class="ds-focus-ring m3-mobile-nav-btn">
-            <mat-icon fontSet="material-symbols-rounded">history</mat-icon>
-            <span>History</span>
-          </button>
+            <button
+              type="button"
+              (click)="toggleRightSidebar()"
+              class="ds-focus-ring adaptive-nav-btn"
+              [class.adaptive-nav-btn--active]="rightDrawerOpened()"
+            >
+              <mat-icon fontSet="material-symbols-rounded">chat</mat-icon>
+              <span>AI Chat</span>
+            </button>
+          } @else {
+            <div class="adaptive-dock-scroll" role="toolbar" aria-label="Markdown formatting tools">
+              <button
+                type="button"
+                class="ds-focus-ring adaptive-dock-btn adaptive-dock-btn--insert"
+                (mousedown)="$event.preventDefault()"
+                (click)="mobileInsertSheet()"
+                title="Insert block"
+                aria-label="Insert block"
+              >
+                <mat-icon fontSet="material-symbols-rounded">add</mat-icon>
+              </button>
 
-          <button
-            type="button"
-            (click)="toggleRightSidebar()"
-            class="ds-focus-ring m3-mobile-nav-btn"
-            [class.m3-mobile-nav-btn--active]="rightDrawerOpened()"
-          >
-            <mat-icon fontSet="material-symbols-rounded">chat</mat-icon>
-            <span>AI Chat</span>
-          </button>
+              <button
+                type="button"
+                class="ds-focus-ring adaptive-dock-btn"
+                (mousedown)="$event.preventDefault()"
+                (click)="undo()"
+                title="Undo"
+                aria-label="Undo"
+              >
+                <mat-icon fontSet="material-symbols-rounded">undo</mat-icon>
+              </button>
+
+              <button
+                type="button"
+                class="ds-focus-ring adaptive-dock-btn"
+                (mousedown)="$event.preventDefault()"
+                (click)="redo()"
+                title="Redo"
+                aria-label="Redo"
+              >
+                <mat-icon fontSet="material-symbols-rounded">redo</mat-icon>
+              </button>
+
+              <button
+                type="button"
+                class="ds-focus-ring adaptive-dock-btn adaptive-dock-btn--text"
+                (mousedown)="$event.preventDefault()"
+                (click)="mobileExec('formatBlock', 'h2')"
+                title="Heading 2"
+                aria-label="Heading 2"
+              >
+                H2
+              </button>
+
+              <button
+                type="button"
+                class="ds-focus-ring adaptive-dock-btn"
+                (mousedown)="$event.preventDefault()"
+                (click)="mobileExec('bold')"
+                title="Bold"
+                aria-label="Bold"
+              >
+                <mat-icon fontSet="material-symbols-rounded">format_bold</mat-icon>
+              </button>
+
+              <button
+                type="button"
+                class="ds-focus-ring adaptive-dock-btn"
+                (mousedown)="$event.preventDefault()"
+                (click)="mobileExec('italic')"
+                title="Italic"
+                aria-label="Italic"
+              >
+                <mat-icon fontSet="material-symbols-rounded">format_italic</mat-icon>
+              </button>
+
+              <button
+                type="button"
+                class="ds-focus-ring adaptive-dock-btn"
+                (mousedown)="$event.preventDefault()"
+                (click)="mobileExec('strikeThrough')"
+                title="Strikethrough"
+                aria-label="Strikethrough"
+              >
+                <mat-icon fontSet="material-symbols-rounded">strikethrough_s</mat-icon>
+              </button>
+
+              <button
+                type="button"
+                class="ds-focus-ring adaptive-dock-btn"
+                (mousedown)="$event.preventDefault()"
+                (click)="mobileExec('inlineCode')"
+                title="Inline code"
+                aria-label="Inline code"
+              >
+                <mat-icon fontSet="material-symbols-rounded">code</mat-icon>
+              </button>
+
+              <button
+                type="button"
+                class="ds-focus-ring adaptive-dock-btn"
+                (mousedown)="$event.preventDefault()"
+                (click)="mobileExec('checklist')"
+                title="Task checklist"
+                aria-label="Task checklist"
+              >
+                <mat-icon fontSet="material-symbols-rounded">check_box</mat-icon>
+              </button>
+
+              <button
+                type="button"
+                class="ds-focus-ring adaptive-dock-btn"
+                (mousedown)="$event.preventDefault()"
+                (click)="mobileExec('table')"
+                title="Insert table"
+                aria-label="Insert table"
+              >
+                <mat-icon fontSet="material-symbols-rounded">table_chart</mat-icon>
+              </button>
+
+              <button
+                type="button"
+                class="ds-focus-ring adaptive-dock-btn adaptive-dock-btn--text"
+                (mousedown)="$event.preventDefault()"
+                (click)="mobileCycleMode()"
+                [title]="'Switch between Write and Markdown Source'"
+                aria-label="Switch editor mode"
+              >
+                {{ typingAnalytics.editorViewMode() === 'source' ? 'MD' : 'Rich' }}
+              </button>
+
+              <button
+                type="button"
+                class="ds-focus-ring adaptive-dock-btn adaptive-dock-btn--ai"
+                (mousedown)="$event.preventDefault()"
+                (click)="openInlineAi()"
+                title="AI Assist"
+                aria-label="AI Assist"
+              >
+                <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              class="ds-focus-ring adaptive-dock-btn adaptive-dock-btn--done"
+              (mousedown)="$event.preventDefault()"
+              (click)="exitMobileWrite()"
+              aria-label="Finish editing"
+            >
+              Done
+            </button>
+          }
         </nav>
       }
     </mat-sidenav-content>
