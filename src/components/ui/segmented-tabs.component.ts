@@ -80,6 +80,27 @@ export interface UiSegmentedTab {
     .m3-seg-btn--active .m3-seg-count {
       color: var(--ds-accent-text);
     }
+    @media (max-width: 640px) {
+      .m3-seg-track--full {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      .m3-seg-track--full::-webkit-scrollbar {
+        display: none;
+      }
+      .m3-seg-btn--full {
+        flex: 0 0 auto;
+      }
+      .m3-seg-btn--md {
+        min-height: 44px;
+        padding: 0 14px;
+      }
+      .m3-seg-btn--sm {
+        min-height: 38px;
+        padding: 0 10px;
+      }
+    }
   `],
   template: `
     <div

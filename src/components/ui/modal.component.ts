@@ -172,6 +172,7 @@ export class ModalHeaderComponent {
       .m3-ui-mf {
         flex-direction: column;
         align-items: stretch;
+        padding-bottom: max(14px, env(safe-area-inset-bottom));
       }
       .m3-ui-mf-end {
         justify-content: flex-end;

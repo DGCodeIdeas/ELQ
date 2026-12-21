@@ -210,10 +210,12 @@ export class AiService {
     const customModel = this.modelService.customModels().find(m => m.id === modelId);
 
     const customKey = customModel?.apiKey || this.modelService.resolveVaultKeyForModel(modelId);
+    const customBaseUrl = this.modelService.resolveVaultEndpointForModel(modelId);
 
     return {
       modelId,
       customKey,
+      customBaseUrl,
       customModel: customModel ? {
         id: customModel.id,
         name: customModel.name,
@@ -359,6 +361,7 @@ export class AiService {
       isDocUncensored,
       modelId: modelPayload.modelId,
       customKey: modelPayload.customKey,
+      customBaseUrl: modelPayload.customBaseUrl,
       customModel: modelPayload.customModel
     }, 'AI generation');
     return data.text || '';
@@ -377,6 +380,7 @@ export class AiService {
         text,
         modelId: modelPayload.modelId,
         customKey: modelPayload.customKey,
+        customBaseUrl: modelPayload.customBaseUrl,
         customModel: modelPayload.customModel
       }, 'Linguix review');
 
@@ -415,6 +419,7 @@ export class AiService {
         mode: 'fast',
         modelId: modelPayload.modelId,
         customKey: modelPayload.customKey,
+        customBaseUrl: modelPayload.customBaseUrl,
         customModel: modelPayload.customModel
       }, 'Alternatives');
       const jsonMatch = data?.text?.match(/\[[\s\S]*\]/);
@@ -446,6 +451,7 @@ export class AiService {
       stream: false,
       modelId: modelPayload.modelId,
       customKey: modelPayload.customKey,
+      customBaseUrl: modelPayload.customBaseUrl,
       customModel: modelPayload.customModel
     }, 'AI chat');
     return data.text || '';
@@ -477,6 +483,7 @@ export class AiService {
           stream: true,
           modelId: modelPayload.modelId,
           customKey: modelPayload.customKey,
+          customBaseUrl: modelPayload.customBaseUrl,
           customModel: modelPayload.customModel
         })
       });
@@ -587,6 +594,7 @@ export class AiService {
       isDocUncensored: params.isDocUncensored,
       modelId: modelPayload.modelId,
       customKey: modelPayload.customKey,
+      customBaseUrl: modelPayload.customBaseUrl,
       customModel: modelPayload.customModel
     }, 'Paraphrase');
 
@@ -646,6 +654,7 @@ export class AiService {
         isUncensored: req.isUncensored,
         modelId: modelPayload.modelId,
         customKey: modelPayload.customKey,
+        customBaseUrl: modelPayload.customBaseUrl,
         customModel: modelPayload.customModel
       }, 'AI Content Assist');
       return data;

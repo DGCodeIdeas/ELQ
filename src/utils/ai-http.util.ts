@@ -110,10 +110,14 @@ export function resolveBrowserCorsTarget(
 
   if (!effectiveKey) return null;
 
+  if (lower.startsWith('arena:') || lower.startsWith('github:')) {
+    return null;
+  }
+
   if (
     lower.startsWith('groq:') ||
     lower.includes('groq') ||
-    ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'qwen/qwen3-32b'].includes(lower)
+    ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'].includes(lower)
   ) {
     return {
       providerLabel: 'Groq Cloud',
@@ -153,9 +157,11 @@ export function resolveBrowserCorsTarget(
       apiKey: effectiveKey,
       modelName: lower.startsWith('cerebras:')
         ? effectiveId.slice(9)
-        : lower.includes('70b')
-          ? 'llama-3.3-70b'
-          : 'llama3.1-8b',
+        : lower.includes('qwen')
+          ? 'qwen-3.8-27b'
+          : lower.includes('inkling')
+            ? 'inkling-2-small'
+            : 'gpt-oss-120b',
     };
   }
   if (

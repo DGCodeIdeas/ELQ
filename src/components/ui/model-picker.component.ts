@@ -165,6 +165,32 @@ import { ModelService } from '../../services/model.service';
       font-weight: 600;
       cursor: pointer;
     }
+    @media (max-width: 640px) {
+      .mp-wrap {
+        min-height: 44px;
+        width: 100%;
+        justify-content: space-between;
+      }
+      .mp-select {
+        font-size: 16px;
+        max-width: 100%;
+        flex: 1 1 auto;
+        min-height: 36px;
+      }
+      .mp-any-btn {
+        min-height: 36px;
+        padding: 0 10px;
+      }
+      .mp-field {
+        font-size: 16px;
+        min-height: 44px;
+      }
+      .mp-btn-apply,
+      .mp-btn-cancel {
+        min-height: 44px;
+        padding: 0 16px;
+      }
+    }
   `],
   template: `
     <div class="mp-wrap" [class.mp-wrap--compact]="compact()">
@@ -182,18 +208,22 @@ import { ModelService } from '../../services/model.service';
         @if (!isKnownModelId()) {
           <option [value]="modelId()">{{ modelId() }} (Custom ID)</option>
         }
-        <optgroup label="Free Tier Models">
-          @for (m of freeTextModels(); track m.id) {
-            <option [value]="m.id">{{ m.name }} · {{ m.provider }}</option>
-          }
-        </optgroup>
-        <optgroup label="Paid Tier Models">
-          @for (m of paidTextModels(); track m.id) {
-            <option [value]="m.id">{{ m.name }}</option>
-          }
-        </optgroup>
+        @for (group of freeGroupedOptions(); track group.key) {
+          <optgroup [label]="'Free · ' + group.label">
+            @for (m of group.items; track m.id) {
+              <option [value]="m.id">{{ m.name }} · {{ modelService.groupingMode() === 'creator' ? m.apiHostLabel : m.creator }}</option>
+            }
+          </optgroup>
+        }
+        @for (group of paidGroupedOptions(); track group.key) {
+          <optgroup [label]="'BYOK · ' + group.label">
+            @for (m of group.items; track m.id) {
+              <option [value]="m.id">{{ m.name }} · {{ modelService.groupingMode() === 'creator' ? m.apiHostLabel : m.creator }}</option>
+            }
+          </optgroup>
+        }
         @if (modelService.customModels().length > 0) {
-          <optgroup label="Custom & User-Added Models">
+          <optgroup label="Custom & Local">
             @for (cm of modelService.customModels(); track cm.id) {
               <option [value]="cm.id">{{ cm.name }}</option>
             }
@@ -237,9 +267,9 @@ import { ModelService } from '../../services/model.service';
         <select [(ngModel)]="customProvider" class="mp-field" aria-label="Model provider">
           <option value="auto">Auto / Direct ID (Gemini or org/model)</option>
           <option value="gemini">Google AI Studio (Gemini ID)</option>
+          <option value="arena">Arena AI · Paid BYOK (arena:...)</option>
           <option value="openrouter">OpenRouter (any org/model)</option>
           <option value="groq">Groq Cloud (groq:...)</option>
-          <option value="github">GitHub Models (github:...)</option>
           <option value="huggingface">Hugging Face Router (hf:...)</option>
           <option value="mistral">Mistral La Plateforme (mistral-api:...)</option>
           <option value="cohere">Cohere Trial (cohere:...)</option>
@@ -297,11 +327,19 @@ export class ModelPickerComponent {
   customModelInput = '';
 
   readonly freeTextModels = computed(() =>
-    this.modelService.freeModels.filter(m => m.modality === 'text')
+    this.modelService.freeCatalog().filter(m => m.modality === 'text')
   );
 
   readonly paidTextModels = computed(() =>
-    this.modelService.paidModels.filter(m => m.modality === 'text')
+    this.modelService.paidCatalog().filter(m => m.modality === 'text')
+  );
+
+  readonly freeGroupedOptions = computed(() =>
+    this.modelService.groupModelsBy(this.freeTextModels(), this.modelService.groupingMode())
+  );
+
+  readonly paidGroupedOptions = computed(() =>
+    this.modelService.groupModelsBy(this.paidTextModels(), this.modelService.groupingMode())
   );
 
   readonly isKnownModelId = computed(() => {
@@ -316,17 +354,17 @@ export class ModelPickerComponent {
 
   placeholderForProvider(): string {
     switch (this.customProvider) {
-      case 'gemini': return 'e.g. gemini-2.5-flash or gemini-3.8-flash';
-      case 'openrouter': return 'e.g. anthropic/claude-3.7-sonnet';
-      case 'groq': return 'e.g. llama-3.3-70b-versatile';
-      case 'github': return 'e.g. gpt-4o or DeepSeek-R1';
-      case 'huggingface': return 'e.g. Qwen/Qwen2.5-72B-Instruct';
-      case 'mistral': return 'e.g. mistral-large-latest';
+      case 'gemini': return 'e.g. gemini-4-hydrogen or gemini-helium';
+      case 'arena': return 'e.g. arena-auto or claude-opus-5.5';
+      case 'openrouter': return 'e.g. google/gemma-4-31b-it:free';
+      case 'groq': return 'e.g. openai/gpt-oss-120b';
+      case 'huggingface': return 'e.g. mistralai/Mistral-Small-24B-Instruct-2501';
+      case 'mistral': return 'e.g. mistral-small-latest';
       case 'cohere': return 'e.g. command-a-03-2025';
-      case 'cerebras': return 'e.g. llama-3.3-70b';
-      case 'together': return 'e.g. meta-llama/Llama-3.3-70B-Instruct-Turbo';
+      case 'cerebras': return 'e.g. gpt-oss-120b';
+      case 'together': return 'e.g. meta-llama/Llama-3.3-70B-Instruct-Turbo-Free';
       case 'pollinations': return 'e.g. deepseek or openai-fast';
-      default: return 'e.g. gemini-2.5-flash or openai/gpt-4o';
+      default: return 'e.g. gemini-4-hydrogen or arena:gpt-5';
     }
   }
 

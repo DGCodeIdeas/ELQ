@@ -118,6 +118,21 @@ export type UiInputSize = 'sm' | 'md' | 'lg';
       height: 16px;
       line-height: 16px;
     }
+    @media (max-width: 640px) {
+      .m3-in-sm,
+      .m3-in-md,
+      .m3-in-lg {
+        min-height: 44px;
+        height: 44px;
+      }
+      .m3-in-field {
+        font-size: 16px;
+      }
+      .m3-in-action-btn {
+        min-width: 36px;
+        min-height: 36px;
+      }
+    }
   `],
   template: `
     <div [class]="wrapperClasses()">

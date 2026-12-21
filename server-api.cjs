@@ -84,16 +84,12 @@ const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
 
 const ACTIVE_GEMINI_TEXT_MODELS = new Set([
   'gemini-4-hydrogen',
-  'gemini-3.8-flash',
-  'gemini-3.7-flash',
-  'gemini-3.6-flash',
-  'gemini-3.5-flash',
+  'gemini-helium',
   'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite',
-  'gemini-2.5-flash',
   'gemini-4-neon',
   'gemini-4-carbon',
-  'gemini-4-argon'
+  'gemini-4-argon',
+  'gemini-decision-2'
 ]);
 
 const PAID_GEMINI_MODELS = new Set([
@@ -101,11 +97,12 @@ const PAID_GEMINI_MODELS = new Set([
   'gemini-4-carbon',
   'gemini-4-argon',
   'gemini-3.1-flash-lite-image',
-  'gemini-nano-banana-2.1',
+  'gemini-nano-banana-3',
   'gemini-3-pro-image',
   'gemini-omni-1.2-flash',
+  'lyria-4',
+  'lyria-3.5',
   'lyria-3-clip-preview',
-  'lyria-3-pro-preview',
   'genie-4'
 ]);
 
@@ -163,11 +160,19 @@ function resolveGeminiModel(modelId) {
     normalized === 'gemini-3.8-flash-lite-tts' ||
     normalized === 'gemini-3.8-flash-tts' ||
     normalized === 'gemini-3.5-transcribe' ||
+    normalized === 'gemini-3.5-transcribe-live' ||
+    normalized === 'gemini-4-live' ||
+    normalized === 'gemini-4-live-translate' ||
     normalized === 'gemini-embedding-2' ||
+    normalized === 'gemini-decision-2' ||
     normalized === 'gemini-3.1-flash-lite-image' ||
-    normalized === 'gemini-nano-banana-2.1' ||
+    normalized === 'gemini-nano-banana-3' ||
     normalized === 'gemini-3-pro-image' ||
-    normalized === 'gemini-omni-1.2-flash'
+    normalized === 'gemini-omni-1.2-flash' ||
+    normalized === 'lyria-4' ||
+    normalized === 'lyria-3.5' ||
+    normalized === 'lyria-3-clip-preview' ||
+    normalized === 'genie-4'
   ) {
     return normalized;
   }
@@ -184,29 +189,141 @@ function resolveGeminiModel(modelId) {
   if (normalized.includes('4-carbon')) return 'gemini-4-carbon';
   if (normalized.includes('4-argon')) return 'gemini-4-argon';
   if (normalized.includes('4-hydrogen') || normalized.includes('hydrogen')) return 'gemini-4-hydrogen';
+  if (normalized.includes('helium')) return 'gemini-helium';
   if (normalized.includes('3.8-flash-tts') && !normalized.includes('lite')) return 'gemini-3.8-flash-tts';
   if (normalized.includes('3.8-flash-lite-tts') || normalized.includes('tts')) return 'gemini-3.8-flash-lite-tts';
+  if (normalized.includes('3.5-transcribe-live')) return 'gemini-3.5-transcribe-live';
   if (normalized.includes('3.5-transcribe') || normalized.includes('transcribe')) return 'gemini-3.5-transcribe';
   if (normalized.includes('embedding')) return 'gemini-embedding-2';
-  if (normalized.includes('3.8-flash')) return 'gemini-3.8-flash';
-  if (normalized.includes('3.7-flash')) return 'gemini-3.7-flash';
-  if (normalized.includes('3.6-flash')) return 'gemini-3.6-flash';
+  if (normalized.includes('decision-2')) return 'gemini-decision-2';
   if (normalized.includes('3.5-flash-lite')) return 'gemini-3.5-flash-lite';
-  if (normalized.includes('3.5-flash')) return 'gemini-3.5-flash';
-  if (normalized.includes('2.5-pro')) return 'gemini-2.5-pro';
-  if (normalized.includes('2.5-flash')) return 'gemini-2.5-flash';
-  if (normalized.includes('flash-lite') || normalized.includes('3.1')) return 'gemini-3.1-flash-lite';
   return DEFAULT_GEMINI_MODEL;
 }
 
 const NON_GEMINI_EXACT_SLUGS = new Set([
   'llama-3.3-70b-versatile',
   'llama-3.1-8b-instant',
+  'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
+  'qwen/qwen3.8-27b',
+  'whisper-large-v3-turbo',
   'deepseek-r1-distill-llama-70b',
   'qwen-2.5-32b',
   'mixtral-8x7b-32768',
-  'gemma2-9b-it'
+  'gemma2-9b-it',
+  'arena-auto'
 ]);
+
+function isBlockedIpOrHostname(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (
+    host === 'localhost' ||
+    host === 'metadata.google.internal' ||
+    host === 'metadata' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    return true;
+  }
+  // IPv4 literals
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const a = Number(ipv4[1]);
+    const b = Number(ipv4[2]);
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+  }
+  // IPv6 literals (loopback, unspecified, unique local, link-local, mapped IPv4)
+  if (host.includes(':')) {
+    if (
+      host === '::' ||
+      host === '::1' ||
+      host.startsWith('fc') ||
+      host.startsWith('fd') ||
+      host.startsWith('fe8') ||
+      host.startsWith('fe9') ||
+      host.startsWith('fea') ||
+      host.startsWith('feb') ||
+      host.startsWith('::ffff:')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function validateExternalHttpsBaseUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) {
+    throw Object.assign(new Error('Endpoint URL is empty.'), { status: 400 });
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw Object.assign(new Error('Invalid endpoint URL format.'), { status: 400 });
+  }
+  if (parsed.protocol !== 'https:') {
+    throw Object.assign(new Error('Only HTTPS external endpoint URLs are allowed.'), { status: 400 });
+  }
+  if (parsed.username || parsed.password) {
+    throw Object.assign(new Error('Credentials embedded in endpoint URLs are not permitted.'), { status: 400 });
+  }
+  if (isBlockedIpOrHostname(parsed.hostname)) {
+    throw Object.assign(new Error('Private, loopback, or internal endpoint addresses are blocked.'), { status: 400 });
+  }
+  return parsed.toString().replace(/\/+$/, '');
+}
+
+function parseRetryAfterSec(headerValue) {
+  if (!headerValue) return undefined;
+  const raw = String(headerValue).trim();
+  const asNum = Number(raw);
+  if (Number.isFinite(asNum) && asNum > 0) {
+    return Math.min(3600, Math.ceil(asNum));
+  }
+  const asDate = Date.parse(raw);
+  if (!Number.isNaN(asDate)) {
+    const diffSec = Math.ceil((asDate - Date.now()) / 1000);
+    if (diffSec > 0) return Math.min(3600, diffSec);
+  }
+  return undefined;
+}
+
+function inferCreatorFromSlug(slug, ownedBy) {
+  const combined = `${ownedBy || ''} ${slug || ''}`.toLowerCase();
+  if (combined.includes('arena-auto') || combined.includes('arena-router')) return 'Arena Router';
+  if (combined.includes('google') || combined.includes('gemini') || combined.includes('gemma')) return 'Google';
+  if (combined.includes('anthropic') || combined.includes('claude')) return 'Anthropic';
+  if (combined.includes('openai') || combined.includes('gpt-') || combined.includes('o1-') || combined.includes('o3-') || combined.includes('o4-') || combined.includes('whisper')) return 'OpenAI';
+  if (combined.includes('meta') || combined.includes('llama') || combined.includes('muse-')) return 'Meta';
+  if (combined.includes('mistral') || combined.includes('codestral') || combined.includes('pixtral')) return 'Mistral';
+  if (combined.includes('deepseek')) return 'DeepSeek';
+  if (combined.includes('qwen') || combined.includes('alibaba')) return 'Alibaba / Qwen';
+  if (combined.includes('nvidia') || combined.includes('nemotron')) return 'NVIDIA';
+  if (combined.includes('cohere') || combined.includes('command-')) return 'Cohere';
+  if (combined.includes('x-ai') || combined.includes('xai') || combined.includes('grok')) return 'xAI';
+  if (combined.includes('moonshot') || combined.includes('kimi')) return 'Moonshot';
+  if (combined.includes('microsoft') || combined.includes('phi-')) return 'Microsoft';
+  if (combined.includes('inkling') || combined.includes('cerebras')) return 'Cerebras';
+  if (combined.includes('z-ai') || combined.includes('glm-')) return 'Zhipu AI';
+  if (ownedBy && String(ownedBy).trim() && !/^(system|openai|custom)$/i.test(String(ownedBy).trim())) {
+    const clean = String(ownedBy).trim();
+    return clean.charAt(0).toUpperCase() + clean.slice(1);
+  }
+  const slashIdx = String(slug || '').indexOf('/');
+  if (slashIdx > 0) {
+    const prefix = String(slug).slice(0, slashIdx).trim();
+    if (prefix) return prefix.charAt(0).toUpperCase() + prefix.slice(1);
+  }
+  return 'Other';
+}
 
 function isGeminiTarget(modelId, customModel) {
   if (customModel && customModel.endpointUrl && String(customModel.endpointUrl).trim()) {
@@ -217,6 +334,7 @@ function isGeminiTarget(modelId, customModel) {
   if (!lower) return true;
   if (
     lower.startsWith('pollinations-') ||
+    lower.startsWith('arena:') ||
     lower.startsWith('openrouter:') ||
     lower.startsWith('openrouter/') ||
     lower.startsWith('groq:') ||
@@ -258,11 +376,8 @@ function extractSearchSourcesMarkdown(response) {
 
 const GEMINI_FAILOVER_ORDER = [
   'gemini-4-hydrogen',
-  'gemini-3.6-flash',
-  'gemini-2.5-flash',
-  'gemini-3.5-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite'
+  'gemini-helium',
+  'gemini-3.5-flash-lite'
 ];
 
 function formatAiError(err) {
@@ -530,7 +645,15 @@ async function callOpenAiCompatibleChat({
       ? rawContent.map(p => (typeof p === 'string' ? p : p?.text || '')).join('')
       : (rawContent || data.response || data.text || '');
     if (String(text).trim()) {
-      return { text: String(text), providerUsed: providerLabel, modelUsed: modelName };
+      const routingMode = resp.headers.get('x-arena-routing-mode') || undefined;
+      const rawModelReported = data.model ? String(data.model) : undefined;
+      return {
+        text: String(text),
+        providerUsed: providerLabel,
+        modelUsed: rawModelReported || modelName,
+        rawModelReported,
+        routingMode
+      };
     }
     throw new Error(`${providerLabel} returned an empty response.`);
   }
@@ -545,8 +668,11 @@ async function callOpenAiCompatibleChat({
       if (rawBody) errMsg = rawBody.slice(0, 220);
     }
   } catch {}
-  const err = new Error(`${providerLabel} error (HTTP ${resp.status}): ${errMsg}`);
+  const retryAfterSec = resp.status === 429 ? parseRetryAfterSec(resp.headers.get('retry-after')) : undefined;
+  const suffix = retryAfterSec ? ` (retry after ${retryAfterSec}s)` : '';
+  const err = new Error(`${providerLabel} error (HTTP ${resp.status}): ${errMsg}${suffix}`);
   err.status = resp.status;
+  if (retryAfterSec) err.retryAfterSec = retryAfterSec;
   throw err;
 }
 
@@ -559,6 +685,7 @@ async function executeUnifiedModelPrompt({
   maxTokens = 2048,
   isUncensored = false,
   customKey = '',
+  customBaseUrl = '',
   customModel = null,
   tools = undefined,
   allowPollinationsFallback = true,
@@ -687,10 +814,11 @@ async function executeUnifiedModelPrompt({
 
   // 3. Groq Cloud Free Tier
   const groqKnownModels = [
-    'llama-3.3-70b-versatile',
-    'llama-3.1-8b-instant',
     'openai/gpt-oss-120b',
     'openai/gpt-oss-20b',
+    'qwen/qwen3.8-27b',
+    'llama-3.3-70b-versatile',
+    'llama-3.1-8b-instant',
     'qwen/qwen3-32b',
     'moonshotai/kimi-k2-instruct',
     'deepseek-r1-distill-llama-70b',
@@ -701,7 +829,7 @@ async function executeUnifiedModelPrompt({
   if (normalizedId.startsWith('groq:') || normalizedId.includes('groq') || groqKnownModels.includes(normalizedId)) {
     const groqKey = (effectiveKey && effectiveKey.trim()) || process.env.GROQ_API_KEY;
     if (!groqKey) {
-      const err = new Error('Groq API key not configured. Add a free key (console.groq.com/keys) in Free Key Vault.');
+      const err = new Error('Groq API key not configured. Add a free key (console.groq.com/keys) in Key Vault.');
       err.status = 401;
       throw err;
     }
@@ -720,27 +848,39 @@ async function executeUnifiedModelPrompt({
     });
   }
 
-  // 4. GitHub Models Free Inference (github:*)
-  if (normalizedId.startsWith('github:')) {
-    const ghKey = (effectiveKey && effectiveKey.trim()) || process.env.GITHUB_MODELS_TOKEN || process.env.GITHUB_TOKEN;
-    if (!ghKey) {
-      const err = new Error('GitHub PAT not configured. Add a free GitHub personal access token with models:read scope in Free Key Vault.');
+  // 4. Arena AI Paid BYOK API (arena:*) — NO silent fallback per official Arena API behavior
+  if (normalizedId.startsWith('arena:')) {
+    const arenaKey = (effectiveKey && effectiveKey.trim()) || process.env.ARENA_API_KEY;
+    if (!arenaKey) {
+      const err = new Error('Arena AI API key not configured. Add your paid Arena API key in Key Vault.');
       err.status = 401;
       throw err;
     }
-    const ghModel = effectiveModelId.slice(7);
+    const arenaModel = effectiveModelId.slice(6).trim() || 'arena-auto';
+    const rawBase = (customBaseUrl && String(customBaseUrl).trim()) || 'https://api.arena.ai/v1';
+    const safeBase = validateExternalHttpsBaseUrl(rawBase);
+    const chatUrl = safeBase.endsWith('/chat/completions')
+      ? safeBase
+      : (safeBase.endsWith('/v1') ? `${safeBase}/chat/completions` : `${safeBase}/v1/chat/completions`);
     return await callOpenAiCompatibleChat({
-      providerLabel: 'GitHub Models',
-      endpointUrl: 'https://models.inference.ai.azure.com/chat/completions',
-      apiKey: ghKey,
-      modelName: ghModel,
+      providerLabel: 'Arena AI',
+      endpointUrl: chatUrl,
+      apiKey: arenaKey,
+      modelName: arenaModel,
       prompt,
       systemInstruction,
       temperature,
       maxTokens,
-      timeoutMs: 16000,
+      timeoutMs: 25000,
       messagesOverride
     });
+  }
+
+  // 4b. Retired GitHub Models inference endpoint (GitHub backup/gists remain unaffected)
+  if (normalizedId.startsWith('github:')) {
+    const err = new Error('GitHub Models has been retired and is no longer supported. Switch to Gemini 4 Hydrogen, OpenRouter, Groq, or Arena AI in the Model Hub.');
+    err.status = 410;
+    throw err;
   }
 
   // 5. Mistral La Plateforme Free Tier (mistral-api:*)
@@ -843,10 +983,11 @@ async function executeUnifiedModelPrompt({
       err.status = 401;
       throw err;
     }
-    let cModel = 'llama3.1-8b';
+    let cModel = 'gpt-oss-120b';
     if (normalizedId.startsWith('cerebras:')) cModel = effectiveModelId.slice(9);
     else if (normalizedId.includes('gpt-oss-120b')) cModel = 'gpt-oss-120b';
-    else if (normalizedId.includes('qwen')) cModel = 'qwen-3-32b';
+    else if (normalizedId.includes('qwen-3.8-27b') || normalizedId.includes('qwen')) cModel = 'qwen-3.8-27b';
+    else if (normalizedId.includes('inkling')) cModel = 'inkling-2-small';
     else if (normalizedId.includes('70b')) cModel = 'llama-3.3-70b';
 
     return await callOpenAiCompatibleChat({
@@ -1321,10 +1462,12 @@ apiRouter.post('/ai/test-model', async (req, res) => {
     prompt = 'Rephrase for natural flow: The cold wind blew through the quiet empty street.',
     customModel,
     customKey,
+    customBaseUrl,
     allowPollinationsFallback = true,
     allowGeminiFailover = false
   } = req.body || {};
   const start = Date.now();
+  const isArena = String(modelId || '').toLowerCase().startsWith('arena:');
 
   try {
     const result = await executeUnifiedModelPrompt({
@@ -1334,9 +1477,10 @@ apiRouter.post('/ai/test-model', async (req, res) => {
       temperature: 0.6,
       maxTokens: 160,
       customKey,
+      customBaseUrl,
       customModel,
-      allowPollinationsFallback,
-      allowGeminiFailover,
+      allowPollinationsFallback: isArena ? false : allowPollinationsFallback,
+      allowGeminiFailover: isArena ? false : allowGeminiFailover,
       thinkingLevel: ThinkingLevel.LOW
     });
 
@@ -1345,6 +1489,8 @@ apiRouter.post('/ai/test-model', async (req, res) => {
       ok: true,
       modelId,
       modelUsed: result.modelUsed || modelId,
+      routingMode: result.routingMode,
+      rawModelReported: result.rawModelReported,
       latencyMs,
       snippet: (result.text || '').trim(),
       provider: result.providerUsed || 'Cloud AI Engine',
@@ -1362,6 +1508,7 @@ apiRouter.post('/ai/test-model', async (req, res) => {
       ok: false,
       error: cleanMsg || 'Model test probe failed',
       latencyMs,
+      retryAfterSec: err?.retryAfterSec,
       cooldownRemainingSec: err?.cooldownRemainingSec || getPollinationsCooldownRemainingSec()
     });
   }
@@ -1369,7 +1516,7 @@ apiRouter.post('/ai/test-model', async (req, res) => {
 
 // Text Generation / Transformations
 apiRouter.post('/ai/generate', async (req, res) => {
-  const { prompt, context, mode = 'fast', isDocUncensored = false, customKey, modelId = DEFAULT_GEMINI_MODEL, customModel } = req.body || {};
+  const { prompt, context, mode = 'fast', isDocUncensored = false, customKey, customBaseUrl, modelId = DEFAULT_GEMINI_MODEL, customModel } = req.body || {};
   const isUncensoredEffective = isDocUncensored || mode === 'uncensored' || mode === 'unfiltered';
 
   let temperature = isUncensoredEffective ? 0.85 : 0.7;
@@ -1462,6 +1609,7 @@ Output Format:
       temperature,
       isUncensored: isUncensoredEffective,
       customKey,
+      customBaseUrl,
       customModel,
       tools,
       thinkingLevel: mode === 'fast' || mode === 'dictionary' ? ThinkingLevel.LOW : undefined
@@ -1622,6 +1770,7 @@ apiRouter.post('/ai/chat', async (req, res) => {
         temperature: isUncensored ? 0.85 : 0.7,
         isUncensored,
         customKey,
+        customBaseUrl: req.body?.customBaseUrl,
         customModel
       });
 
@@ -1650,13 +1799,19 @@ apiRouter.post('/ai/chat', async (req, res) => {
         temperature: isUncensored ? 0.85 : 0.7,
         isUncensored,
         customKey,
+        customBaseUrl: req.body?.customBaseUrl,
         customModel
       });
-      res.json({ text: result.text || '' });
+      res.json({
+        text: result.text || '',
+        modelUsed: result.modelUsed,
+        routingMode: result.routingMode
+      });
     } catch (err) {
       const status = getHttpStatusFromError(err);
       res.status(status >= 400 ? status : 502).json({
-        error: formatAiError(err) || 'AI chat request failed'
+        error: formatAiError(err) || 'AI chat request failed',
+        retryAfterSec: err?.retryAfterSec
       });
     }
   }
@@ -1734,6 +1889,7 @@ Text to inspect:
         prompt,
         temperature: 0.2,
         customKey,
+        customBaseUrl: req.body?.customBaseUrl,
         customModel
       });
 
@@ -1926,6 +2082,7 @@ Provide 4-5 nuanced, natural alternatives or evocative synonyms that fit perfect
         temperature: detectedType === 'word' ? 0.3 : 0.7,
         isUncensored: isMature,
         customKey,
+        customBaseUrl: req.body?.customBaseUrl,
         customModel
       });
 
@@ -2279,10 +2436,12 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
     modelId = DEFAULT_GEMINI_MODEL,
     modality = 'text',
     customKey,
+    customBaseUrl,
     customModel,
     allowPollinationsFallback = true
   } = req.body || {};
 
+  const isArena = String(modelId || '').toLowerCase().startsWith('arena:');
   const suiteStart = Date.now();
   const checks = [];
   let fallbackUsed = false;
@@ -2290,6 +2449,9 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
   let fallbackReason = undefined;
   let topError = undefined;
   let topStatus = 0;
+  let topRetryAfterSec = undefined;
+  let routingMode = undefined;
+  let rawModelReported = undefined;
   let previewAudioBase64 = undefined;
   let previewAudioMime = undefined;
   let previewImageDataUrl = undefined;
@@ -2300,6 +2462,8 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
     try {
       const outcome = await fn();
       const latencyMs = Math.max(1, Date.now() - t0);
+      if (outcome.routingMode) routingMode = outcome.routingMode;
+      if (outcome.rawModelReported) rawModelReported = outcome.rawModelReported;
       if (outcome.fallbackUsed) {
         fallbackUsed = true;
         fallbackModelId = outcome.fallbackModelId || DEFAULT_GEMINI_MODEL;
@@ -2319,6 +2483,7 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
       const status = getHttpStatusFromError(err);
       if (!topError) topError = cleanErr;
       if (!topStatus && status) topStatus = status;
+      if (!topRetryAfterSec && err?.retryAfterSec) topRetryAfterSec = err.retryAfterSec;
       checks.push({
         taskId,
         label,
@@ -2567,8 +2732,9 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
           temperature: 0.1,
           maxTokens: 320,
           customKey,
+          customBaseUrl,
           customModel,
-          allowPollinationsFallback,
+          allowPollinationsFallback: isArena ? false : allowPollinationsFallback,
           allowGeminiFailover: false,
           thinkingLevel: ThinkingLevel.LOW
         });
@@ -2582,7 +2748,7 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
         };
       });
 
-      const firstFailedFatal = checks[0]?.status === 'failed' && [401, 402, 403, 404, 429].includes(topStatus);
+      const firstFailedFatal = checks[0]?.status === 'failed' && [401, 402, 403, 404, 410, 429].includes(topStatus);
       if (!firstFailedFatal) {
         await runCheck('paraphrase', 'Paraphrase JSON', async () => {
           const r = await executeUnifiedModelPrompt({
@@ -2592,8 +2758,9 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
             temperature: 0.5,
             maxTokens: 360,
             customKey,
+            customBaseUrl,
             customModel,
-            allowPollinationsFallback,
+            allowPollinationsFallback: isArena ? false : allowPollinationsFallback,
             allowGeminiFailover: false,
             thinkingLevel: ThinkingLevel.LOW
           });
@@ -2616,8 +2783,9 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
             temperature: 0.7,
             maxTokens: 220,
             customKey,
+            customBaseUrl,
             customModel,
-            allowPollinationsFallback,
+            allowPollinationsFallback: isArena ? false : allowPollinationsFallback,
             allowGeminiFailover: false,
             thinkingLevel: ThinkingLevel.LOW
           });
@@ -2640,8 +2808,9 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
             temperature: 0.1,
             maxTokens: 120,
             customKey,
+            customBaseUrl,
             customModel,
-            allowPollinationsFallback,
+            allowPollinationsFallback: isArena ? false : allowPollinationsFallback,
             allowGeminiFailover: false,
             messagesOverride: [
               { role: 'user', content: 'Remember this detail for our chapter: the secret vault code is ALBATROSS-7.' },
@@ -2683,6 +2852,9 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
       fallbackUsed,
       fallbackModelId,
       fallbackReason,
+      routingMode,
+      rawModelReported,
+      retryAfterSec: topRetryAfterSec,
       cooldownRemainingSec: getPollinationsCooldownRemainingSec(),
       snippet: previewSnippet,
       audioBase64: previewAudioBase64,
@@ -2704,6 +2876,7 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
       passedCount: 0,
       degradedCount: 0,
       failedCount: checks.length || 1,
+      retryAfterSec: err?.retryAfterSec,
       cooldownRemainingSec: getPollinationsCooldownRemainingSec(),
       error: cleanErr || 'Suite execution error',
       checks
@@ -4236,6 +4409,7 @@ apiRouter.post('/ai/content-assist', async (req, res) => {
       documentTitle = '',
       isUncensored = false,
       customKey = '',
+      customBaseUrl = '',
       modelId = DEFAULT_GEMINI_MODEL,
       customModel = null
     } = req.body || {};
@@ -4251,6 +4425,7 @@ apiRouter.post('/ai/content-assist', async (req, res) => {
           temperature,
           isUncensored,
           customKey,
+          customBaseUrl,
           customModel,
           thinkingLevel: fastThinking ? ThinkingLevel.LOW : undefined
         });
@@ -4419,6 +4594,245 @@ Write the prose now:`;
     console.error('AI content-assist error:', cleanErr);
     const status = getHttpStatusFromError(err);
     return res.status(status >= 400 ? status : 502).json({ ok: false, error: cleanErr || 'AI Content Assist failed' });
+  }
+});
+
+// Allowlisted Provider Live Model Discovery Proxy (Lazy Per-Provider Sync)
+const PROVIDER_DISCOVERY_MAP = {
+  arena: {
+    label: 'Arena AI',
+    defaultModelsUrl: 'https://api.arena.ai/v1/models',
+    envKey: () => process.env.ARENA_API_KEY,
+    idPrefix: 'arena:',
+    tier: 'paid',
+    requiresKey: true,
+    allowCustomBaseUrl: true
+  },
+  openrouter: {
+    label: 'OpenRouter',
+    defaultModelsUrl: 'https://openrouter.ai/api/v1/models',
+    envKey: () => process.env.OPENROUTER_API_KEY,
+    idPrefix: '',
+    tier: 'free',
+    requiresKey: false,
+    allowCustomBaseUrl: false,
+    extraHeaders: {
+      'HTTP-Referer': 'https://eloqui.studio',
+      'X-Title': 'Eloqui AI Studio'
+    }
+  },
+  groq: {
+    label: 'Groq Cloud',
+    defaultModelsUrl: 'https://api.groq.com/openai/v1/models',
+    envKey: () => process.env.GROQ_API_KEY,
+    idPrefix: '',
+    tier: 'free',
+    requiresKey: true,
+    allowCustomBaseUrl: false
+  },
+  cerebras: {
+    label: 'Cerebras Cloud',
+    defaultModelsUrl: 'https://api.cerebras.ai/v1/models',
+    envKey: () => process.env.CEREBRAS_API_KEY,
+    idPrefix: 'cerebras:',
+    tier: 'free',
+    requiresKey: true,
+    allowCustomBaseUrl: false
+  },
+  mistral: {
+    label: 'Mistral La Plateforme',
+    defaultModelsUrl: 'https://api.mistral.ai/v1/models',
+    envKey: () => process.env.MISTRAL_API_KEY,
+    idPrefix: 'mistral-api:',
+    tier: 'free',
+    requiresKey: true,
+    allowCustomBaseUrl: false
+  },
+  cohere: {
+    label: 'Cohere Trial',
+    defaultModelsUrl: 'https://api.cohere.ai/compatibility/v1/models',
+    envKey: () => process.env.COHERE_API_KEY,
+    idPrefix: 'cohere:',
+    tier: 'free',
+    requiresKey: true,
+    allowCustomBaseUrl: false
+  },
+  together: {
+    label: 'Together AI',
+    defaultModelsUrl: 'https://api.together.xyz/v1/models',
+    envKey: () => process.env.TOGETHER_API_KEY,
+    idPrefix: 'together:',
+    tier: 'free',
+    requiresKey: true,
+    allowCustomBaseUrl: false
+  },
+  huggingface: {
+    label: 'Hugging Face Router',
+    defaultModelsUrl: 'https://router.huggingface.co/v1/models',
+    envKey: () => process.env.HF_TOKEN,
+    idPrefix: 'hf:',
+    tier: 'free',
+    requiresKey: true,
+    allowCustomBaseUrl: false
+  }
+};
+
+apiRouter.post('/providers/models', async (req, res) => {
+  const { provider = '', apiKey = '', baseUrl = '' } = req.body || {};
+  const host = String(provider || '').trim().toLowerCase();
+
+  if (host === 'github') {
+    return res.status(410).json({
+      ok: false,
+      error: 'GitHub Models has been retired and is no longer available for model discovery.'
+    });
+  }
+
+  const config = PROVIDER_DISCOVERY_MAP[host];
+  if (!config) {
+    return res.status(400).json({
+      ok: false,
+      error: `Unsupported provider for live model discovery: ${host || 'none'}`
+    });
+  }
+
+  const effectiveKey = String(apiKey || '').trim() || config.envKey() || '';
+  if (config.requiresKey && !effectiveKey) {
+    return res.status(401).json({
+      ok: false,
+      error: `${config.label} API key required to sync live models.`
+    });
+  }
+
+  let targetUrl = config.defaultModelsUrl;
+  if (baseUrl && String(baseUrl).trim()) {
+    if (!config.allowCustomBaseUrl) {
+      return res.status(400).json({
+        ok: false,
+        error: `Custom base URL overrides are not enabled for ${config.label}.`
+      });
+    }
+    try {
+      const safeBase = validateExternalHttpsBaseUrl(baseUrl);
+      targetUrl = safeBase.endsWith('/models')
+        ? safeBase
+        : (safeBase.endsWith('/v1') ? `${safeBase}/models` : `${safeBase}/v1/models`);
+    } catch (urlErr) {
+      return res.status(400).json({
+        ok: false,
+        error: urlErr.message || 'Invalid custom HTTPS endpoint URL.'
+      });
+    }
+  }
+
+  const headers = {
+    Accept: 'application/json',
+    ...(config.extraHeaders || {})
+  };
+  if (effectiveKey) {
+    headers['Authorization'] = `Bearer ${effectiveKey}`;
+  }
+
+  try {
+    const upstream = await fetch(targetUrl, {
+      method: 'GET',
+      headers,
+      signal: AbortSignal.timeout(12000)
+    });
+
+    if (upstream.status === 429) {
+      const retryAfterSec = parseRetryAfterSec(upstream.headers.get('retry-after')) || 60;
+      res.setHeader('Retry-After', String(retryAfterSec));
+      return res.status(429).json({
+        ok: false,
+        error: `${config.label} rate limited model discovery. Retry in ${retryAfterSec}s.`,
+        retryAfterSec
+      });
+    }
+
+    if (!upstream.ok) {
+      let msg = `HTTP ${upstream.status}`;
+      try {
+        const errText = await upstream.text();
+        const errJson = JSON.parse(errText);
+        msg = errJson?.error?.message || errJson?.message || msg;
+      } catch {}
+      return res.status(upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502).json({
+        ok: false,
+        error: `${config.label} model list failed: ${msg}`
+      });
+    }
+
+    const raw = await upstream.json().catch(() => null);
+    const items = Array.isArray(raw?.data) ? raw.data : (Array.isArray(raw) ? raw : []);
+    const seen = new Set();
+    const models = [];
+
+    for (const item of items) {
+      const rawId = String(item?.id || item?.name || '').trim();
+      if (!rawId) continue;
+
+      if (host === 'openrouter') {
+        const isFreeSlug = rawId.toLowerCase().includes(':free') || rawId.toLowerCase() === 'openrouter/free';
+        const pPrompt = Number(item?.pricing?.prompt);
+        const pComp = Number(item?.pricing?.completion);
+        const isZeroPrice = Number.isFinite(pPrompt) && Number.isFinite(pComp) && pPrompt === 0 && pComp === 0;
+        if (!isFreeSlug && !isZeroPrice) continue;
+      }
+
+      if (host === 'groq' && /whisper|guard|tts|embed|orpheus|playai/i.test(rawId)) {
+        continue;
+      }
+
+      const appId = config.idPrefix && !rawId.toLowerCase().startsWith(config.idPrefix.toLowerCase())
+        ? `${config.idPrefix}${rawId}`
+        : rawId;
+      if (seen.has(appId.toLowerCase())) continue;
+      seen.add(appId.toLowerCase());
+
+      const ctxNum = Number(item?.context_length || item?.context_window || item?.max_context_length || 0);
+      const ctxLabel = ctxNum >= 1_000_000
+        ? `${Math.round(ctxNum / 1_000_000 * 10) / 10}M`
+        : ctxNum >= 1000
+          ? `${Math.round(ctxNum / 1000)}K`
+          : 'Auto';
+
+      const creator = inferCreatorFromSlug(rawId, item?.owned_by || item?.organization || item?.provider);
+      const rawName = String(item?.name || '').trim();
+      const displayName = rawName && rawName !== rawId
+        ? rawName
+        : rawId.replace(/^(arena:|openrouter:|groq:|cerebras:|mistral-api:|cohere:|together:|hf:)/i, '');
+
+      models.push({
+        id: appId,
+        rawId,
+        name: displayName,
+        creator,
+        apiHost: host,
+        contextWindow: ctxLabel,
+        contextNum: ctxNum || 128000,
+        tier: config.tier,
+        isRouter: host === 'arena' && rawId === 'arena-auto'
+      });
+
+      if (models.length >= 120) break;
+    }
+
+    return res.json({
+      ok: true,
+      provider: host,
+      source: 'live',
+      syncedAt: Date.now(),
+      count: models.length,
+      models
+    });
+  } catch (err) {
+    const cleanErr = formatAiError(err);
+    const status = getHttpStatusFromError(err);
+    return res.status(status >= 400 ? status : 502).json({
+      ok: false,
+      error: `${config.label} model discovery failed: ${cleanErr}`
+    });
   }
 });
 

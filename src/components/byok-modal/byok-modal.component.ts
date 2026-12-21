@@ -201,7 +201,7 @@ import {
             <div class="byok-row">
               <div>
                 <h3 class="byok-eyebrow" style="margin:0;">Bring Your Own API Keys (BYOK)</h3>
-                <p class="byok-desc" style="color:var(--ds-text-muted);">Configure personal API tokens for third-party providers (OpenRouter, Groq, GitHub Models, Mistral, Cohere, Hugging Face, Cerebras, OpenAI, Anthropic)</p>
+                <p class="byok-desc" style="color:var(--ds-text-muted);">Configure personal API tokens for external providers (Arena AI, OpenRouter, Groq, Mistral, Cohere, Hugging Face, Cerebras, Together AI, OpenAI, Anthropic)</p>
               </div>
               <app-ui-button variant="primary" size="sm" (click)="toggleAddKeyForm()">
                 {{ isAddingKey() ? 'Close Form' : '+ Add Key' }}
@@ -248,6 +248,23 @@ import {
                         ></app-ui-input>
                       </app-ui-form-field>
                     </div>
+
+                    @if (newKey.provider === 'arena') {
+                      <div class="byok-span-2">
+                        <app-ui-form-field label="Arena OpenAI-Compatible Base URL" forId="byok-arena-url">
+                          <app-ui-input
+                            inputId="byok-arena-url"
+                            size="sm"
+                            [monospace]="true"
+                            [(ngModel)]="newKey.endpointUrl"
+                            placeholder="https://api.arena.ai/v1"
+                          ></app-ui-input>
+                        </app-ui-form-field>
+                        <p class="byok-desc" style="margin:4px 0 0;color:var(--ds-text-muted);">
+                          Anthropic-compatible clients use root <span class="eloqui-mono">https://api.arena.ai</span> (without <span class="eloqui-mono">/v1</span>).
+                        </p>
+                      </div>
+                    }
                   </div>
 
                   <div style="display:flex;justify-content:flex-end;gap:8px;">
@@ -311,9 +328,9 @@ export class ByokModalComponent {
   keyFormError = signal<string>('');
 
   readonly providerOptions: UiSelectOption[] = [
+    { value: 'arena', label: 'Arena AI (Paid BYOK · api.arena.ai)' },
     { value: 'openrouter', label: 'OpenRouter (:free & Paid)' },
     { value: 'groq', label: 'Groq (Ultra-Fast LPU)' },
-    { value: 'github', label: 'GitHub Models (Free PAT)' },
     { value: 'mistral', label: 'Mistral La Plateforme' },
     { value: 'cohere', label: 'Cohere Trial' },
     { value: 'cerebras', label: 'Cerebras Wafer Cloud' },
@@ -325,9 +342,10 @@ export class ByokModalComponent {
   ];
 
   newKey: ApiKeyConfig = {
-    provider: 'openai',
+    provider: 'arena',
     name: '',
     key: '',
+    endpointUrl: 'https://api.arena.ai/v1',
     isActive: true,
     addedAt: Date.now()
   };
@@ -383,7 +401,14 @@ export class ByokModalComponent {
       return;
     }
     this.keyFormError.set('');
-    this.cryptoService.saveApiKey({ ...this.newKey, name: this.newKey.name.trim(), addedAt: Date.now() });
+    this.cryptoService.saveApiKey({
+      ...this.newKey,
+      name: this.newKey.name.trim(),
+      endpointUrl: this.newKey.provider === 'arena'
+        ? (this.newKey.endpointUrl?.trim() || 'https://api.arena.ai/v1')
+        : this.newKey.endpointUrl?.trim() || undefined,
+      addedAt: Date.now()
+    });
     this.privacyService.logEvent({
       category: 'byok',
       action: 'Custom Provider Key Added',
@@ -393,9 +418,10 @@ export class ByokModalComponent {
     });
     this.isAddingKey.set(false);
     this.newKey = {
-      provider: 'openai',
+      provider: 'arena',
       name: '',
       key: '',
+      endpointUrl: 'https://api.arena.ai/v1',
       isActive: true,
       addedAt: Date.now()
     };

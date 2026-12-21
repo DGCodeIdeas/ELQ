@@ -2,12 +2,12 @@ import { Injectable, inject, signal } from '@angular/core';
 import { VaultContextService } from './vault-context.service';
 
 export type ByokProviderId =
+  | 'arena'
   | 'openai'
   | 'groq'
   | 'anthropic'
   | 'openrouter'
   | 'cerebras'
-  | 'github'
   | 'mistral'
   | 'cohere'
   | 'huggingface'
@@ -285,5 +285,12 @@ export class CryptoService {
     if (provider === 'gemini') return undefined;
     const found = this.apiKeys().find(k => k.provider === provider && k.isActive && k.key?.trim());
     return found?.key;
+  }
+
+  getActiveEndpointForProvider(provider: string): string | undefined {
+    const found = this.apiKeys().find(k => k.provider === provider && k.isActive && k.endpointUrl?.trim());
+    if (found?.endpointUrl?.trim()) return found.endpointUrl.trim();
+    if (provider === 'arena') return 'https://api.arena.ai/v1';
+    return undefined;
   }
 }
