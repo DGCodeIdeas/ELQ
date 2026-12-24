@@ -16,192 +16,436 @@
       <div class="editor-skel-bar" style="width: 82%;"></div>
     </div>
   } @else {
-    <!-- Single-Owner Editor Rail (Desktop: wrapped · Mobile: calm single row) -->
-    <div class="editor-toolbar-rail">
-      <div class="editor-mode-switch" role="group" aria-label="Editor Mode">
-        <button
-          type="button"
-          (click)="setViewMode('wysiwyg')"
-          (mousedown)="$event.preventDefault()"
-          class="editor-mode-btn"
-          [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'wysiwyg'"
-          title="Live WYSIWYM Preview (Typora mode)"
-          data-testid="mode-wysiwyg-btn"
-        >
-          <mat-icon fontSet="material-symbols-rounded">menu_book</mat-icon>
-          <span>Write</span>
-        </button>
-        <button
-          type="button"
-          (click)="setViewMode('split')"
-          (mousedown)="$event.preventDefault()"
-          class="editor-mode-btn"
-          [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'split'"
-          title="Split Pane: Markdown Source + Live Preview"
-          data-testid="mode-split-btn"
-        >
-          <mat-icon fontSet="material-symbols-rounded">vertical_split</mat-icon>
-          <span>Split</span>
-        </button>
-        <button
-          type="button"
-          (click)="setViewMode('source')"
-          (mousedown)="$event.preventDefault()"
-          class="editor-mode-btn"
-          [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'source'"
-          title="Raw Markdown Source"
-          data-testid="mode-source-btn"
-        >
-          <mat-icon fontSet="material-symbols-rounded">code</mat-icon>
-          <span>Source</span>
-        </button>
-      </div>
+    <!-- Desktop Top-Right Floating Controls Button (keeps the toolbar below the navbar out of the way until opened or pinned) -->
+    @if (!isCompactMobile() && !editorRailPinned()) {
+      @if (showEditorFabMenu()) {
+        <div class="editor-fab-scrim" (click)="closeEditorFabMenu()" aria-hidden="true"></div>
+      }
+      <div class="editor-fab-anchor">
+        <div class="editor-fab-stack">
+          <button
+            type="button"
+            class="ds-focus-ring editor-top-fab"
+            [class.editor-top-fab--open]="showEditorFabMenu()"
+            (click)="toggleEditorFabMenu()"
+            [attr.aria-expanded]="showEditorFabMenu()"
+            aria-haspopup="menu"
+            aria-label="Editor tools & mode"
+            title="Editor tools & mode"
+          >
+            <mat-icon fontSet="material-symbols-rounded">
+              {{ showEditorFabMenu() ? 'close' : 'tune' }}
+            </mat-icon>
+            @if (!showEditorFabMenu() && scanResults().length > 0) {
+              <span class="editor-fab-badge">{{ scanResults().length }}</span>
+            }
+          </button>
 
-      <!-- Desktop Writing Aids & Tools (Zero Duplicates) -->
-      <div class="editor-rail-desktop">
-        <button
-          type="button"
-          (click)="typingAnalytics.toggleOutlineOpen()"
-          (mousedown)="$event.preventDefault()"
-          class="ds-focus-ring editor-chip-btn"
-          [class.editor-chip-btn--active]="typingAnalytics.outlineOpen()"
-          title="Toggle Document Heading Outline"
-          data-testid="toggle-outline-btn"
-        >
-          <mat-icon fontSet="material-symbols-rounded">format_list_bulleted</mat-icon>
-          <span>Outline</span>
-        </button>
+          @if (showEditorFabMenu()) {
+            <div class="editor-fab-popover" role="menu" aria-label="Editor toolbar controls">
+              <div class="editor-fab-section">
+                <div class="editor-fab-section-head">
+                  <span class="editor-fab-label">Mode</span>
+                  <button
+                    type="button"
+                    class="editor-fab-pin-btn"
+                    (click)="toggleEditorRailPin()"
+                    title="Pin toolbar above document"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">push_pin</mat-icon>
+                    <span>Pin bar</span>
+                  </button>
+                </div>
+                <div class="editor-mode-switch editor-mode-switch--full" role="group" aria-label="Editor Mode">
+                  <button
+                    type="button"
+                    (click)="setViewMode('wysiwyg'); closeEditorFabMenu()"
+                    (mousedown)="$event.preventDefault()"
+                    class="editor-mode-btn"
+                    [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'wysiwyg'"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">menu_book</mat-icon>
+                    <span>Write</span>
+                  </button>
+                  <button
+                    type="button"
+                    (click)="setViewMode('split'); closeEditorFabMenu()"
+                    (mousedown)="$event.preventDefault()"
+                    class="editor-mode-btn"
+                    [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'split'"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">vertical_split</mat-icon>
+                    <span>Split</span>
+                  </button>
+                  <button
+                    type="button"
+                    (click)="setViewMode('source'); closeEditorFabMenu()"
+                    (mousedown)="$event.preventDefault()"
+                    class="editor-mode-btn"
+                    [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'source'"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">code</mat-icon>
+                    <span>Source</span>
+                  </button>
+                </div>
+              </div>
 
-        <button
-          type="button"
-          (click)="typingAnalytics.toggleFocusParagraphMode(); toggleFocusMode()"
-          (mousedown)="$event.preventDefault()"
-          class="ds-focus-ring editor-chip-btn"
-          [class.editor-chip-btn--active]="isFocusMode() || typingAnalytics.focusParagraphMode()"
-          title="Focus Mode: dim surrounding paragraphs & hide chrome"
-        >
-          <mat-icon fontSet="material-symbols-rounded">
-            {{ isFocusMode() ? 'fullscreen_exit' : 'center_focus_strong' }}
-          </mat-icon>
-          <span>{{ isFocusMode() ? 'Exit Focus' : 'Focus' }}</span>
-        </button>
+              <div class="editor-fab-divider"></div>
 
-        <button
-          type="button"
-          (click)="typingAnalytics.toggleTypewriterMode()"
-          (mousedown)="$event.preventDefault()"
-          class="ds-focus-ring editor-chip-btn"
-          [class.editor-chip-btn--active]="typingAnalytics.typewriterMode()"
-          title="Typewriter Mode: keep active line centered vertically"
-        >
-          <mat-icon fontSet="material-symbols-rounded">vertical_align_center</mat-icon>
-          <span>Typewriter</span>
-        </button>
+              <div class="editor-fab-section">
+                <span class="editor-fab-label">Writing & Tools</span>
+                <div class="editor-fab-grid">
+                  <button
+                    type="button"
+                    class="editor-fab-item"
+                    [class.editor-fab-item--active]="typingAnalytics.outlineOpen()"
+                    (click)="typingAnalytics.toggleOutlineOpen(); closeEditorFabMenu()"
+                    (mousedown)="$event.preventDefault()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">format_list_bulleted</mat-icon>
+                    <span>Outline</span>
+                  </button>
 
-        <button
-          type="button"
-          (click)="openFindBar()"
-          (mousedown)="$event.preventDefault()"
-          class="ds-focus-ring editor-chip-btn"
-          [class.editor-chip-btn--active]="showFindBar()"
-          title="Find & Replace (Ctrl/Cmd+F)"
-          data-testid="open-find-btn"
-        >
-          <mat-icon fontSet="material-symbols-rounded">find_replace</mat-icon>
-          <span>Find</span>
-        </button>
+                  <button
+                    type="button"
+                    class="editor-fab-item"
+                    [class.editor-fab-item--active]="isFocusMode() || typingAnalytics.focusParagraphMode()"
+                    (click)="typingAnalytics.toggleFocusParagraphMode(); toggleFocusMode(); closeEditorFabMenu()"
+                    (mousedown)="$event.preventDefault()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">
+                      {{ isFocusMode() ? 'fullscreen_exit' : 'center_focus_strong' }}
+                    </mat-icon>
+                    <span>{{ isFocusMode() ? 'Exit Focus' : 'Focus' }}</span>
+                  </button>
 
-        <button
-          type="button"
-          (click)="openParaphraseModal()"
-          (mousedown)="$event.preventDefault()"
-          class="ds-focus-ring editor-chip-btn editor-chip-btn--tonal"
-          title="AI Paraphrase & Style Transformer (Ctrl+Shift+P)"
-        >
-          <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
-          <span>Paraphrase</span>
-          @if (selectionWordCount() > 0) {
-            <span class="editor-chip-count">({{ selectionWordCount() }}w)</span>
+                  <button
+                    type="button"
+                    class="editor-fab-item"
+                    [class.editor-fab-item--active]="typingAnalytics.typewriterMode()"
+                    (click)="typingAnalytics.toggleTypewriterMode(); closeEditorFabMenu()"
+                    (mousedown)="$event.preventDefault()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">vertical_align_center</mat-icon>
+                    <span>Typewriter</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="editor-fab-item"
+                    [class.editor-fab-item--active]="showFindBar()"
+                    (click)="openFindBar(); closeEditorFabMenu()"
+                    (mousedown)="$event.preventDefault()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">find_replace</mat-icon>
+                    <span>Find</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="editor-fab-item"
+                    [class.editor-fab-item--active]="showDocSearchModal()"
+                    (click)="openDocSearchModal(); closeEditorFabMenu()"
+                    (mousedown)="$event.preventDefault()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">manage_search</mat-icon>
+                    <span>All Chapters</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="editor-fab-item editor-fab-item--tonal"
+                    (click)="openParaphraseModal(); closeEditorFabMenu()"
+                    (mousedown)="$event.preventDefault()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
+                    <span>Paraphrase{{ selectionWordCount() > 0 ? ' (' + selectionWordCount() + 'w)' : '' }}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="editor-fab-item"
+                    [class.editor-fab-item--active]="showReviewDrawer()"
+                    (click)="openProseReview(); closeEditorFabMenu()"
+                    [disabled]="isScanning()"
+                  >
+                    @if (isScanning()) {
+                      <mat-spinner [diameter]="14" strokeWidth="2"></mat-spinner>
+                    } @else {
+                      <mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon>
+                    }
+                    <span>Prose Review{{ scanResults().length > 0 ? ' (' + scanResults().length + ')' : '' }}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="editor-fab-item"
+                    [class.editor-fab-item--active]="proseAnalyzer.inlineUnderlinesEnabled()"
+                    (click)="toggleInlineUnderlines(); closeEditorFabMenu()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">format_underlined</mat-icon>
+                    <span>Underlines: {{ proseAnalyzer.inlineUnderlinesEnabled() ? 'On' : 'Off' }}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="editor-fab-item"
+                    (click)="requestShortcuts.emit('shortcuts'); closeEditorFabMenu()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">bolt</mat-icon>
+                    <span>Shortcuts</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="editor-fab-item"
+                    [class.editor-fab-item--active]="blockService.isUnfiltered()"
+                    (click)="blockService.toggleProcessingMode(); closeEditorFabMenu()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">
+                      {{ blockService.isUnfiltered() ? 'all_inclusive' : 'filter_alt' }}
+                    </mat-icon>
+                    <span>{{ blockService.isUnfiltered() ? 'Unfiltered' : 'Filtered' }}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="editor-fab-item"
+                    [class.editor-fab-item--active]="showThemePanel()"
+                    (click)="showThemePanel.set(!showThemePanel()); closeEditorFabMenu()"
+                    (mousedown)="$event.preventDefault()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">tune</mat-icon>
+                    <span>Canvas</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="editor-fab-item"
+                    (click)="openExportInspector('markdown'); closeEditorFabMenu()"
+                    (mousedown)="$event.preventDefault()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">ios_share</mat-icon>
+                    <span>MD / PDF</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           }
-        </button>
-
-        <button
-          type="button"
-          (click)="runLinguixScan()"
-          [disabled]="isScanning()"
-          class="ds-focus-ring editor-chip-btn"
-          title="Linguix AI Grammar & Quality Inspector"
-        >
-          @if (isScanning()) {
-            <mat-spinner [diameter]="14" strokeWidth="2"></mat-spinner>
-          } @else {
-            <mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon>
-          }
-          <span>Linguix</span>
-          @if (scanResults().length > 0) {
-            <span class="editor-chip-count">({{ scanResults().length }})</span>
-          }
-        </button>
-
-        <button
-          type="button"
-          (click)="blockService.toggleProcessingMode()"
-          class="ds-focus-ring editor-chip-btn"
-          [class.editor-chip-btn--active]="blockService.isUnfiltered()"
-          title="Toggle Filtered / Unfiltered preview"
-        >
-          <mat-icon fontSet="material-symbols-rounded">
-            {{ blockService.isUnfiltered() ? 'all_inclusive' : 'filter_alt' }}
-          </mat-icon>
-          <span>{{ blockService.isUnfiltered() ? 'Unfiltered' : 'Filtered' }}</span>
-        </button>
-
-        <button
-          type="button"
-          (click)="showThemePanel.set(!showThemePanel())"
-          (mousedown)="$event.preventDefault()"
-          class="ds-focus-ring editor-chip-btn"
-          [class.editor-chip-btn--active]="showThemePanel()"
-          title="Writing Theme, Custom CSS & Auto-Pair Options"
-        >
-          <mat-icon fontSet="material-symbols-rounded">tune</mat-icon>
-          <span>Canvas</span>
-        </button>
-
-        <button
-          type="button"
-          (click)="openExportInspector('markdown')"
-          (mousedown)="$event.preventDefault()"
-          class="ds-focus-ring editor-chip-btn"
-          title="Inspect & Export Markdown (.md), HTML (.html), or Print/PDF"
-          data-testid="open-md-export-btn"
-        >
-          <mat-icon fontSet="material-symbols-rounded">ios_share</mat-icon>
-          <span>MD / PDF</span>
-        </button>
+        </div>
       </div>
+    }
 
-      <!-- Mobile Compact Right Controls -->
-      <div class="editor-rail-mobile">
-        <button
-          type="button"
-          (click)="typingAnalytics.toggleOutlineOpen()"
-          class="editor-icon-pill"
-          [class.editor-icon-pill--active]="typingAnalytics.outlineOpen()"
-          aria-label="Toggle Outline"
-        >
-          <mat-icon fontSet="material-symbols-rounded">format_list_bulleted</mat-icon>
-        </button>
-        <button
-          type="button"
-          (click)="showMobileMoreMenu.set(true)"
-          class="editor-icon-pill"
-          aria-label="Editor options"
-        >
-          <mat-icon fontSet="material-symbols-rounded">more_horiz</mat-icon>
-        </button>
+    <!-- Single-Owner Editor Rail (Shown on mobile, or on desktop when pinned) -->
+    @if (isCompactMobile() || editorRailPinned()) {
+      <div class="editor-toolbar-rail">
+        <div class="editor-mode-switch" role="group" aria-label="Editor Mode">
+          <button
+            type="button"
+            (click)="setViewMode('wysiwyg')"
+            (mousedown)="$event.preventDefault()"
+            class="editor-mode-btn"
+            [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'wysiwyg'"
+            title="Live WYSIWYM Preview (Typora mode)"
+            data-testid="mode-wysiwyg-btn"
+          >
+            <mat-icon fontSet="material-symbols-rounded">menu_book</mat-icon>
+            <span>Write</span>
+          </button>
+          <button
+            type="button"
+            (click)="setViewMode('split')"
+            (mousedown)="$event.preventDefault()"
+            class="editor-mode-btn"
+            [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'split'"
+            title="Split Pane: Markdown Source + Live Preview"
+            data-testid="mode-split-btn"
+          >
+            <mat-icon fontSet="material-symbols-rounded">vertical_split</mat-icon>
+            <span>Split</span>
+          </button>
+          <button
+            type="button"
+            (click)="setViewMode('source')"
+            (mousedown)="$event.preventDefault()"
+            class="editor-mode-btn"
+            [class.editor-mode-btn--active]="typingAnalytics.editorViewMode() === 'source'"
+            title="Raw Markdown Source"
+            data-testid="mode-source-btn"
+          >
+            <mat-icon fontSet="material-symbols-rounded">code</mat-icon>
+            <span>Source</span>
+          </button>
+        </div>
+
+        <!-- Desktop Writing Aids & Tools (Zero Duplicates) -->
+        <div class="editor-rail-desktop">
+          <button
+            type="button"
+            (click)="typingAnalytics.toggleOutlineOpen()"
+            (mousedown)="$event.preventDefault()"
+            class="ds-focus-ring editor-chip-btn"
+            [class.editor-chip-btn--active]="typingAnalytics.outlineOpen()"
+            title="Toggle Document Heading Outline"
+            data-testid="toggle-outline-btn"
+          >
+            <mat-icon fontSet="material-symbols-rounded">format_list_bulleted</mat-icon>
+            <span>Outline</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="typingAnalytics.toggleFocusParagraphMode(); toggleFocusMode()"
+            (mousedown)="$event.preventDefault()"
+            class="ds-focus-ring editor-chip-btn"
+            [class.editor-chip-btn--active]="isFocusMode() || typingAnalytics.focusParagraphMode()"
+            title="Focus Mode: dim surrounding paragraphs & hide chrome"
+          >
+            <mat-icon fontSet="material-symbols-rounded">
+              {{ isFocusMode() ? 'fullscreen_exit' : 'center_focus_strong' }}
+            </mat-icon>
+            <span>{{ isFocusMode() ? 'Exit Focus' : 'Focus' }}</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="typingAnalytics.toggleTypewriterMode()"
+            (mousedown)="$event.preventDefault()"
+            class="ds-focus-ring editor-chip-btn"
+            [class.editor-chip-btn--active]="typingAnalytics.typewriterMode()"
+            title="Typewriter Mode: keep active line centered vertically"
+          >
+            <mat-icon fontSet="material-symbols-rounded">vertical_align_center</mat-icon>
+            <span>Typewriter</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="openFindBar()"
+            (mousedown)="$event.preventDefault()"
+            class="ds-focus-ring editor-chip-btn"
+            [class.editor-chip-btn--active]="showFindBar()"
+            title="Find & Replace (Ctrl/Cmd+F)"
+            data-testid="open-find-btn"
+          >
+            <mat-icon fontSet="material-symbols-rounded">find_replace</mat-icon>
+            <span>Find</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="openParaphraseModal()"
+            (mousedown)="$event.preventDefault()"
+            class="ds-focus-ring editor-chip-btn editor-chip-btn--tonal"
+            title="AI Paraphrase & Style Transformer (Ctrl+Shift+P)"
+          >
+            <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
+            <span>Paraphrase</span>
+            @if (selectionWordCount() > 0) {
+              <span class="editor-chip-count">({{ selectionWordCount() }}w)</span>
+            }
+          </button>
+
+          <button
+            type="button"
+            (click)="openProseReview()"
+            [disabled]="isScanning()"
+            class="ds-focus-ring editor-chip-btn"
+            title="Prose Review — Grammar, Clarity & Tone Inspector"
+          >
+            @if (isScanning()) {
+              <mat-spinner [diameter]="14" strokeWidth="2"></mat-spinner>
+            } @else {
+              <mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon>
+            }
+            <span>Prose Review</span>
+            @if (scanResults().length > 0) {
+              <span class="editor-chip-count">({{ scanResults().length }})</span>
+            }
+          </button>
+
+          <button
+            type="button"
+            (click)="requestShortcuts.emit('shortcuts')"
+            class="ds-focus-ring editor-chip-btn"
+            title="Unlimited Typing Shortcuts & Custom AI Prompts"
+          >
+            <mat-icon fontSet="material-symbols-rounded">bolt</mat-icon>
+            <span>Shortcuts</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="blockService.toggleProcessingMode()"
+            class="ds-focus-ring editor-chip-btn"
+            [class.editor-chip-btn--active]="blockService.isUnfiltered()"
+            title="Toggle Filtered / Unfiltered preview"
+          >
+            <mat-icon fontSet="material-symbols-rounded">
+              {{ blockService.isUnfiltered() ? 'all_inclusive' : 'filter_alt' }}
+            </mat-icon>
+            <span>{{ blockService.isUnfiltered() ? 'Unfiltered' : 'Filtered' }}</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="showThemePanel.set(!showThemePanel())"
+            (mousedown)="$event.preventDefault()"
+            class="ds-focus-ring editor-chip-btn"
+            [class.editor-chip-btn--active]="showThemePanel()"
+            title="Writing Theme, Custom CSS & Auto-Pair Options"
+          >
+            <mat-icon fontSet="material-symbols-rounded">tune</mat-icon>
+            <span>Canvas</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="openExportInspector('markdown')"
+            (mousedown)="$event.preventDefault()"
+            class="ds-focus-ring editor-chip-btn"
+            title="Inspect & Export Markdown (.md), HTML (.html), or Print/PDF"
+            data-testid="open-md-export-btn"
+          >
+            <mat-icon fontSet="material-symbols-rounded">ios_share</mat-icon>
+            <span>MD / PDF</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="toggleEditorRailPin()"
+            (mousedown)="$event.preventDefault()"
+            class="ds-focus-ring editor-chip-btn editor-chip-btn--active"
+            title="Unpin toolbar into top-right button"
+            aria-label="Unpin toolbar into top-right button"
+          >
+            <mat-icon fontSet="material-symbols-rounded">push_pin</mat-icon>
+            <span>Hide</span>
+          </button>
+        </div>
+
+        <!-- Mobile Compact Right Controls -->
+        <div class="editor-rail-mobile">
+          <button
+            type="button"
+            (click)="typingAnalytics.toggleOutlineOpen()"
+            class="editor-icon-pill"
+            [class.editor-icon-pill--active]="typingAnalytics.outlineOpen()"
+            aria-label="Toggle Outline"
+          >
+            <mat-icon fontSet="material-symbols-rounded">format_list_bulleted</mat-icon>
+          </button>
+          <button
+            type="button"
+            (click)="showMobileMoreMenu.set(true)"
+            class="editor-icon-pill"
+            aria-label="Editor options"
+          >
+            <mat-icon fontSet="material-symbols-rounded">more_horiz</mat-icon>
+          </button>
+        </div>
       </div>
-    </div>
+    }
 
     <!-- Inline Toast Cue -->
     @if (editorNotice()) {
@@ -257,6 +501,15 @@
           </button>
           <button type="button" class="editor-find-action editor-find-action--accent" (click)="replaceAllMatches()" data-testid="replace-all-btn">
             All
+          </button>
+          <button
+            type="button"
+            class="editor-find-action editor-find-action--doc"
+            (click)="openDocSearchModal(findQuery())"
+            title="Search & Replace Across All Chapters (Ctrl/Cmd+Shift+F)"
+            data-testid="open-doc-search-btn"
+          >
+            All Ch.
           </button>
         </div>
       </div>
@@ -394,28 +647,50 @@
             [innerHTML]="redactedSafeContent()"
           ></div>
         } @else if (typingAnalytics.editorViewMode() === 'wysiwyg') {
-          <!-- Typora-Inspired Live WYSIWYM Surface -->
-          <div
-            #wysiwymEl
-            contenteditable="true"
-            spellcheck="true"
-            class="eloqui-wysiwym-surface editor-canvas-prose"
-            [class.eloqui-focus-paragraphs]="typingAnalytics.focusParagraphMode()"
-            data-placeholder="Start writing… Type # for heading, > quote, - [ ] task, $$ math, or / for commands"
-            data-testid="wysiwym-editor"
-            [style.fontFamily]="fontService.activeFontFamily()"
-            [style.fontSize]="isCompactMobile() ? 'max(16px, ' + fontService.activeFontSize() + ')' : fontService.activeFontSize()"
-            [style.lineHeight]="fontService.activeLineHeight()"
-            [style.letterSpacing]="fontService.activeLetterSpacing()"
-            (keydown)="onWysiwymKeyDown($event)"
-            (input)="onWysiwymInput($event)"
-            (click)="onWysiwymClick($event)"
-            (paste)="onWysiwymPaste($event)"
-            (focus)="onEditorFocus()"
-            (blur)="onWysiwymBlur()"
-            (touchstart)="onEditorTouchStart()"
-            (touchend)="onEditorTouchEnd()"
-          ></div>
+          <!-- Typora-Inspired Live WYSIWYM Surface + Non-Destructive Prose Underline Overlay -->
+          <div class="prose-surface-wrap" #proseSurfaceWrap>
+            <div
+              #wysiwymEl
+              contenteditable="true"
+              spellcheck="true"
+              class="eloqui-wysiwym-surface editor-canvas-prose"
+              [class.eloqui-focus-paragraphs]="typingAnalytics.focusParagraphMode()"
+              data-placeholder="Start writing… Type # for heading, > quote, - [ ] task, $$ math, or / for commands"
+              data-testid="wysiwym-editor"
+              [style.fontFamily]="fontService.activeFontFamily()"
+              [style.fontSize]="isCompactMobile() ? 'max(16px, ' + fontService.activeFontSize() + ')' : fontService.activeFontSize()"
+              [style.lineHeight]="fontService.activeLineHeight()"
+              [style.letterSpacing]="fontService.activeLetterSpacing()"
+              (keydown)="onWysiwymKeyDown($event)"
+              (input)="onWysiwymInput($event)"
+              (click)="onWysiwymClick($event)"
+              (paste)="onWysiwymPaste($event)"
+              (focus)="onEditorFocus()"
+              (blur)="onWysiwymBlur()"
+              (touchstart)="onEditorTouchStart()"
+              (touchend)="onEditorTouchEnd()"
+            ></div>
+
+            @if (proseAnalyzer.inlineUnderlinesEnabled() && underlineRects().length > 0) {
+              <div class="prose-underline-layer" aria-hidden="true">
+                @for (rect of underlineRects(); track rect.key) {
+                  <button
+                    type="button"
+                    class="prose-underline-hit"
+                    [class.prose-underline-hit--critical]="rect.severity === 'critical'"
+                    [class.prose-underline-hit--suggestion]="rect.severity !== 'critical'"
+                    [style.left.px]="rect.left"
+                    [style.top.px]="rect.top"
+                    [style.width.px]="rect.width"
+                    [style.height.px]="rect.height"
+                    (mousedown)="$event.preventDefault()"
+                    (click)="openUnderlinePopover(rect, $event)"
+                    tabindex="-1"
+                  ></button>
+                }
+              </div>
+            }
+          </div>
         } @else if (typingAnalytics.editorViewMode() === 'source') {
           <!-- Raw Markdown Source Editor -->
           <div class="editor-source-pane editor-source-pane--solo">
@@ -655,13 +930,21 @@
         <mat-icon fontSet="material-symbols-rounded">find_replace</mat-icon>
         <span>Find & Replace</span>
       </button>
+      <button type="button" class="mobile-opt-btn" (click)="openDocSearchModal()">
+        <mat-icon fontSet="material-symbols-rounded">manage_search</mat-icon>
+        <span>Search All Ch.</span>
+      </button>
       <button type="button" class="mobile-opt-btn" (click)="openParaphraseModal(); showMobileMoreMenu.set(false)">
         <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
         <span>Paraphrase</span>
       </button>
-      <button type="button" class="mobile-opt-btn" (click)="runLinguixScan()">
+      <button type="button" class="mobile-opt-btn" (click)="openProseReview()">
         <mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon>
-        <span>Linguix</span>
+        <span>Prose Review</span>
+      </button>
+      <button type="button" class="mobile-opt-btn" (click)="requestShortcuts.emit('shortcuts'); showMobileMoreMenu.set(false)">
+        <mat-icon fontSet="material-symbols-rounded">bolt</mat-icon>
+        <span>Shortcuts</span>
       </button>
       <button type="button" class="mobile-opt-btn" (click)="showThemePanel.set(true); showMobileMoreMenu.set(false)">
         <mat-icon fontSet="material-symbols-rounded">tune</mat-icon>
@@ -942,72 +1225,796 @@
   </div>
 }
 
-<!-- Linguix Review Panel -->
+<!-- Click-to-Fix Inline Underline Popover -->
+@if (activeUnderlineIssue(); as active) {
+  <div class="prose-fix-scrim" (click)="closeUnderlinePopover()" aria-hidden="true"></div>
+  <div
+    class="prose-fix-popover"
+    [class.editor-bottom-sheet]="isCompactMobile()"
+    [style.top.px]="isCompactMobile() ? null : active.top"
+    [style.left.px]="isCompactMobile() ? null : active.left"
+    role="dialog"
+    aria-label="Prose suggestion"
+    (click)="$event.stopPropagation()"
+  >
+    @if (isCompactMobile()) {
+      <div class="sheet-handle"></div>
+    }
+    <div class="prose-fix-head">
+      <span class="prose-review-item-type" [class.prose-type--critical]="active.issue.severity === 'critical'">
+        {{ active.issue.packLabel }} · {{ active.issue.source === 'ai' ? 'AI' : 'Local' }}
+      </span>
+      <button type="button" class="outline-close-btn" (click)="closeUnderlinePopover()" aria-label="Close suggestion">
+        <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+      </button>
+    </div>
+    <p class="prose-fix-exp">{{ active.issue.explanation }}</p>
+    <div class="prose-review-diff">
+      <span class="prose-review-old">{{ active.issue.original }}</span>
+      @if (active.issue.canAutoApply) {
+        <span class="prose-review-new">→ {{ active.issue.suggestion || '(remove)' }}</span>
+      }
+    </div>
+    <div class="prose-fix-actions">
+      <button mat-button type="button" (click)="openReferenceForIssue(active.issue)">Guide</button>
+      @if (proseAnalyzer.isSingleWordIssue(active.issue.original)) {
+        <button mat-button type="button" (click)="addIssueWordToDictionary(active.issue)">+ Dict</button>
+      }
+      <button mat-button type="button" (click)="ignoreProseRule(active.issue)">Ignore</button>
+      <button mat-button type="button" (click)="dismissSuggestion(active.issue)">Dismiss</button>
+      @if (active.issue.canAutoApply) {
+        <button mat-flat-button color="primary" type="button" (click)="applyPopoverFix()">Apply Fix</button>
+      }
+    </div>
+  </div>
+}
+
+<!-- Prose Review Panel (Suggestions · Readability · Dictionary & Rules) -->
 @if (showReviewDrawer()) {
-  <div class="linguix-panel" [class.editor-bottom-sheet]="isCompactMobile()" role="dialog" aria-label="Linguix Quality Review">
-    <div class="linguix-header">
-      <div class="linguix-title-wrap">
-        <div class="linguix-badge-icon"><mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon></div>
+  <div class="prose-review-panel" [class.editor-bottom-sheet]="isCompactMobile()" role="dialog" aria-label="Prose Review">
+    <div class="prose-review-header">
+      <div class="prose-review-title-wrap">
+        <div class="prose-review-badge-icon"><mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon></div>
         <div>
-          <h3 class="linguix-title">Linguix Quality Score</h3>
-          <p class="linguix-sub">Grammar & clarity analysis</p>
+          <h3 class="prose-review-title">Prose Review</h3>
+          <p class="prose-review-sub">Grammar, readability &amp; dictionary</p>
         </div>
       </div>
-      <div style="display: flex; align-items: center; gap: 6px;">
-        @if (linguixScore() !== null) {
-          <span class="linguix-score">{{ linguixScore() }}/100</span>
+      <div style="display: flex; align-items: center; gap: 4px;">
+        @if (proseScore() !== null) {
+          <span class="prose-review-score">{{ proseScore() }}/100</span>
         }
-        <button mat-icon-button type="button" (click)="showReviewDrawer.set(false)" aria-label="Close Linguix">
+        <button
+          mat-icon-button
+          type="button"
+          (click)="toggleInlineUnderlines()"
+          [title]="proseAnalyzer.inlineUnderlinesEnabled() ? 'Hide inline underlines' : 'Show inline underlines'"
+          [attr.aria-label]="proseAnalyzer.inlineUnderlinesEnabled() ? 'Hide inline underlines' : 'Show inline underlines'"
+        >
+          <mat-icon fontSet="material-symbols-rounded" [style.color]="proseAnalyzer.inlineUnderlinesEnabled() ? 'var(--ds-accent-text)' : 'var(--ds-text-muted)'">
+            {{ proseAnalyzer.inlineUnderlinesEnabled() ? 'format_underlined' : 'visibility_off' }}
+          </mat-icon>
+        </button>
+        <button mat-icon-button type="button" (click)="showReviewDrawer.set(false)" aria-label="Close Prose Review">
           <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
         </button>
       </div>
     </div>
-    <div style="padding: 8px 16px; background-color: var(--ds-bg-elevated);">
-      <app-ui-model-picker
-        label="Model"
-        [compact]="true"
-        [modelId]="modelService.taskRoles().grammarModelId"
-        (modelIdChange)="onLinguixModelChange($event)"
-        ariaLabel="Linguix review AI model"
-      ></app-ui-model-picker>
+
+    <!-- Consolidated Primary Tabs -->
+    <div class="prose-primary-tabs" role="tablist" aria-label="Prose Review Sections">
+      <button
+        type="button"
+        role="tab"
+        class="prose-primary-tab"
+        [class.prose-primary-tab--active]="proseDrawerTab() === 'suggestions'"
+        [attr.aria-selected]="proseDrawerTab() === 'suggestions'"
+        (click)="switchProseDrawerTab('suggestions')"
+      >
+        Issues
+        @if (scanResults().length > 0) {
+          <span class="eloqui-tabular prose-tab-count">{{ scanResults().length }}</span>
+        }
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="prose-primary-tab"
+        [class.prose-primary-tab--active]="proseDrawerTab() === 'readability'"
+        [attr.aria-selected]="proseDrawerTab() === 'readability'"
+        (click)="switchProseDrawerTab('readability')"
+      >
+        Readability
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="prose-primary-tab"
+        [class.prose-primary-tab--active]="proseDrawerTab() === 'rules'"
+        [attr.aria-selected]="proseDrawerTab() === 'rules'"
+        (click)="switchProseDrawerTab('rules')"
+      >
+        Rules
+        <span class="eloqui-tabular prose-tab-count">{{ proseAnalyzer.enabledPackCount() }}</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="prose-primary-tab"
+        [class.prose-primary-tab--active]="proseDrawerTab() === 'reference'"
+        [attr.aria-selected]="proseDrawerTab() === 'reference'"
+        (click)="switchProseDrawerTab('reference')"
+      >
+        Reference
+      </button>
     </div>
-    <div class="linguix-body custom-scrollbar">
-      @if (scanResults().length > 0) {
-        <div class="linguix-summary-row">
-          <span>{{ scanResults().length }} improvements</span>
-          <button type="button" (click)="applyAllSuggestions()" class="linguix-accept-all">Accept All</button>
+
+    @if (proseDrawerTab() === 'suggestions') {
+      <div class="prose-review-controls">
+        <app-ui-model-picker
+          label="Model"
+          [compact]="true"
+          [modelId]="modelService.taskRoles().grammarModelId"
+          (modelIdChange)="onProseReviewModelChange($event)"
+          ariaLabel="Prose Review AI model"
+        ></app-ui-model-picker>
+        <button
+          mat-flat-button
+          color="primary"
+          type="button"
+          class="prose-review-scan-btn"
+          (click)="runDeepProseReview()"
+          [disabled]="isScanning()"
+        >
+          {{ isScanning() ? 'Scanning…' : 'Deep AI Review' }}
+        </button>
+      </div>
+
+      @if (proseSummary(); as sum) {
+        <div class="prose-review-metrics">
+          <div class="prose-metric-line">
+            <span>Grammar <strong>{{ sum.grammarScore }}</strong></span>
+            <span>· Clarity <strong>{{ sum.clarityScore }}</strong></span>
+            <span>· Tone <strong>{{ sum.toneScore }}</strong></span>
+          </div>
+          <div class="prose-metric-sub">
+            {{ sum.toneProfile }} · Gr. {{ sum.readingGrade }} ({{ sum.readingLevelLabel }}) · {{ sum.enabledPackCount }}/{{ sum.totalPackCount }} packs · {{ sum.passiveCount }} passive · {{ sum.fillerCount }} fillers
+          </div>
+          @if (aiService.lastReviewUsage(); as ru) {
+            <div class="prose-metric-sub eloqui-mono eloqui-tabular" style="color: var(--ds-text-secondary);">
+              Last Deep Review: {{ ru.modelName || ru.modelId }} · {{ usageTracker.formatCompactUsage(ru) }}
+            </div>
+          }
         </div>
-        @for (s of scanResults(); track $index) {
-          <div class="linguix-item">
-            <div class="linguix-item-head">
-              <span class="linguix-item-type">{{ s.type }}</span>
-              <span class="linguix-item-exp">{{ s.explanation }}</span>
-            </div>
-            <div class="linguix-diff">
-              <span class="linguix-old">{{ s.original }}</span>
-              <span class="linguix-new">→ {{ s.suggestion }}</span>
-            </div>
-            <div class="linguix-item-actions">
-              <button mat-button type="button" (click)="dismissSuggestion(s)">Dismiss</button>
-              <button mat-flat-button color="primary" type="button" (click)="acceptSuggestion(s)">Apply Fix</button>
-            </div>
+      }
+
+      <div class="prose-filter-strip custom-scrollbar" role="tablist" aria-label="Filter suggestions by category">
+        @for (cat of proseCategories; track cat.id) {
+          <button
+            type="button"
+            class="prose-filter-btn"
+            [class.prose-filter-btn--active]="proseCategoryFilter() === cat.id"
+            (click)="proseCategoryFilter.set(cat.id)"
+          >
+            {{ cat.label }}
+          </button>
+        }
+      </div>
+
+      <div class="prose-review-body custom-scrollbar">
+        @if (scanMessage()) {
+          <div class="m3-callout m3-callout--warning">
+            <mat-icon fontSet="material-symbols-rounded">info</mat-icon>
+            <span>{{ scanMessage() }}</span>
           </div>
         }
-      } @else if (scanMessage()) {
-        <div class="m3-callout m3-callout--warning">
-          <mat-icon fontSet="material-symbols-rounded">info</mat-icon>
-          <span>{{ scanMessage() }}</span>
+
+        @if (filteredScanResults().length > 0) {
+          <div class="prose-review-summary-row">
+            <span>{{ filteredScanResults().length }} {{ filteredScanResults().length === 1 ? 'note' : 'notes' }}</span>
+            <div style="display: inline-flex; align-items: center; gap: 10px;">
+              @if (lastReviewUndoHtml()) {
+                <button type="button" (click)="undoLastReviewFix()" class="prose-review-link">Undo fix</button>
+              }
+              <button type="button" (click)="applyAllSuggestions()" class="prose-review-accept-all">Accept All</button>
+            </div>
+          </div>
+          @for (s of filteredScanResults(); track s.id) {
+            <div class="prose-review-item">
+              <div class="prose-review-item-head">
+                <span class="prose-review-item-type" [class.prose-type--critical]="s.severity === 'critical'">
+                  {{ s.packLabel }} · {{ s.source === 'ai' ? 'AI' : 'Local' }}{{ s.advisoryOnly ? ' · Advisory' : '' }}
+                </span>
+                <span class="prose-review-item-exp">{{ s.explanation }}</span>
+              </div>
+              <div class="prose-review-diff">
+                <span class="prose-review-old">{{ s.original }}</span>
+                @if (s.canAutoApply) {
+                  <span class="prose-review-new">→ {{ s.suggestion || '(remove)' }}</span>
+                } @else if (s.suggestion && s.suggestion !== s.original) {
+                  <span class="prose-review-hint">· {{ s.suggestion }}</span>
+                }
+              </div>
+              @if (s.example && expandedIssueId() === s.id) {
+                <div class="prose-example-box">
+                  <div><span class="prose-example-lbl">Avoid:</span> {{ s.example.wrong }}</div>
+                  <div><span class="prose-example-lbl prose-example-lbl--ok">Prefer:</span> {{ s.example.right }}</div>
+                  @if (s.example.note) {
+                    <div class="prose-example-note">{{ s.example.note }}</div>
+                  }
+                </div>
+              }
+              <div class="prose-review-item-actions">
+                @if (s.example) {
+                  <button type="button" class="prose-review-link prose-inline-action" (click)="toggleIssueExample(s.id)">
+                    {{ expandedIssueId() === s.id ? 'Hide example' : 'Example' }}
+                  </button>
+                }
+                <button type="button" class="prose-review-link prose-inline-action" (click)="openReferenceForIssue(s)">Guide</button>
+                @if (proseAnalyzer.isSingleWordIssue(s.original)) {
+                  <button mat-button type="button" (click)="addIssueWordToDictionary(s)">+ Dict</button>
+                }
+                <button mat-button type="button" (click)="ignoreProseRule(s)">Ignore</button>
+                <button mat-button type="button" (click)="dismissSuggestion(s)">Dismiss</button>
+                @if (s.canAutoApply) {
+                  <button mat-flat-button color="primary" type="button" (click)="acceptSuggestion(s)">Apply</button>
+                }
+              </div>
+            </div>
+          }
+        } @else if (isScanning()) {
+          <div class="prose-review-empty">
+            <mat-spinner [diameter]="26" strokeWidth="3"></mat-spinner>
+            <p>Running pack-synced AI review…</p>
+          </div>
+        } @else if (proseAnalyzer.enabledPackCount() === 0) {
+          <div class="prose-review-empty">
+            <mat-icon fontSet="material-symbols-rounded" style="color: var(--ds-text-muted);">pause_circle</mat-icon>
+            <strong>All local rule packs paused</strong>
+            <button type="button" (click)="switchProseDrawerTab('rules')" class="prose-review-link">Enable rule packs</button>
+          </div>
+        } @else {
+          <div class="prose-review-empty">
+            <mat-icon fontSet="material-symbols-rounded" style="color: var(--ds-success-text);">check_circle</mat-icon>
+            <strong>Your prose is looking sharp</strong>
+            @if (lastReviewUndoHtml()) {
+              <button type="button" (click)="undoLastReviewFix()" class="prose-review-link">Undo last fix</button>
+            }
+          </div>
+        }
+      </div>
+    } @else if (proseDrawerTab() === 'readability') {
+      <div class="prose-review-body custom-scrollbar">
+        <div class="prose-read-scope-row">
+          <div class="prose-scope-switch" role="group" aria-label="Readability Scope">
+            <button
+              type="button"
+              class="prose-scope-btn"
+              [class.prose-scope-btn--active]="readabilityScope() === 'chapter'"
+              (click)="setReadabilityScope('chapter')"
+            >Active Chapter</button>
+            <button
+              type="button"
+              class="prose-scope-btn"
+              [class.prose-scope-btn--active]="readabilityScope() === 'document'"
+              (click)="setReadabilityScope('document')"
+            >Full Manuscript</button>
+          </div>
+          <span class="prose-read-time eloqui-tabular">{{ readabilityMetrics().estimatedReadingTimeMinutes }} min read</span>
         </div>
-      } @else if (isScanning()) {
-        <div class="linguix-empty">
-          <mat-spinner [diameter]="28" strokeWidth="3"></mat-spinner>
-          <p>Analyzing chapter...</p>
+
+        <label class="prose-field-label" for="proseAudienceSelect">Intended Audience</label>
+        <select
+          id="proseAudienceSelect"
+          class="prose-select"
+          [value]="selectedAudienceId()"
+          (change)="onAudienceChange($event)"
+        >
+          @for (profile of audienceProfiles; track profile.id) {
+            <option [value]="profile.id">
+              {{ profile.name }} (Gr. {{ profile.targetGradeMin }}–{{ profile.targetGradeMax }})
+            </option>
+          }
+        </select>
+
+        <div [class]="'m3-callout ' + readabilityAudienceMatch().badgeClass">
+          <mat-icon fontSet="material-symbols-rounded">
+            {{ readabilityAudienceMatch().status === 'optimal' ? 'check_circle' : (readabilityAudienceMatch().status === 'too_dense' ? 'error' : 'info') }}
+          </mat-icon>
+          <div style="flex: 1 1 auto; min-width: 0; font-size: 0.75rem;">
+            <strong>{{ readabilityAudienceMatch().label }}</strong>
+            @if (readabilityAudienceMatch().deltaGrade !== 0) {
+              <span class="eloqui-tabular">
+                · {{ readabilityAudienceMatch().deltaGrade > 0 ? '+' : '' }}{{ readabilityAudienceMatch().deltaGrade }} gr vs target
+              </span>
+            }
+            <p style="margin: 3px 0 0;">{{ readabilityAudienceMatch().message }}</p>
+            <p style="margin: 3px 0 0; opacity: 0.88;">{{ readabilityAudienceMatch().actionableTip }}</p>
+          </div>
+        </div>
+
+        <div class="prose-read-scores">
+          <div class="prose-read-card">
+            <span class="prose-read-label">Flesch-Kincaid Grade</span>
+            <strong class="prose-read-big eloqui-tabular">Grade {{ readabilityMetrics().fleschKincaidGradeLevel }}</strong>
+            <span class="prose-read-sub">{{ readabilityMetrics().gradeLevelEquivalent }} · {{ readabilityMetrics().typicalAgeRange }}</span>
+          </div>
+          <div class="prose-read-card">
+            <span class="prose-read-label">Reading Ease</span>
+            <strong class="prose-read-big eloqui-tabular">{{ readabilityMetrics().fleschReadingEase }}<small>/100</small></strong>
+            <div class="prose-meter-track">
+              <div
+                class="prose-meter-fill"
+                [style.width.%]="readabilityMetrics().fleschReadingEase"
+                [style.backgroundColor]="getReadingEaseBarColor(readabilityMetrics().fleschReadingEase)"
+              ></div>
+            </div>
+            <span class="prose-read-sub">{{ readabilityMetrics().readingEaseLabel }}</span>
+          </div>
+        </div>
+
+        <div class="prose-index-grid eloqui-tabular">
+          <div class="prose-index-cell"><span>Avg Sentence</span><strong>{{ readabilityMetrics().avgWordsPerSentence }}w</strong></div>
+          <div class="prose-index-cell"><span>Avg Word</span><strong>{{ readabilityMetrics().avgSyllablesPerWord }} syl</strong></div>
+          <div class="prose-index-cell"><span>Complex (3+)</span><strong>{{ readabilityMetrics().complexWordPercentage }}%</strong></div>
+          <div class="prose-index-cell"><span>Gunning Fog</span><strong>{{ readabilityMetrics().gunningFogIndex }}</strong></div>
+          <div class="prose-index-cell"><span>Coleman-Liau</span><strong>{{ readabilityMetrics().colemanLiauIndex }}</strong></div>
+          <div class="prose-index-cell"><span>Auto (ARI)</span><strong>{{ readabilityMetrics().automatedReadabilityIndex }}</strong></div>
+        </div>
+
+        <div class="prose-rhythm-block">
+          <div class="prose-review-summary-row">
+            <span>Sentence Rhythm</span>
+            <span class="eloqui-tabular prose-read-sub">{{ readabilityMetrics().sentenceCount }} sentences</span>
+          </div>
+          <div class="prose-rhythm-bar">
+            <div style="background-color: #10b981;" [style.width.%]="sentenceDistribution().shortPct"></div>
+            <div style="background-color: #0ea5e9;" [style.width.%]="sentenceDistribution().mediumPct"></div>
+            <div style="background-color: #f59e0b;" [style.width.%]="sentenceDistribution().longPct"></div>
+          </div>
+          <div class="prose-metric-sub eloqui-tabular">
+            Short (&lt;12w) {{ readabilityMetrics().shortSentencesCount }} ({{ sentenceDistribution().shortPct }}%) ·
+            Balanced {{ readabilityMetrics().mediumSentencesCount }} ({{ sentenceDistribution().mediumPct }}%) ·
+            Long (&gt;24w) {{ readabilityMetrics().longSentencesCount }} ({{ sentenceDistribution().longPct }}%)
+          </div>
+
+          @if (readabilityMetrics().longestSentences.length > 0) {
+            <button type="button" class="prose-review-link" style="align-self: flex-start; padding: 2px 0;" (click)="showReadabilitySentenceInspector.update(v => !v)">
+              {{ showReadabilitySentenceInspector() ? 'Hide' : 'Inspect' }} longest sentences
+            </button>
+            @if (showReadabilitySentenceInspector()) {
+              <div class="prose-longest-list">
+                @for (s of readabilityMetrics().longestSentences; track s.text; let i = $index) {
+                  <div class="prose-review-item">
+                    <div class="prose-review-item-head">
+                      <span class="prose-review-item-type">Sentence #{{ i + 1 }}</span>
+                      <span class="prose-read-sub eloqui-tabular">{{ s.wordCount }} words</span>
+                    </div>
+                    <p class="prose-longest-quote">"{{ s.text }}"</p>
+                  </div>
+                }
+              </div>
+            }
+          }
+        </div>
+      </div>
+    } @else if (proseDrawerTab() === 'rules') {
+      <!-- Rule Packs, Custom Dictionary & Ignored Rules Manager -->
+      <div class="prose-review-body custom-scrollbar">
+        <p class="prose-local-note">
+          Rule packs sync both live offline checks and <strong>Deep AI Review</strong>. Preferences stay stored locally in this browser.
+        </p>
+
+        <section class="prose-mgr-section">
+          <div class="prose-review-summary-row">
+            <span>Rule Packs ({{ proseAnalyzer.enabledPackCount() }}/{{ proseAnalyzer.rulePacks.length }})</span>
+            <button type="button" class="prose-review-link" (click)="applyProsePreset('defaults')">Reset defaults</button>
+          </div>
+
+          <div class="prose-preset-strip">
+            @for (preset of proseAnalyzer.presets; track preset.id) {
+              @if (preset.id !== 'defaults') {
+                <button type="button" class="prose-preset-btn" (click)="applyProsePreset(preset.id)">{{ preset.label }}</button>
+              }
+            }
+          </div>
+
+          @for (group of prosePackGroups; track group.id) {
+            <div class="prose-pack-group">
+              <div class="prose-field-label">{{ group.label }}</div>
+              <div class="prose-mgr-list">
+                @for (pack of group.packs; track pack.id) {
+                  <button
+                    type="button"
+                    role="switch"
+                    class="prose-pack-row"
+                    [attr.aria-checked]="proseAnalyzer.isPackEnabled(pack.id)"
+                    (click)="toggleProseRulePack(pack.id)"
+                  >
+                    <div class="prose-pack-copy">
+                      <div class="prose-pack-title-line">
+                        <span class="prose-pack-title">{{ pack.label }}</span>
+                        <span class="prose-pack-meta eloqui-tabular">
+                          {{ proseAnalyzer.packRuleCounts()[pack.id] || 0 }} · {{ pack.advisoryOnly ? 'Advisory' : 'Fix' }}
+                        </span>
+                      </div>
+                      <span class="prose-pack-desc">{{ pack.description }}</span>
+                    </div>
+                    <span class="prose-switch" [class.prose-switch--on]="proseAnalyzer.isPackEnabled(pack.id)" aria-hidden="true">
+                      <span class="prose-switch-knob"></span>
+                    </span>
+                  </button>
+                }
+              </div>
+            </div>
+          }
+        </section>
+
+        <div class="editor-fab-divider"></div>
+
+        <section class="prose-mgr-section">
+          <div class="prose-review-summary-row">
+            <span>Custom Dictionary ({{ proseAnalyzer.customDictionary().length }})</span>
+            @if (proseAnalyzer.customDictionary().length > 0) {
+              <button type="button" class="prose-review-link" (click)="clearDictionary()">Clear all</button>
+            }
+          </div>
+
+          <div class="prose-add-row">
+            <input
+              type="text"
+              class="prose-mgr-input"
+              placeholder="Add name or term…"
+              [ngModel]="dictWordInput()"
+              (ngModelChange)="dictWordInput.set($event)"
+              (keydown.enter)="addManualDictionaryWord()"
+              aria-label="Add custom dictionary word"
+            />
+            <button mat-flat-button color="primary" type="button" (click)="addManualDictionaryWord()">Add</button>
+          </div>
+
+          @if (proseAnalyzer.customDictionary().length > 5) {
+            <input
+              type="search"
+              class="prose-mgr-input"
+              placeholder="Filter dictionary…"
+              [ngModel]="dictSearchQuery()"
+              (ngModelChange)="dictSearchQuery.set($event)"
+              aria-label="Filter custom dictionary"
+            />
+          }
+
+          @if (filteredDictionaryWords().length > 0) {
+            <div class="prose-mgr-list">
+              @for (word of filteredDictionaryWords(); track word) {
+                <div class="prose-mgr-row">
+                  <span class="prose-mgr-word">{{ word }}</span>
+                  <button type="button" class="prose-mgr-remove" (click)="removeDictionaryWord(word)" [attr.aria-label]="'Remove ' + word">
+                    <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+                  </button>
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="prose-mgr-empty">
+              {{ proseAnalyzer.customDictionary().length === 0 ? 'No custom words yet. Add character names, places, or domain terms.' : 'No matching words.' }}
+            </p>
+          }
+        </section>
+
+        <div class="editor-fab-divider"></div>
+
+        <section class="prose-mgr-section">
+          <div class="prose-review-summary-row">
+            <span>Ignored Rules ({{ proseAnalyzer.ignoredRulesList().length }})</span>
+            @if (proseAnalyzer.ignoredRulesList().length > 0) {
+              <button type="button" class="prose-review-link" (click)="clearAllIgnoredRules()">Restore all</button>
+            }
+          </div>
+
+          @if (proseAnalyzer.ignoredRulesList().length > 0) {
+            <div class="prose-mgr-list">
+              @for (rule of proseAnalyzer.ignoredRulesList(); track rule.key) {
+                <div class="prose-mgr-row">
+                  <div class="prose-mgr-rule-copy">
+                    <span class="prose-review-item-type">{{ rule.category }}</span>
+                    <span class="prose-mgr-word">{{ rule.label }}</span>
+                  </div>
+                  <button type="button" class="prose-review-link" (click)="unignoreProseRule(rule.key)">Restore</button>
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="prose-mgr-empty">No ignored rules. Rules you ignore in Prose Review or inline popovers appear here.</p>
+          }
+        </section>
+      </div>
+    } @else {
+      <!-- Searchable Reference Explorer (Tier 2 Lazy Index + Tier 3 Category Shards) -->
+      <div class="prose-review-controls prose-ref-controls">
+        <input
+          type="search"
+          class="prose-mgr-input"
+          placeholder="Search 4,500+ rules & prepositions…"
+          [ngModel]="refSearchQuery()"
+          (ngModelChange)="refSearchQuery.set($event)"
+          aria-label="Search English usage reference"
+        />
+      </div>
+
+      <div class="prose-filter-strip custom-scrollbar" role="tablist" aria-label="Filter reference by category">
+        @for (cat of referenceCategories; track cat.id) {
+          <button
+            type="button"
+            class="prose-filter-btn"
+            [class.prose-filter-btn--active]="refCategoryFilter() === cat.id"
+            (click)="refCategoryFilter.set(cat.id); refPrepSubFilter.set(cat.id === 'Prepositions' ? refPrepSubFilter() : 'all')"
+          >
+            {{ cat.label }}
+          </button>
+        }
+      </div>
+
+      @if (refCategoryFilter() === 'Prepositions') {
+        <div class="prose-filter-strip prose-subfilter-strip custom-scrollbar" role="tablist" aria-label="Filter prepositions by word class">
+          @for (sg of prepSubGroups; track sg.id) {
+            <button
+              type="button"
+              class="prose-filter-btn prose-subfilter-btn"
+              [class.prose-filter-btn--active]="refPrepSubFilter() === sg.id"
+              (click)="refPrepSubFilter.set(sg.id)"
+            >
+              {{ sg.label }}
+              <span class="eloqui-tabular prose-tab-count">{{ proseReference.prepSubGroupCounts()[sg.id] || 0 }}</span>
+            </button>
+          }
+        </div>
+      }
+
+      <div class="prose-review-body custom-scrollbar">
+        <div class="prose-review-summary-row">
+          <span class="eloqui-tabular prose-read-sub">
+            @if (proseReference.isLoadingIndex()) {
+              Loading full offline guide…
+            } @else {
+              Showing {{ filteredReferenceEntries().length }} of {{ proseReference.totalIndexedCount() }} entries
+            }
+          </span>
+          @if (refSearchQuery()) {
+            <button type="button" class="prose-review-link" (click)="refSearchQuery.set('')">Clear</button>
+          }
+        </div>
+
+        @if (proseReference.loadError()) {
+          <div class="m3-callout m3-callout--warning">
+            <mat-icon fontSet="material-symbols-rounded">info</mat-icon>
+            <span>{{ proseReference.loadError() }}</span>
+          </div>
+        }
+
+        @for (entry of filteredReferenceEntries(); track entry.id) {
+          <article class="prose-ref-card">
+            <div class="prose-ref-meta">
+              {{ entry.cat }}{{ entry.subGroup ? ' · ' + entry.subGroup : '' }}{{ entry.pattern ? ' · ' + entry.pattern : '' }}
+            </div>
+            <h4 class="prose-ref-title">{{ entry.title }}</h4>
+            <p class="prose-ref-quick">{{ entry.quick }}</p>
+
+            @if (entry.wrong || entry.right || entry.altEx) {
+              <div class="prose-example-box">
+                @if (entry.wrong) {
+                  <div><span class="prose-example-lbl">Avoid:</span> {{ entry.wrong }}</div>
+                }
+                @if (entry.right) {
+                  <div><span class="prose-example-lbl prose-example-lbl--ok">{{ entry.wrong ? 'Prefer:' : 'Example:' }}</span> {{ entry.right }}</div>
+                }
+                @if (!entry.wrong && entry.altEx) {
+                  <div><span class="prose-example-lbl prose-example-lbl--ok">Example:</span> {{ entry.altEx }}</div>
+                }
+              </div>
+            }
+
+            <button type="button" class="prose-review-link prose-ref-toggle" (click)="toggleReferenceDetail(entry)">
+              @if (entry.slug.startsWith('prep-')) {
+                {{ expandedRefId() === entry.id ? 'Hide patterns & examples' : 'Patterns & examples' }}
+              } @else {
+                {{ expandedRefId() === entry.id ? 'Hide memory trick & FAQ' : 'Memory trick & FAQ' }}
+              }
+            </button>
+
+            @if (expandedRefId() === entry.id) {
+              @if (proseReference.shardLoadingSlug() === entry.slug) {
+                <p class="prose-mgr-empty">Loading guide details…</p>
+              } @else if (refDetailMap()[entry.id]; as detail) {
+                <div class="prose-ref-detail">
+                  @if (detail.r && detail.r.length > 0) {
+                    <div class="prose-ref-faqs">
+                      @for (rule of detail.r; track $index) {
+                        <div class="prose-ref-pattern-block">
+                          <span class="prose-ref-pattern-name">{{ rule.p }}</span>
+                          @if (rule.h) {
+                            <strong>{{ rule.h }}</strong>
+                          }
+                          <span>{{ rule.d }}</span>
+                          @for (ex of rule.ex; track $index) {
+                            <span class="prose-ref-pattern-ex">{{ ex }}</span>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                  @if (detail.m) {
+                    <p class="prose-ref-memory"><strong>Memory trick:</strong> {{ detail.m }}</p>
+                  }
+                  @if (detail.f && detail.f.length > 0) {
+                    <div class="prose-ref-faqs">
+                      @for (qa of detail.f; track qa.q) {
+                        <div class="prose-ref-faq">
+                          <strong>{{ qa.q }}</strong>
+                          <span>{{ qa.a }}</span>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              } @else {
+                <p class="prose-mgr-empty">No extra details saved for this entry.</p>
+              }
+            }
+          </article>
+        } @empty {
+          <div class="prose-review-empty">
+            <mat-icon fontSet="material-symbols-rounded" style="color: var(--ds-text-muted);">menu_book</mat-icon>
+            <strong>No matching entries</strong>
+            <button type="button" class="prose-review-link" (click)="refSearchQuery.set(''); refCategoryFilter.set('all'); refPrepSubFilter.set('all')">Reset search</button>
+          </div>
+        }
+      </div>
+    }
+  </div>
+}
+
+<!-- Cross-Chapter Search & Replace Modal / Mobile Sheet -->
+@if (showDocSearchModal()) {
+  <div class="doc-search-backdrop" (click)="closeDocSearchModal()" aria-hidden="true"></div>
+  <div
+    class="doc-search-modal"
+    [class.doc-search-modal--sheet]="isCompactMobile()"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Search and Replace Across All Chapters"
+    data-testid="doc-search-modal"
+  >
+    @if (isCompactMobile()) {
+      <div class="sheet-handle"></div>
+    }
+    <div class="doc-search-head">
+      <div class="doc-search-title-wrap">
+        <mat-icon fontSet="material-symbols-rounded">manage_search</mat-icon>
+        <div>
+          <h3 class="doc-search-title">Search All Chapters</h3>
+          <p class="doc-search-sub eloqui-mono">{{ blockService.chapters().length }} chapter{{ blockService.chapters().length === 1 ? '' : 's' }} in document</p>
+        </div>
+      </div>
+      <button type="button" class="outline-close-btn" (click)="closeDocSearchModal()" aria-label="Close">
+        <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+      </button>
+    </div>
+
+    <div class="doc-search-controls">
+      <div class="doc-search-input-row">
+        <mat-icon fontSet="material-symbols-rounded" class="find-lead-icon">search</mat-icon>
+        <input
+          #docSearchInput
+          type="text"
+          class="doc-search-input"
+          placeholder="Search across every chapter..."
+          [ngModel]="docSearchQuery()"
+          (ngModelChange)="docSearchQuery.set($event)"
+          data-testid="doc-search-input"
+        />
+        <button
+          type="button"
+          class="doc-search-toggle"
+          [class.doc-search-toggle--active]="docSearchCaseSensitive()"
+          (click)="toggleDocSearchCase()"
+          title="Match Case"
+          [attr.aria-pressed]="docSearchCaseSensitive()"
+        >Aa</button>
+        <button
+          type="button"
+          class="doc-search-toggle"
+          [class.doc-search-toggle--active]="docSearchWholeWord()"
+          (click)="toggleDocSearchWholeWord()"
+          title="Whole Word"
+          [attr.aria-pressed]="docSearchWholeWord()"
+        >Word</button>
+      </div>
+
+      <div class="doc-search-input-row">
+        <mat-icon fontSet="material-symbols-rounded" class="find-lead-icon">find_replace</mat-icon>
+        <input
+          type="text"
+          class="doc-search-input"
+          placeholder="Replace with..."
+          [ngModel]="docReplaceQuery()"
+          (ngModelChange)="docReplaceQuery.set($event)"
+          data-testid="doc-replace-input"
+        />
+        <button
+          type="button"
+          class="editor-find-action editor-find-action--accent doc-search-replace-all"
+          [disabled]="docSearchSummary().totalMatches === 0"
+          (click)="replaceAcrossAllChapters()"
+          data-testid="doc-replace-all-btn"
+        >
+          Replace All
+        </button>
+      </div>
+
+      <div class="doc-search-summary">
+        <span class="eloqui-mono">
+          @if (!docSearchQuery()) {
+            Type to scan all chapters
+          } @else {
+            {{ docSearchSummary().totalMatches }} match{{ docSearchSummary().totalMatches === 1 ? '' : 'es' }} across {{ docSearchSummary().matchedChapterCount }} chapter{{ docSearchSummary().matchedChapterCount === 1 ? '' : 's' }}
+          }
+        </span>
+      </div>
+
+      @if (lastCrossChapterUndo(); as undoState) {
+        <div class="doc-search-undo" role="status">
+          <span>{{ undoState.label }}</span>
+          <button type="button" class="doc-search-undo-btn" (click)="undoLastCrossChapterReplace()">Undo</button>
+        </div>
+      }
+    </div>
+
+    <div class="doc-search-results custom-scrollbar">
+      @if (!docSearchQuery()) {
+        <div class="doc-search-empty">
+          <mat-icon fontSet="material-symbols-rounded">menu_book</mat-icon>
+          <p>Search character names, phrases, or terminology across your entire manuscript. Code, math, and diagrams are safely skipped during replace.</p>
+        </div>
+      } @else if (docSearchSummary().groups.length === 0) {
+        <div class="doc-search-empty">
+          <mat-icon fontSet="material-symbols-rounded">search_off</mat-icon>
+          <p>No matches found across {{ blockService.chapters().length }} chapter{{ blockService.chapters().length === 1 ? '' : 's' }}.</p>
         </div>
       } @else {
-        <div class="linguix-empty">
-          <mat-icon fontSet="material-symbols-rounded" style="color: var(--ds-success-text);">check_circle</mat-icon>
-          <strong>Your text is looking sharp</strong>
-        </div>
+        @for (group of docSearchSummary().groups; track group.chapterId) {
+          <section class="doc-search-group">
+            <div class="doc-search-group-head">
+              <div class="doc-search-group-meta">
+                <span class="doc-search-ch-num eloqui-mono">Ch. {{ group.chapterIndex + 1 }}</span>
+                <strong class="doc-search-ch-title">{{ group.chapterTitle }}</strong>
+                <span class="doc-search-ch-count eloqui-mono">{{ group.matchCount }}</span>
+              </div>
+              <button
+                type="button"
+                class="doc-search-ch-replace"
+                (click)="replaceInSingleChapter(group.chapterId, group.chapterTitle)"
+              >
+                Replace in ch.
+              </button>
+            </div>
+
+            <div class="doc-search-snippets">
+              @for (s of group.snippets; track s.chapterId + '-' + s.matchIndexInChapter) {
+                <button
+                  type="button"
+                  class="doc-search-snippet"
+                  (click)="jumpToSearchSnippet(s)"
+                >
+                  <span>{{ s.before }}</span><mark class="doc-search-mark">{{ s.match }}</mark><span>{{ s.after }}</span>
+                </button>
+              }
+              @if (group.extraMatchCount > 0) {
+                <div class="doc-search-more eloqui-mono">+{{ group.extraMatchCount }} more match{{ group.extraMatchCount === 1 ? '' : 'es' }} in this chapter</div>
+              }
+            </div>
+          </section>
+        }
       }
     </div>
   </div>
@@ -1024,6 +2031,7 @@
     (close)="closeAiBubble()"
     (applyText)="applyAiText($event)"
     (insertBelowText)="insertBelowAiText($event)"
+    (openCreatePrompt)="openCreatePromptModal()"
   ></app-editor-ai-bubble>
 }
 

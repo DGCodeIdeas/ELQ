@@ -78,6 +78,29 @@ export type UiModalBodyPadding = 'none' | 'sm' | 'md' | 'lg';
       gap: 8px;
       flex-shrink: 0;
     }
+    @media (max-width: 640px) {
+      .m3-ui-mh {
+        padding: 12px 14px;
+        gap: 10px;
+      }
+      .m3-ui-mh-title {
+        font-size: 0.9375rem;
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+      }
+      .m3-ui-mh-subtitle {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+      }
+      .m3-ui-mh-actions button[mat-icon-button] {
+        width: 44px;
+        height: 44px;
+      }
+    }
   `],
   template: `
     <div [class]="headerClasses()">
@@ -172,10 +195,20 @@ export class ModalHeaderComponent {
       .m3-ui-mf {
         flex-direction: column;
         align-items: stretch;
+        padding: 12px 14px;
         padding-bottom: max(14px, env(safe-area-inset-bottom));
+        gap: 10px;
       }
       .m3-ui-mf-end {
-        justify-content: flex-end;
+        justify-content: stretch;
+        width: 100%;
+      }
+      .m3-ui-mf-end ::ng-deep > app-ui-button,
+      .m3-ui-mf-end ::ng-deep > button {
+        flex: 1 1 auto;
+      }
+      .m3-ui-mf-end ::ng-deep > app-ui-button button {
+        width: 100%;
       }
     }
   `],
@@ -250,6 +283,9 @@ export class ModalFooterComponent {
 
     .m3-ui-ms-body {
       overflow-y: auto;
+      overflow-x: hidden;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
       flex: 1 1 auto;
       background-color: var(--ds-bg-surface);
     }
@@ -258,7 +294,23 @@ export class ModalFooterComponent {
     .m3-ui-ms-pad-md { padding: 20px 22px; }
     .m3-ui-ms-pad-lg { padding: 24px 28px; }
 
+    @media (max-width: 900px) {
+      .m3-ui-ms-root {
+        padding: 12px;
+      }
+      .m3-ui-ms-dialog {
+        max-width: min(100%, 44rem);
+        max-height: 90dvh;
+      }
+      .m3-ui-ms-pad-md { padding: 16px 18px; }
+      .m3-ui-ms-pad-lg { padding: 18px 20px; }
+    }
+
     @media (max-width: 640px) {
+      .m3-ui-ms-pad-sm { padding: 12px; }
+      .m3-ui-ms-pad-md { padding: 14px; }
+      .m3-ui-ms-pad-lg { padding: 16px; }
+
       /* Bottom Sheet Mode (Default) */
       .m3-ui-ms-root--bottom_sheet {
         align-items: flex-end;
@@ -269,20 +321,21 @@ export class ModalFooterComponent {
         border-bottom: none;
         border-left: none;
         border-right: none;
-        max-height: 88dvh;
+        max-height: 92dvh;
         max-width: 100% !important;
         width: 100%;
+        padding-bottom: env(safe-area-inset-bottom);
         animation: m3SlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1);
       }
       .m3-ui-ms-handle--bottom_sheet {
         display: block;
-        width: 40px;
+        width: 44px;
         height: 5px;
         border-radius: 999px;
         background-color: var(--ds-text-muted);
-        margin: 10px auto 4px;
+        margin: 10px auto 6px;
         cursor: pointer;
-        opacity: 0.36;
+        opacity: 0.38;
         flex-shrink: 0;
       }
 
@@ -298,6 +351,8 @@ export class ModalFooterComponent {
         max-height: 100dvh;
         max-width: 100vw !important;
         width: 100vw;
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
         animation: m3FadeIn 160ms ease-out;
       }
 
@@ -305,11 +360,11 @@ export class ModalFooterComponent {
       .m3-ui-ms-root--centered {
         align-items: center;
         justify-content: center;
-        padding: 12px;
+        padding: 10px;
       }
       .m3-ui-ms-dialog--centered {
         border-radius: var(--ds-radius-lg);
-        max-height: 86dvh;
+        max-height: 90dvh;
         max-width: 100% !important;
         width: 100%;
       }

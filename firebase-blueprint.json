@@ -202,6 +202,155 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "TypingShortcut": {
+      "title": "TypingShortcut",
+      "description": "User-owned typing shortcut / text expander entry synced as an individual document so libraries scale without hitting the 1MB document limit.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique shortcut ID matching the path shortcutId.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trigger": {
+          "type": "string",
+          "description": "Short non-whitespace trigger string that expands on Space/Tab/Enter.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[^\\s]{1,64}$"
+        },
+        "expansion": {
+          "type": "string",
+          "description": "Expanded text supporting {{date}}, {{time}}, {{chapter}}, and {{cursor}}.",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional helper description.",
+          "maxLength": 240
+        },
+        "category": {
+          "type": "string",
+          "description": "User-chosen category label.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the trigger actively expands while typing."
+        },
+        "useCount": {
+          "type": "number",
+          "description": "How many times this shortcut has been expanded."
+        },
+        "clientLastModified": {
+          "type": "number",
+          "description": "Client epoch millisecond timestamp for offline-to-cloud conflict resolution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "trigger",
+        "expansion",
+        "category",
+        "enabled",
+        "useCount",
+        "clientLastModified",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomPrompt": {
+      "title": "CustomPrompt",
+      "description": "User-owned reusable AI writing prompt shown in the inline rewrite popover and synced across devices.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique prompt ID matching the path promptId.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Short action label displayed in the AI popover.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "instruction": {
+          "type": "string",
+          "description": "Prompt instruction applied to selected text or chapter context.",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "category": {
+          "type": "string",
+          "description": "Optional grouping label.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "outputMode": {
+          "type": "string",
+          "description": "Whether to return multiple diff variants or a single rewrite.",
+          "enum": ["multi", "single"],
+          "maxLength": 16
+        },
+        "clientLastModified": {
+          "type": "number",
+          "description": "Client epoch millisecond timestamp for offline-to-cloud conflict resolution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "instruction",
+        "category",
+        "outputMode",
+        "clientLastModified",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -222,6 +371,18 @@
         "$ref": "#/entities/RemoteChapter"
       },
       "description": "Chapters belonging to a specific user-owned manuscript."
+    },
+    "/users/{userId}/shortcuts/{shortcutId}": {
+      "schema": {
+        "$ref": "#/entities/TypingShortcut"
+      },
+      "description": "Unlimited user-owned typing shortcuts synced per document."
+    },
+    "/users/{userId}/prompts/{promptId}": {
+      "schema": {
+        "$ref": "#/entities/CustomPrompt"
+      },
+      "description": "User-owned custom AI prompts synced per document."
     }
   }
 }

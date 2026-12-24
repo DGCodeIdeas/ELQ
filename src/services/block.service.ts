@@ -1236,6 +1236,35 @@ export class BlockService {
     });
   }
 
+  applyBatchChapterContentUpdates(updates: { chapterId: string; content: string }[]) {
+    const currentDoc = this.currentDoc();
+    if (!currentDoc || !updates || updates.length === 0) return;
+
+    const patchMap = new Map(updates.map(u => [u.chapterId, u.content]));
+    const now = Date.now();
+
+    this.currentDoc.update(doc => {
+      if (!doc || doc.id !== currentDoc.id) return doc;
+      let changed = false;
+      const newChapters = doc.chapters.map(c => {
+        const nextContent = patchMap.get(c.id);
+        if (nextContent !== undefined && nextContent !== c.content) {
+          changed = true;
+          this.historyService.queueAutoMilestone({
+            documentId: doc.id,
+            chapterId: c.id,
+            title: doc.title,
+            chapterTitle: c.title,
+            content: nextContent
+          });
+          return { ...c, content: nextContent, lastModified: now };
+        }
+        return c;
+      });
+      return changed ? { ...doc, chapters: newChapters, lastModified: now } : doc;
+    });
+  }
+
   async restoreChapterSnapshot(snapshot: DocumentSnapshot): Promise<boolean> {
     const doc = this.currentDoc();
     if (!doc) return false;

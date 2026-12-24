@@ -17,7 +17,7 @@ const {
 } = require('./server-obml.cjs');
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(express.json({ limit: '15mb' }));

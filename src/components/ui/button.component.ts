@@ -139,6 +139,28 @@ export type UiButtonSize = 'xs' | 'sm' | 'md' | 'lg';
     .m3-ui-btn--success:hover:not(:disabled) {
       filter: brightness(0.96);
     }
+
+    @media (max-width: 640px) {
+      .m3-ui-btn--sm,
+      .m3-ui-btn--md,
+      .m3-ui-btn--lg {
+        min-height: 44px;
+      }
+      .m3-ui-btn--xs {
+        min-height: 38px;
+        padding: 0 12px;
+      }
+      .m3-ui-btn--icon-sm,
+      .m3-ui-btn--icon-md,
+      .m3-ui-btn--icon-lg {
+        min-width: 44px;
+        min-height: 44px;
+      }
+      .m3-ui-btn--icon-xs {
+        min-width: 38px;
+        min-height: 38px;
+      }
+    }
   `],
   template: `
     <button

@@ -176,6 +176,104 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidTypingShortcut(data, userId, shortcutId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'trigger',
+          'expansion',
+          'category',
+          'enabled',
+          'useCount',
+          'clientLastModified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'trigger',
+          'expansion',
+          'description',
+          'category',
+          'enabled',
+          'useCount',
+          'clientLastModified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == shortcutId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.trigger is string
+        && data.trigger.size() >= 1
+        && data.trigger.size() <= 64
+        && data.trigger.matches('^[^\\s]{1,64}$')
+        && data.expansion is string
+        && data.expansion.size() >= 1
+        && data.expansion.size() <= 20000
+        && (!('description' in data) || (data.description is string && data.description.size() <= 240))
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 64
+        && data.enabled is bool
+        && data.useCount is number
+        && data.useCount >= 0
+        && data.useCount <= 10000000
+        && data.clientLastModified is number
+        && data.clientLastModified >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomPrompt(data, userId, promptId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'title',
+          'instruction',
+          'category',
+          'outputMode',
+          'clientLastModified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'title',
+          'instruction',
+          'category',
+          'outputMode',
+          'clientLastModified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == promptId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 80
+        && data.instruction is string
+        && data.instruction.size() >= 1
+        && data.instruction.size() <= 4000
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 64
+        && data.outputMode is string
+        && data.outputMode.size() <= 16
+        && data.outputMode in ['multi', 'single']
+        && data.clientLastModified is number
+        && data.clientLastModified >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // 3. Master Gate Relational Helpers
     function parentDocExists(userId, docId) {
       return exists(/databases/$(database)/documents/users/$(userId)/documents/$(docId));
@@ -316,6 +414,88 @@ service cloud.firestore {
           && parentDocExists(userId, docId)
           && parentDocOwner(userId, docId) == request.auth.uid;
       }
+    }
+
+    match /users/{userId}/shortcuts/{shortcutId} {
+      allow get: if isValidId(userId)
+        && isValidId(shortcutId)
+        && isOwner(userId)
+        && (resource == null || existing().ownerId == request.auth.uid);
+
+      allow list: if isValidId(userId)
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isValidId(userId)
+        && isValidId(shortcutId)
+        && isVerifiedOwner(userId)
+        && isValidTypingShortcut(incoming(), userId, shortcutId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidId(shortcutId)
+        && isVerifiedOwner(userId)
+        && isValidTypingShortcut(incoming(), userId, shortcutId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'trigger',
+          'expansion',
+          'description',
+          'category',
+          'enabled',
+          'useCount',
+          'clientLastModified',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId)
+        && isValidId(shortcutId)
+        && isVerifiedOwner(userId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/prompts/{promptId} {
+      allow get: if isValidId(userId)
+        && isValidId(promptId)
+        && isOwner(userId)
+        && (resource == null || existing().ownerId == request.auth.uid);
+
+      allow list: if isValidId(userId)
+        && isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isValidId(userId)
+        && isValidId(promptId)
+        && isVerifiedOwner(userId)
+        && isValidCustomPrompt(incoming(), userId, promptId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidId(promptId)
+        && isVerifiedOwner(userId)
+        && isValidCustomPrompt(incoming(), userId, promptId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'instruction',
+          'category',
+          'outputMode',
+          'clientLastModified',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId)
+        && isValidId(promptId)
+        && isVerifiedOwner(userId)
+        && existing().ownerId == request.auth.uid;
     }
   }
 }

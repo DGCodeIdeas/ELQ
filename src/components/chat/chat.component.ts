@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject, signal, computed, effect, ViewChild, ElementRef, AfterViewChecked, Output, EventEmitter } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, signal, computed, effect, ViewChild, ElementRef, AfterViewChecked, Output, EventEmitter, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -10,6 +10,10 @@ import { BlockService } from '../../services/block.service';
 import { RagService } from '../../services/rag.service';
 import { VaultContextService } from '../../services/vault-context.service';
 import { ModelService } from '../../services/model.service';
+import { UsageTrackerService, ModelUsageSnapshot, formatTokenCount, formatCostUsd } from '../../services/usage-tracker.service';
+import { ProseAnalyzerService } from '../../services/prose-analyzer.service';
+import { ShortcutsService, CustomPrompt } from '../../services/shortcuts.service';
+import { copyTextSafely } from '../../utils/clipboard.util';
 import { ModelPickerComponent } from '../ui';
 import { marked } from 'marked';
 
@@ -243,6 +247,15 @@ import { marked } from 'marked';
       font-weight: 500;
       cursor: pointer;
     }
+    @media (max-width: 640px) {
+      .chat-presets-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .chat-preset-btn {
+        min-height: 40px;
+        font-size: 0.78125rem;
+      }
+    }
     .chat-preset-btn:hover {
       background-color: var(--ds-bg-hover);
       color: var(--ds-text-primary);
@@ -362,6 +375,20 @@ import { marked } from 'marked';
       color: var(--ds-accent-text);
       background-color: var(--ds-accent-soft);
     }
+    .chat-msg-usage {
+      margin-top: 6px;
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      line-height: 1.35;
+    }
+    .chat-studio-usage {
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+    }
     .chat-thinking {
       padding: 12px 18px;
       display: flex;
@@ -414,6 +441,213 @@ import { marked } from 'marked';
       color: var(--ds-danger-text);
       font-size: 0.75rem;
       line-height: 1.4;
+    }
+    .chat-prose-card {
+      margin: 0 12px 6px;
+      padding: 9px 12px;
+      border: none;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      text-align: left;
+      transition: background-color 140ms ease;
+    }
+    .chat-prose-card:hover {
+      background-color: var(--ds-bg-hover);
+    }
+    .chat-prose-card-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .chat-prose-count {
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: var(--ds-radius-sm);
+      background-color: var(--ds-danger-soft);
+      color: var(--ds-danger-text);
+      font-size: 0.71875rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .chat-prose-count--clean {
+      background-color: var(--ds-success-soft);
+      color: var(--ds-success-text);
+    }
+    .chat-prose-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--ds-text-primary);
+    }
+    .chat-prose-action {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--ds-accent-text);
+      white-space: nowrap;
+    }
+    .chat-selection-bar {
+      margin: 0 12px 6px;
+      padding: 7px 10px;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+      font-size: 0.71875rem;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .chat-selection-meta {
+      font-weight: 700;
+      font-size: 0.6875rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .chat-selection-preview {
+      color: var(--ds-text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-style: italic;
+    }
+    .chat-rewrite-panel {
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .chat-rewrite-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .chat-rewrite-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border: none;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-bg-elevated);
+      color: var(--ds-text-primary);
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .chat-rewrite-btn:hover:not(:disabled) {
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+    }
+    .chat-rewrite-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .chat-rewrite-btn mat-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+      color: var(--ds-accent-text);
+      flex-shrink: 0;
+    }
+    .chat-translate-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .chat-lang-select {
+      flex: 1 1 auto;
+      min-width: 0;
+      border: none;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-primary);
+      padding: 7px 10px;
+      font-size: 0.75rem;
+      outline: none;
+    }
+    .chat-custom-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 4px;
+    }
+    .chat-custom-link {
+      border: none;
+      background: transparent;
+      color: var(--ds-accent-text);
+      font-size: 0.6875rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    .chat-composer-tools {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .chat-composer-toggle {
+      border: none;
+      background: transparent;
+      color: var(--ds-text-secondary);
+      font-size: 0.71875rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: var(--ds-radius-sm);
+    }
+    .chat-composer-toggle:hover,
+    .chat-composer-toggle--active {
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+    }
+    .chat-composer-toggle mat-icon {
+      font-size: 15px;
+      width: 15px;
+      height: 15px;
+    }
+    .chat-composer-scope {
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .chat-composer-spend {
+      color: var(--ds-text-secondary);
+    }
+    .chat-msg-action-btn--primary {
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+      font-weight: 600;
+    }
+    .chat-msg-actions {
+      flex-wrap: wrap;
+    }
+    @media (max-width: 640px) {
+      .chat-rewrite-btn,
+      .chat-lang-select,
+      .chat-msg-action-btn {
+        min-height: 40px;
+      }
+      .chat-lang-select,
+      .chat-composer-input {
+        font-size: 16px;
+      }
     }
   `],
   template: `
@@ -484,6 +718,34 @@ import { marked } from 'marked';
           </div>
         </div>
 
+        <!-- Compact Live Prose Review Summary -->
+        <button
+          type="button"
+          class="chat-prose-card"
+          (click)="openProseReview.emit()"
+          title="Open Prose Review Inspector"
+        >
+          <div class="chat-prose-card-left">
+            <span
+              class="chat-prose-count eloqui-mono"
+              [class.chat-prose-count--clean]="activeIssueCount() === 0"
+            >
+              {{ activeIssueCount() }}
+            </span>
+            <span class="chat-prose-label">
+              {{ activeIssueCount() === 0 ? 'Clean prose' : (activeIssueCount() === 1 ? 'Prose issue' : 'Prose issues') }}
+            </span>
+          </div>
+          <span class="chat-prose-action">Review</span>
+        </button>
+
+        @if (hasSelection()) {
+          <div class="chat-selection-bar">
+            <span class="chat-selection-meta eloqui-mono">Targeting selection · {{ selectionWordCount() }}w</span>
+            <span class="chat-selection-preview">“{{ selectionPreview() }}”</span>
+          </div>
+        }
+
         <!-- Conversation History Overlay -->
         @if (showHistory()) {
           <div class="chat-history-overlay">
@@ -535,7 +797,12 @@ import { marked } from 'marked';
               @if (proofreadResult()) {
                 <div class="chat-studio-result custom-scrollbar">{{ proofreadResult() }}</div>
                 <div class="chat-studio-head">
-                  <span style="font-size: 0.71875rem; font-weight: 600; color: var(--ds-success-text);">Ready to apply</span>
+                  <div style="display:flex;flex-direction:column;gap:2px;">
+                    <span style="font-size: 0.71875rem; font-weight: 600; color: var(--ds-success-text);">Ready to apply</span>
+                    @if (proofreadUsage(); as u) {
+                      <span class="chat-studio-usage eloqui-mono eloqui-tabular">{{ usageTracker.formatCompactUsage(u) }}</span>
+                    }
+                  </div>
                   <button mat-flat-button color="primary" type="button" (click)="applyCorrectedChapter()">
                     Apply to Chapter
                   </button>
@@ -570,7 +837,12 @@ import { marked } from 'marked';
               @if (stylePolishResult()) {
                 <div class="chat-studio-result custom-scrollbar">{{ stylePolishResult() }}</div>
                 <div class="chat-studio-head">
-                  <span class="m3-body-text" style="font-size: 0.71875rem; font-style: italic;">{{ stylePolishExplanation() }}</span>
+                  <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
+                    <span class="m3-body-text" style="font-size: 0.71875rem; font-style: italic;">{{ stylePolishExplanation() }}</span>
+                    @if (stylePolishUsage(); as u) {
+                      <span class="chat-studio-usage eloqui-mono eloqui-tabular">{{ usageTracker.formatCompactUsage(u) }}</span>
+                    }
+                  </div>
                   <button mat-flat-button color="primary" type="button" (click)="applyStyledChapter()">
                     Apply to Chapter
                   </button>
@@ -604,7 +876,12 @@ import { marked } from 'marked';
                 <div class="chat-studio-result custom-scrollbar" style="font-family: var(--eloqui-font-serif);">
                   {{ studioDraftResult() }}
                 </div>
-                <div style="display: flex; justify-content: flex-end;">
+                <div class="chat-studio-head">
+                  @if (studioDraftUsage(); as u) {
+                    <span class="chat-studio-usage eloqui-mono eloqui-tabular">{{ usageTracker.formatCompactUsage(u) }}</span>
+                  } @else {
+                    <span></span>
+                  }
                   <button mat-flat-button color="primary" type="button" (click)="insertStudioDraft()">
                     Insert at End of Chapter
                   </button>
@@ -636,43 +913,88 @@ import { marked } from 'marked';
               </div>
             }
 
-            @if (messages().length <= 1) {
-              <div class="chat-quick-actions">
-                <div class="chat-quick-label">
+            @if (messages().length <= 1 || showQuickActionsDrawer()) {
+              <div class="chat-rewrite-panel">
+                <div class="chat-quick-label" style="text-align: left;">
                   @if (mode() === 'book') { Deep Mode Actions }
                   @else if (mode() === 'dictionary') { Quick Lookups }
                   @else if (mode() === 'uncensored') { Unfiltered Actions }
-                  @else { Quick Actions }
+                  @else { Quick Rewrite Actions }
                 </div>
 
                 @if (mode() === 'book') {
-                  <button type="button" (click)="setInput('Summarize the entire plot arc across all chapters.'); sendMessage()" class="chat-quick-card">
-                    <div class="chat-quick-title">Analyze Full Plot</div>
-                    <div class="chat-quick-sub">Trace the arc across the whole manuscript.</div>
-                  </button>
-                  <button type="button" (click)="setInput('List all characters and their development.'); sendMessage()" class="chat-quick-card">
-                    <div class="chat-quick-title">Character Audit</div>
-                    <div class="chat-quick-sub">Track roles, arcs, and continuity.</div>
-                  </button>
+                  <div class="chat-quick-actions" style="padding: 0;">
+                    <button type="button" (click)="setInput('Summarize the entire plot arc across all chapters.'); sendMessage()" class="chat-quick-card">
+                      <div class="chat-quick-title">Analyze Full Plot</div>
+                      <div class="chat-quick-sub">Trace the arc across the whole manuscript.</div>
+                    </button>
+                    <button type="button" (click)="setInput('List all characters and their development.'); sendMessage()" class="chat-quick-card">
+                      <div class="chat-quick-title">Character Audit</div>
+                      <div class="chat-quick-sub">Track roles, arcs, and continuity.</div>
+                    </button>
+                  </div>
                 } @else if (mode() === 'dictionary') {
                   <button type="button" (click)="setInput('Serendipity'); sendMessage()" class="chat-quick-card">
                     <div class="chat-quick-title">Define "Serendipity"</div>
                     <div class="chat-quick-sub">Origin, usage, and nuances.</div>
                   </button>
-                } @else if (mode() === 'uncensored') {
-                  <button type="button" (click)="setInput('Draft an objective, tension-filled confrontation scene between characters.'); sendMessage()" class="chat-quick-card">
-                    <div class="chat-quick-title">Unfiltered Scene Draft</div>
-                    <div class="chat-quick-sub">Direct narrative execution without commentary.</div>
-                  </button>
                 } @else {
-                  <button type="button" (click)="setInput('Summarize this chapter.'); sendMessage()" class="chat-quick-card">
-                    <div class="chat-quick-title">Summarize Chapter</div>
-                    <div class="chat-quick-sub">Get a concise chapter overview.</div>
-                  </button>
-                  <button type="button" (click)="setInput('Check for tone inconsistencies in this chapter.'); sendMessage()" class="chat-quick-card">
-                    <div class="chat-quick-title">Critique Tone</div>
-                    <div class="chat-quick-sub">Inspect voice, pacing, and flow.</div>
-                  </button>
+                  <div class="chat-rewrite-grid">
+                    @for (qa of quickRewriteActions; track qa.id) {
+                      <button
+                        type="button"
+                        class="chat-rewrite-btn"
+                        [disabled]="isLoading()"
+                        (click)="runQuickRewrite(qa.action, qa.label, qa.tone)"
+                      >
+                        <mat-icon fontSet="material-symbols-rounded">{{ qa.icon }}</mat-icon>
+                        <span>{{ qa.label }}</span>
+                      </button>
+                    }
+                  </div>
+
+                  <div class="chat-translate-row">
+                    <select
+                      class="chat-lang-select"
+                      [ngModel]="targetLanguage()"
+                      (ngModelChange)="targetLanguage.set($event)"
+                      aria-label="Translation language"
+                    >
+                      @for (lang of languages; track lang) {
+                        <option [value]="lang">{{ lang }}</option>
+                      }
+                    </select>
+                    <button
+                      type="button"
+                      class="chat-rewrite-btn"
+                      [disabled]="isLoading()"
+                      (click)="runQuickRewrite('translate', 'Translate to ' + targetLanguage())"
+                    >
+                      <mat-icon fontSet="material-symbols-rounded">translate</mat-icon>
+                      <span>Translate</span>
+                    </button>
+                  </div>
+
+                  @if (shortcutsService.customPrompts().length > 0) {
+                    <div class="chat-custom-head">
+                      <span class="chat-quick-label" style="margin: 0;">Custom Prompts</span>
+                      <button type="button" class="chat-custom-link" (click)="openCustomPrompts.emit()">Manage</button>
+                    </div>
+                    <div class="chat-rewrite-grid">
+                      @for (prompt of shortcutsService.customPrompts().slice(0, 6); track prompt.id) {
+                        <button
+                          type="button"
+                          class="chat-rewrite-btn"
+                          [disabled]="isLoading()"
+                          (click)="runCustomPrompt(prompt)"
+                          [title]="prompt.instruction"
+                        >
+                          <mat-icon fontSet="material-symbols-rounded">auto_fix_high</mat-icon>
+                          <span>{{ prompt.title }}</span>
+                        </button>
+                      }
+                    </div>
+                  }
                 }
               </div>
             }
@@ -688,13 +1010,34 @@ import { marked } from 'marked';
                     <div class="chat-msg-model-role">Eloqui</div>
                     <div class="markdown-body" [innerHTML]="renderMarkdown(msg.text)"></div>
                     <div class="chat-msg-actions">
+                      @if (hasSelection() && $index > 0) {
+                        <button
+                          type="button"
+                          (click)="replaceWithMessage(msg.text, $index)"
+                          class="chat-msg-action-btn chat-msg-action-btn--primary"
+                        >
+                          {{ actionFeedback()?.index === $index && actionFeedback()?.type === 'replace' ? '✓ Replaced' : 'Replace selection' }}
+                        </button>
+                      }
                       <button type="button" (click)="insertText(msg.text, $index)" class="chat-msg-action-btn">
                         {{ actionFeedback()?.index === $index && actionFeedback()?.type === 'insert' ? '✓ Inserted' : 'Insert' }}
                       </button>
+                      @if ($index === messages().length - 1 && $index > 0 && lastRewriteAction() && !isLoading()) {
+                        <button type="button" (click)="retryLastAction()" class="chat-msg-action-btn">
+                          Retry
+                        </button>
+                      }
                       <button type="button" (click)="copyText(msg.text, $index)" class="chat-msg-action-btn">
                         {{ actionFeedback()?.index === $index && actionFeedback()?.type === 'copy' ? '✓ Copied' : 'Copy' }}
                       </button>
                     </div>
+                    @if (msg.usage; as u) {
+                      <div class="chat-msg-usage eloqui-mono eloqui-tabular" [title]="formatUsageTooltip(u)">
+                        <span>{{ u.modelName || u.modelId }}</span>
+                        <span>·</span>
+                        <span>{{ usageTracker.formatCompactUsage(u) }}</span>
+                      </div>
+                    }
                   </div>
                 }
               }
@@ -703,13 +1046,32 @@ import { marked } from 'marked';
             @if (isLoading() && messages()[messages().length - 1]?.role === 'user') {
               <div class="chat-thinking">
                 <mat-spinner [diameter]="16" strokeWidth="2.5"></mat-spinner>
-                <span>Thinking...</span>
+                <span>Rewriting...</span>
               </div>
             }
           </div>
 
           <!-- Chat Input Bar -->
           <div class="chat-composer">
+            <div class="chat-composer-tools">
+              <button
+                type="button"
+                class="chat-composer-toggle"
+                [class.chat-composer-toggle--active]="showQuickActionsDrawer()"
+                (click)="showQuickActionsDrawer.update(v => !v)"
+              >
+                <mat-icon fontSet="material-symbols-rounded">bolt</mat-icon>
+                <span>Quick actions</span>
+              </button>
+              <span class="chat-composer-scope eloqui-mono eloqui-tabular">
+                <span>{{ hasSelection() ? selectionWordCount() + 'w selected' : 'Active chapter' }}</span>
+                @if (usageTracker.totalCalls() > 0) {
+                  <span class="chat-composer-spend" [title]="sessionSpendTooltip()">
+                    · {{ formatTokens(usageTracker.totalTokens()) }} tok · {{ formatSpend(usageTracker.totalCostUsd()) }}
+                  </span>
+                }
+              </span>
+            </div>
             <div class="chat-composer-box">
               <textarea
                 #inputBox
@@ -744,16 +1106,59 @@ export class ChatComponent implements AfterViewChecked {
   blockService = inject(BlockService);
   ragService = inject(RagService);
   modelService = inject(ModelService);
+  usageTracker = inject(UsageTrackerService);
+  proseAnalyzer = inject(ProseAnalyzerService);
+  shortcutsService = inject(ShortcutsService);
   private vaultContext = inject(VaultContextService);
+
+  @Input() set selectedText(val: string) {
+    this.editorSelection.set((val || '').trim());
+  }
 
   onChatModelChange(newModelId: string) {
     this.modelService.setTaskRole('chatModelId', newModelId);
   }
 
   @Output() closeChat = new EventEmitter<void>();
+  @Output() openProseReview = new EventEmitter<void>();
+  @Output() replaceSelection = new EventEmitter<string>();
+  @Output() openCustomPrompts = new EventEmitter<void>();
 
   @ViewChild('scrollContainer') scrollContainer!: ElementRef;
   @ViewChild('inputBox') inputBox!: ElementRef<HTMLTextAreaElement>;
+
+  editorSelection = signal('');
+  readonly hasSelection = computed(() => this.editorSelection().length > 0);
+  readonly selectionWordCount = computed(() => {
+    const t = this.editorSelection();
+    return t ? t.split(/\s+/).length : 0;
+  });
+  readonly selectionPreview = computed(() => {
+    const t = this.editorSelection().replace(/\s+/g, ' ');
+    return t.length > 72 ? t.slice(0, 72) + '…' : t;
+  });
+
+  readonly activeIssueCount = computed(() => {
+    const raw = this.blockService.activeChapterContent();
+    if (!raw) return 0;
+    const plain = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!plain) return 0;
+    return this.proseAnalyzer.analyze(plain).issues.length;
+  });
+
+  showQuickActionsDrawer = signal(false);
+  targetLanguage = signal('Spanish');
+  readonly languages = ['Spanish', 'French', 'German', 'Japanese', 'Portuguese', 'Italian', 'Arabic'];
+  readonly quickRewriteActions: Array<{ id: string; action: string; label: string; icon: string; tone?: string }> = [
+    { id: 'grammar', action: 'grammar', label: 'Fix grammar', icon: 'spellcheck' },
+    { id: 'humanize', action: 'humanize', label: 'Humanize', icon: 'person' },
+    { id: 'shorter', action: 'shorter', label: 'Make shorter', icon: 'compress' },
+    { id: 'simplify', action: 'simplify', label: 'Make simpler', icon: 'short_text' },
+    { id: 'friendly', action: 'tone', label: 'Make friendly', icon: 'mood', tone: 'friendly' },
+    { id: 'summarize', action: 'summarize', label: 'Summarize', icon: 'summarize' }
+  ];
+
+  lastRewriteAction = signal<{ label: string; action: string; tone?: string; customInstruction?: string } | null>(null);
 
   messages = computed(() => {
     return this.blockService.activeSession()?.messages || [];
@@ -764,16 +1169,19 @@ export class ChatComponent implements AfterViewChecked {
   mode = signal<'chapter' | 'book' | 'assist' | 'dictionary' | 'search' | 'uncensored'>('chapter');
   showHistory = signal(false);
 
-  actionFeedback = signal<{ index: number; type: 'copy' | 'insert' } | null>(null);
+  actionFeedback = signal<{ index: number; type: 'copy' | 'insert' | 'replace' } | null>(null);
 
   isStudioLoading = signal(false);
   studioError = signal<string>('');
   selectedStudioPreset = signal<'vivid' | 'concise' | 'dramatic' | 'poetic' | 'academic' | 'dialogue'>('vivid');
   studioPrompt = '';
   proofreadResult = signal<string>('');
+  proofreadUsage = signal<ModelUsageSnapshot | null>(null);
   stylePolishResult = signal<string>('');
   stylePolishExplanation = signal<string>('');
+  stylePolishUsage = signal<ModelUsageSnapshot | null>(null);
   studioDraftResult = signal<string>('');
+  studioDraftUsage = signal<ModelUsageSnapshot | null>(null);
 
   private lastDocId: string | null = null;
   private lastEpoch = 0;
@@ -805,13 +1213,38 @@ export class ChatComponent implements AfterViewChecked {
         this.isStudioLoading.set(false);
         this.studioError.set('');
         this.proofreadResult.set('');
+        this.proofreadUsage.set(null);
         this.stylePolishResult.set('');
         this.stylePolishExplanation.set('');
+        this.stylePolishUsage.set(null);
         this.studioDraftResult.set('');
+        this.studioDraftUsage.set(null);
         this.studioPrompt = '';
         this.actionFeedback.set(null);
       }
     });
+  }
+
+  formatTokens(n: number): string {
+    return formatTokenCount(n);
+  }
+
+  formatSpend(costUsd: number): string {
+    return formatCostUsd(costUsd, costUsd === 0);
+  }
+
+  formatUsageTooltip(u: ModelUsageSnapshot): string {
+    const parts = [
+      u.modelName || u.modelId,
+      `${u.promptTokens} in / ${u.completionTokens} out`,
+      u.reasoningTokens > 0 ? `${u.reasoningTokens} thinking` : '',
+      u.isEstimatedTokens ? 'token count estimated' : 'exact usage'
+    ].filter(Boolean);
+    return parts.join(' · ');
+  }
+
+  sessionSpendTooltip(): string {
+    return `${this.usageTracker.totalCalls()} calls · ${this.usageTracker.totalPromptTokens()} in / ${this.usageTracker.totalCompletionTokens()} out`;
   }
 
   isBookTooLarge() {
@@ -912,6 +1345,7 @@ export class ChatComponent implements AfterViewChecked {
         return;
       }
       this.proofreadResult.set(res.correctedText || '');
+      this.proofreadUsage.set(res.usage || null);
     } finally {
       this.isStudioLoading.set(false);
     }
@@ -922,6 +1356,7 @@ export class ChatComponent implements AfterViewChecked {
     if (corrected) {
       this.blockService.updateActiveChapterContent(this.textToSafeHtmlParagraphs(corrected));
       this.proofreadResult.set('');
+      this.proofreadUsage.set(null);
     }
   }
 
@@ -952,6 +1387,7 @@ export class ChatComponent implements AfterViewChecked {
       }
       this.stylePolishResult.set(res.styledText || '');
       this.stylePolishExplanation.set(res.explanation || '');
+      this.stylePolishUsage.set(res.usage || null);
     } finally {
       this.isStudioLoading.set(false);
     }
@@ -962,6 +1398,7 @@ export class ChatComponent implements AfterViewChecked {
     if (styled) {
       this.blockService.updateActiveChapterContent(this.textToSafeHtmlParagraphs(styled));
       this.stylePolishResult.set('');
+      this.stylePolishUsage.set(null);
     }
   }
 
@@ -987,6 +1424,7 @@ export class ChatComponent implements AfterViewChecked {
         return;
       }
       this.studioDraftResult.set(res.generatedText || '');
+      this.studioDraftUsage.set(res.usage || null);
     } finally {
       this.isStudioLoading.set(false);
     }
@@ -1026,17 +1464,22 @@ export class ChatComponent implements AfterViewChecked {
       if (this.scrollContainer) this.scrollContainer.nativeElement.scrollTop = this.scrollContainer.nativeElement.scrollHeight;
     });
 
+    const callStartedAt = Date.now();
     try {
       let docContext = '';
 
       if (this.mode() === 'dictionary') {
         const response = await this.aiService.generateText(userMsg, '', 'dictionary');
         if (isStale()) return;
-        this.blockService.updateActiveSessionMessages([...withUser, { role: 'model', text: response }]);
+        const latestUsage = this.aiService.lastGenerateUsage();
+        const usage = latestUsage && latestUsage.timestamp >= callStartedAt ? latestUsage : undefined;
+        this.blockService.updateActiveSessionMessages([...withUser, { role: 'model', text: response, usage }]);
       } else if (this.mode() === 'search') {
         const response = await this.aiService.generateText(userMsg, '', 'search');
         if (isStale()) return;
-        this.blockService.updateActiveSessionMessages([...withUser, { role: 'model', text: response }]);
+        const latestUsage = this.aiService.lastGenerateUsage();
+        const usage = latestUsage && latestUsage.timestamp >= callStartedAt ? latestUsage : undefined;
+        this.blockService.updateActiveSessionMessages([...withUser, { role: 'model', text: response, usage }]);
       } else {
         if (this.mode() === 'book') {
           if (this.isBookTooLarge() || this.ragService.isReady()) {
@@ -1087,9 +1530,11 @@ export class ChatComponent implements AfterViewChecked {
           }
         }
         if (!isStale()) {
+          const chatReceipt = this.usageTracker.taskReceipts()['chat'];
+          const usage = chatReceipt && chatReceipt.timestamp >= callStartedAt ? chatReceipt : undefined;
           this.blockService.updateActiveSessionMessages([
             ...withUser,
-            { role: 'model', text: accumulated || 'No response received from the selected model.' }
+            { role: 'model', text: accumulated || 'No response received from the selected model.', usage }
           ]);
         }
       }
@@ -1110,6 +1555,93 @@ export class ChatComponent implements AfterViewChecked {
     }
   }
 
+  async runQuickRewrite(action: string, label: string, tone?: string, customInstruction?: string) {
+    if (this.isLoading()) return;
+    const sourceText = this.editorSelection()
+      || this.blockService.activeChapterContent().replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1500);
+    if (!sourceText) {
+      const current = [...this.messages()];
+      this.blockService.updateActiveSessionMessages([
+        ...current,
+        { role: 'model', text: 'Write or select a passage in the active chapter first, then try a quick action.' }
+      ]);
+      return;
+    }
+
+    this.showQuickActionsDrawer.set(false);
+    this.lastRewriteAction.set({ label, action, tone, customInstruction });
+    const startEpoch = this.vaultContext.sessionEpoch();
+    const startDocId = this.blockService.currentDocId();
+    const startSessionId = this.blockService.activeSessionId() || this.blockService.ensureActiveSession();
+    const isStale = () =>
+      startEpoch !== this.vaultContext.sessionEpoch() ||
+      startDocId !== this.blockService.currentDocId() ||
+      startSessionId !== this.blockService.activeSessionId();
+
+    const scopeLabel = this.hasSelection() ? 'selection' : 'chapter excerpt';
+    const currentMessages = [...this.messages()];
+    const withUser = [...currentMessages, { role: 'user' as const, text: `${label} (${scopeLabel})` }];
+    this.blockService.updateActiveSessionMessages(withUser);
+    this.isLoading.set(true);
+
+    setTimeout(() => {
+      if (this.scrollContainer) this.scrollContainer.nativeElement.scrollTop = this.scrollContainer.nativeElement.scrollHeight;
+    });
+
+    try {
+      const res = await this.aiService.generateRewriteVariants({
+        action,
+        text: sourceText,
+        tone,
+        targetLanguage: action === 'translate' ? this.targetLanguage() : undefined,
+        customInstruction,
+        count: 1,
+        documentTitle: this.blockService.currentDoc()?.title,
+        isUncensored: this.blockService.isUnfiltered()
+      });
+      if (isStale()) return;
+      if (!res.ok || res.variants.length === 0) {
+        this.blockService.updateActiveSessionMessages([
+          ...withUser,
+          { role: 'model', text: `**Rewrite Error:** ${res.error || 'Could not generate a rewrite.'}` }
+        ]);
+        return;
+      }
+      this.blockService.updateActiveSessionMessages([
+        ...withUser,
+        { role: 'model', text: res.variants[0], usage: res.usage }
+      ]);
+    } catch (err: any) {
+      if (!isStale()) {
+        this.blockService.updateActiveSessionMessages([
+          ...withUser,
+          { role: 'model', text: `**Rewrite Error:** ${err?.message || 'Unable to reach the selected model.'}` }
+        ]);
+      }
+    } finally {
+      this.isLoading.set(false);
+      setTimeout(() => {
+        if (this.scrollContainer) this.scrollContainer.nativeElement.scrollTop = this.scrollContainer.nativeElement.scrollHeight;
+      }, 60);
+    }
+  }
+
+  runCustomPrompt(prompt: CustomPrompt) {
+    void this.runQuickRewrite('custom', prompt.title, undefined, prompt.instruction);
+  }
+
+  retryLastAction() {
+    const last = this.lastRewriteAction();
+    if (!last || this.isLoading()) return;
+    void this.runQuickRewrite(last.action, last.label, last.tone, last.customInstruction);
+  }
+
+  replaceWithMessage(text: string, index: number) {
+    this.replaceSelection.emit(text);
+    this.actionFeedback.set({ index, type: 'replace' });
+    setTimeout(() => this.actionFeedback.set(null), 2000);
+  }
+
   insertText(text: string, index: number) {
     const content = this.blockService.activeChapterContent();
     this.blockService.updateActiveChapterContent(content + this.textToSafeHtmlParagraphs(text));
@@ -1117,11 +1649,12 @@ export class ChatComponent implements AfterViewChecked {
     setTimeout(() => this.actionFeedback.set(null), 2000);
   }
 
-  copyText(text: string, index: number) {
-    navigator.clipboard.writeText(text).then(() => {
+  async copyText(text: string, index: number) {
+    const ok = await copyTextSafely(text);
+    if (ok) {
       this.actionFeedback.set({ index, type: 'copy' });
       setTimeout(() => this.actionFeedback.set(null), 2000);
-    });
+    }
   }
 
   renderMarkdown(text: string): string {

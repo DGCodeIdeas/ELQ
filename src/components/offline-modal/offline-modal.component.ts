@@ -210,6 +210,33 @@ import {
       min-width: 0;
       flex: 1 1 auto;
     }
+    @media (max-width: 720px) {
+      .off-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 640px) {
+      .off-stats-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .off-tri-group {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .off-tri-btn {
+        min-height: 44px;
+        padding: 0 8px;
+        font-size: 0.78125rem;
+      }
+      .off-cache-head {
+        flex-wrap: wrap;
+        align-items: flex-start;
+      }
+      .off-exp-item {
+        align-items: flex-start;
+      }
+    }
   `],
   template: `
     <app-ui-modal-shell maxWidth="lg" bodyPadding="md" ariaLabel="Offline Mode and PWA Studio" (close)="close.emit()">

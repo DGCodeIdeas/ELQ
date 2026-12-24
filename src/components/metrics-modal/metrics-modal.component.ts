@@ -3,16 +3,20 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { BlockService } from '../../services/block.service';
-import { ReadabilityService, AudienceLevelId, ReadabilityMetrics, AudienceMatchResult } from '../../services/readability.service';
 import { TypingAnalyticsService } from '../../services/typing-analytics.service';
+import { ModelService } from '../../services/model.service';
+import {
+  UsageTrackerService,
+  ModelUsageAggregate,
+  formatTokenCount,
+  formatCostUsd
+} from '../../services/usage-tracker.service';
 import {
   ButtonComponent,
   ContainerComponent,
   ModalFooterComponent,
   ModalHeaderComponent,
-  ModalShellComponent,
-  SegmentedTabsComponent,
-  UiSegmentedTab
+  ModalShellComponent
 } from '../ui';
 
 @Component({
@@ -26,7 +30,6 @@ import {
     ModalShellComponent,
     ModalHeaderComponent,
     ModalFooterComponent,
-    SegmentedTabsComponent,
     ContainerComponent,
     ButtonComponent
   ],
@@ -44,6 +47,11 @@ import {
     @media (max-width: 680px) {
       .met-stat-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 480px) {
+      .met-stat-val {
+        font-size: 1.25rem;
       }
     }
     .met-stat-label {
@@ -97,61 +105,24 @@ import {
       border-radius: var(--ds-radius-sm);
       font-size: 0.65625rem;
       font-weight: 600;
-    }
-    .m3-tone--success {
-      background-color: var(--ds-success-soft);
-      color: var(--ds-success-text);
-    }
-    .m3-tone--warning {
-      background-color: var(--ds-warning-soft);
-      color: var(--ds-warning-text);
-    }
-    .m3-tone--info {
-      background-color: var(--ds-info-soft);
-      color: var(--ds-info-text);
-    }
-    .m3-tone--danger {
-      background-color: var(--ds-danger-soft);
-      color: var(--ds-danger-text);
-    }
-    .m3-tone--neutral {
-      background-color: var(--ds-bg-subtle);
-      color: var(--ds-text-secondary);
-    }
-    .m3-tone--accent {
       background-color: var(--ds-accent-soft);
       color: var(--ds-accent-text);
     }
-    .met-audience-row {
+    .met-bridge-row {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
     }
-    .met-audience-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
+    .met-bridge-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .met-bridge-meta {
       font-size: 0.78125rem;
-      font-weight: 600;
-      color: var(--ds-text-primary);
-    }
-    .met-audience-label mat-icon {
-      font-size: 16px;
-      width: 16px;
-      height: 16px;
-      color: var(--ds-accent-text);
-    }
-    .met-audience-meta {
-      margin-top: 10px;
-      padding-top: 8px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 0.71875rem;
       color: var(--ds-text-secondary);
     }
     .met-dual-grid {
@@ -163,24 +134,6 @@ import {
       .met-dual-grid {
         grid-template-columns: minmax(0, 1fr);
       }
-    }
-    .met-score-card {
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .met-score-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .met-score-big {
-      font-size: 1.75rem;
-      font-weight: 700;
-      color: var(--ds-text-primary);
-      line-height: 1.1;
     }
     .met-score-foot {
       padding-top: 8px;
@@ -202,64 +155,6 @@ import {
       height: 100%;
       border-radius: 5px;
       transition: width 250ms ease;
-    }
-    .met-mini-grid {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 8px;
-      text-align: center;
-    }
-    @media (max-width: 780px) {
-      .met-mini-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-      }
-    }
-    @media (max-width: 480px) {
-      .met-mini-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-    }
-    .met-mini-val {
-      font-size: 1rem;
-      font-weight: 700;
-      color: var(--ds-text-primary);
-      margin-top: 4px;
-      display: block;
-    }
-    .met-mini-sub {
-      font-size: 0.625rem;
-      color: var(--ds-text-muted);
-    }
-    .met-rhythm-bar {
-      width: 100%;
-      height: 12px;
-      border-radius: 6px;
-      background-color: var(--ds-bg-subtle);
-      overflow: hidden;
-      display: flex;
-    }
-    .met-legend-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      font-size: 0.71875rem;
-      color: var(--ds-text-secondary);
-    }
-    .met-legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .met-swatch {
-      width: 10px;
-      height: 10px;
-      border-radius: 3px;
-      display: inline-block;
-    }
-    .met-inspector-toggle {
-      padding-top: 10px;
     }
     .met-chart-box {
       position: relative;
@@ -316,18 +211,71 @@ import {
       height: 15px !important;
       line-height: 15px !important;
     }
+    .met-usage-table-wrap {
+      border-radius: var(--ds-radius-md);
+      border: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.08));
+      background-color: var(--ds-bg-surface);
+      overflow-x: auto;
+    }
+    .met-usage-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.75rem;
+    }
+    .met-usage-table th {
+      text-align: left;
+      padding: 8px 12px;
+      font-size: 0.65625rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ds-text-muted);
+      border-bottom: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.08));
+      white-space: nowrap;
+    }
+    .met-usage-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.06));
+      color: var(--ds-text-primary);
+      vertical-align: middle;
+    }
+    .met-usage-table tr:last-child td {
+      border-bottom: none;
+    }
+    .met-usage-num {
+      text-align: right;
+      white-space: nowrap;
+    }
+    .met-usage-model-name {
+      font-weight: 600;
+      color: var(--ds-text-primary);
+      display: block;
+    }
+    .met-usage-model-sub {
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+      display: block;
+    }
+    .met-usage-empty {
+      padding: 18px 14px;
+      text-align: center;
+      font-size: 0.78125rem;
+      color: var(--ds-text-muted);
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-bg-surface);
+    }
   `],
   template: `
-    <app-ui-modal-shell maxWidth="4xl" bodyPadding="md" ariaLabel="Document Productivity and Readability" (close)="close.emit()">
+    <app-ui-modal-shell maxWidth="4xl" bodyPadding="md" ariaLabel="Writing Metrics and Goals" (close)="close.emit()">
       <app-ui-modal-header
-        eyebrow="Quantitative Analysis"
-        [title]="'Document Productivity & Readability (Grade ' + currentMetrics().fleschKincaidGradeLevel + ')'"
-        subtitle="Flesch-Kincaid complexity metrics, audience calibration, and writing progression"
+        eyebrow="Productivity &amp; Goals"
+        title="Writing Metrics &amp; Targets"
+        subtitle="Live typing velocity, word targets, daily streaks, and manuscript history"
         tone="elevated"
         (close)="close.emit()"
       >
         <div modal-icon class="m3-dialog-icon m3-dialog-icon--primary">
-          <mat-icon fontSet="material-symbols-rounded">menu_book</mat-icon>
+          <mat-icon fontSet="material-symbols-rounded">monitoring</mat-icon>
         </div>
       </app-ui-modal-header>
 
@@ -340,7 +288,7 @@ import {
                 <div class="met-section-title">
                   <mat-icon fontSet="material-symbols-rounded">speed</mat-icon>
                   <span>Live Typing Telemetry</span>
-                  <span class="met-tag m3-tone--accent">{{ typingAnalytics.editorModeLabel() }} Mode</span>
+                  <span class="met-tag">{{ typingAnalytics.editorModeLabel() }} Mode</span>
                 </div>
                 <p class="m3-dialog-subtitle" style="margin-top: 2px;">
                   Real-time WPM cadence, character density, and keystroke accuracy synced with the editor
@@ -360,7 +308,7 @@ import {
               </app-ui-container>
 
               <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">
-                <span class="met-stat-label">Characters & Lines</span>
+                <span class="met-stat-label">Characters &amp; Lines</span>
                 <span class="met-stat-val eloqui-tabular">{{ typingAnalytics.charCount() | number }}</span>
                 <span class="met-stat-sub">{{ typingAnalytics.charCountNoSpaces() | number }} no spaces · {{ typingAnalytics.lineCount() }} lines · {{ typingAnalytics.readingMinutes() }}m read</span>
               </app-ui-container>
@@ -377,6 +325,98 @@ import {
                 <span class="met-stat-sub">+{{ typingAnalytics.netWordsDelta() | number }} net words · {{ typingAnalytics.cpm() }} CPM</span>
               </app-ui-container>
             </div>
+          </div>
+        </app-ui-container>
+
+        <!-- AI Model Token & Cost Breakdown -->
+        <app-ui-container surface="elevated" padding="md" radius="lg" border="subtle">
+          <div class="met-stack" style="gap: 12px;">
+            <div class="met-section-head" style="padding-bottom: 0;">
+              <div>
+                <div class="met-section-title">
+                  <mat-icon fontSet="material-symbols-rounded">receipt_long</mat-icon>
+                  <span>AI Model Token &amp; Cost Ledger</span>
+                </div>
+                <p class="m3-dialog-subtitle" style="margin-top: 2px;">
+                  Real token accounting and metered spend across active AI providers
+                </p>
+              </div>
+              @if (usageTracker.totalCalls() > 0) {
+                <app-ui-button variant="secondary" size="xs" (click)="usageTracker.resetAllUsage()">
+                  <mat-icon fontSet="material-symbols-rounded" class="met-btn-icon">restart_alt</mat-icon>
+                  <span>Reset Usage</span>
+                </app-ui-button>
+              }
+            </div>
+
+            <div class="met-stat-grid">
+              <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">
+                <span class="met-stat-label">AI Calls</span>
+                <span class="met-stat-val eloqui-tabular">{{ usageTracker.totalCalls() | number }}</span>
+                <span class="met-stat-sub">{{ usageTracker.sortedModelUsage().length }} active model(s)</span>
+              </app-ui-container>
+
+              <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">
+                <span class="met-stat-label">Total Tokens</span>
+                <span class="met-stat-val eloqui-tabular">{{ formatTok(usageTracker.totalTokens()) }}</span>
+                <span class="met-stat-sub eloqui-tabular">
+                  {{ formatTok(usageTracker.totalPromptTokens()) }} in · {{ formatTok(usageTracker.totalCompletionTokens()) }} out
+                </span>
+              </app-ui-container>
+
+              <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">
+                <span class="met-stat-label">Reasoning</span>
+                <span class="met-stat-val eloqui-tabular">{{ formatTok(usageTracker.totalReasoningTokens()) }}</span>
+                <span class="met-stat-sub">thinking tokens</span>
+              </app-ui-container>
+
+              <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">
+                <span class="met-stat-label">Total Spend</span>
+                <span class="met-stat-val eloqui-tabular">{{ formatUsd(usageTracker.totalCostUsd()) }}</span>
+                <span class="met-stat-sub">{{ usageTracker.totalCostUsd() === 0 ? 'Free / local tier' : 'Cumulative session' }}</span>
+              </app-ui-container>
+            </div>
+
+            @if (usageTracker.sortedModelUsage().length > 0) {
+              <div class="met-usage-table-wrap">
+                <table class="met-usage-table">
+                  <thead>
+                    <tr>
+                      <th>Model</th>
+                      <th class="met-usage-num">Calls</th>
+                      <th class="met-usage-num">Tokens (In / Out / Think)</th>
+                      <th class="met-usage-num">Rate</th>
+                      <th class="met-usage-num">Spend</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (agg of usageTracker.sortedModelUsage(); track agg.modelId) {
+                      <tr>
+                        <td>
+                          <span class="met-usage-model-name">{{ agg.modelName || agg.modelId }}</span>
+                          <span class="met-usage-model-sub eloqui-mono">{{ agg.providerLabel || agg.modelId }}</span>
+                        </td>
+                        <td class="met-usage-num eloqui-mono eloqui-tabular">{{ agg.calls }}</td>
+                        <td class="met-usage-num eloqui-mono eloqui-tabular">
+                          {{ formatTok(agg.promptTokens) }} / {{ formatTok(agg.completionTokens) }}
+                          @if (agg.reasoningTokens > 0) {
+                            / {{ formatTok(agg.reasoningTokens) }}
+                          }
+                        </td>
+                        <td class="met-usage-num eloqui-mono eloqui-tabular">{{ rateLabelForAggregate(agg) }}</td>
+                        <td class="met-usage-num eloqui-mono eloqui-tabular">
+                          <strong>{{ agg.totalCostUsd > 0 ? formatUsd(agg.totalCostUsd) : (agg.lastCall?.isFree ? 'Free' : '$0.00') }}</strong>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="met-usage-empty">
+                Run any AI rewrite, chat, paraphrase, or model suite test to track live token usage and cost.
+              </div>
+            }
           </div>
         </app-ui-container>
 
@@ -407,253 +447,24 @@ import {
           </app-ui-container>
         </div>
 
-        <!-- Readability & Audience Calibration -->
-        <app-ui-container surface="elevated" padding="md" radius="lg" border="subtle">
-          <div class="met-stack">
-            <div class="met-section-head">
-              <div>
-                <div class="met-section-title">
-                  <mat-icon fontSet="material-symbols-rounded">schedule</mat-icon>
-                  <span>Text Readability &amp; Complexity Score</span>
-                  <span class="met-tag m3-tone--success">Live Analyzer</span>
-                </div>
-                <p class="m3-dialog-subtitle" style="margin-top: 2px;">
-                  Flesch-Kincaid &amp; multi-index algorithms calibrated against intended reader demographics
-                </p>
+        <!-- Readability Moved to Prose Review (Single Source of Truth) -->
+        <app-ui-container surface="surface" padding="md" radius="lg" border="subtle">
+          <div class="met-bridge-row">
+            <div class="met-bridge-copy">
+              <div class="met-section-title">
+                <mat-icon fontSet="material-symbols-rounded">spellcheck</mat-icon>
+                <span>Readability &amp; Audience Calibration</span>
               </div>
-
-              <app-ui-segmented-tabs
-                [tabs]="scopeTabs"
-                [activeId]="analysisScope()"
-                size="sm"
-                ariaLabel="Readability Analysis Scope"
-                (activeIdChange)="onScopeChange($event)"
-              ></app-ui-segmented-tabs>
+              <span class="met-bridge-meta eloqui-tabular">
+                Active chapter: Grade {{ blockService.activeChapterReadability().fleschKincaidGradeLevel }} ·
+                Flesch {{ blockService.activeChapterReadability().fleschReadingEase }}/100 ·
+                {{ blockService.readabilityService.currentAudienceProfile().shortLabel }}
+              </span>
             </div>
-
-            <!-- Intended Audience Selector -->
-            <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">
-              <div class="met-audience-row">
-                <label for="audienceSelect" class="met-audience-label">
-                  <mat-icon fontSet="material-symbols-rounded">group</mat-icon>
-                  <span>Intended Audience Level</span>
-                </label>
-
-                <select
-                  id="audienceSelect"
-                  [value]="selectedAudienceId()"
-                  (change)="onAudienceChange($event)"
-                  class="m3-select-input"
-                  style="width: auto; min-width: 240px;"
-                >
-                  @for (profile of audienceProfiles; track profile.id) {
-                    <option [value]="profile.id">
-                      {{ profile.name }} (Grades {{ profile.targetGradeMin }}–{{ profile.targetGradeMax }})
-                    </option>
-                  }
-                </select>
-              </div>
-
-              <div class="met-audience-meta">
-                <span><strong>Benchmark:</strong> {{ currentAudienceProfile().benchmarkExamples }}</span>
-                <span>
-                  <strong>Target Ease:</strong> {{ currentAudienceProfile().targetFleschMin }}–{{ currentAudienceProfile().targetFleschMax }} Flesch ·
-                  <strong>Pacing:</strong> {{ currentAudienceProfile().recommendedSentenceLength }}
-                </span>
-              </div>
-            </app-ui-container>
-
-            <!-- Audience Calibration Callout -->
-            <div [class]="'m3-callout ' + audienceMatch().badgeClass">
-              <mat-icon fontSet="material-symbols-rounded">
-                {{ audienceMatch().status === 'optimal' ? 'check_circle' : (audienceMatch().status === 'too_dense' ? 'error' : 'info') }}
-              </mat-icon>
-              <div style="flex: 1 1 auto; min-width: 0;">
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-                  <strong style="font-size: 0.78125rem; text-transform: uppercase; letter-spacing: 0.03em;">
-                    {{ audienceMatch().label }}
-                  </strong>
-                  <span class="met-tag m3-tone--neutral eloqui-tabular">
-                    @if (audienceMatch().deltaGrade === 0) {
-                      Perfect Target Alignment
-                    } @else if (audienceMatch().deltaGrade > 0) {
-                      +{{ audienceMatch().deltaGrade }} Grades vs Target Midpoint
-                    } @else {
-                      {{ audienceMatch().deltaGrade }} Grades vs Target Midpoint
-                    }
-                  </span>
-                </div>
-                <p style="margin: 4px 0 0; font-weight: 500;">{{ audienceMatch().message }}</p>
-                <p style="margin: 4px 0 0; opacity: 0.9;"><strong>Tip:</strong> {{ audienceMatch().actionableTip }}</p>
-              </div>
-            </div>
-
-            <!-- Dual Primary Readability Gauges -->
-            <div class="met-dual-grid">
-              <app-ui-container surface="surface" padding="md" radius="md" border="subtle">
-                <div class="met-score-card">
-                  <div class="met-score-head">
-                    <div>
-                      <span class="met-stat-label">Flesch-Kincaid Grade</span>
-                      <span class="met-stat-sub">US Educational Grade Equivalent</span>
-                    </div>
-                    <span class="met-tag m3-tone--accent">FKGL Score</span>
-                  </div>
-
-                  <div>
-                    <div class="met-score-big eloqui-tabular" style="color: var(--ds-accent-text);">
-                      Grade {{ currentMetrics().fleschKincaidGradeLevel }}
-                    </div>
-                    <div style="font-size: 0.75rem; color: var(--ds-text-secondary); margin-top: 2px;">
-                      {{ currentMetrics().gradeLevelEquivalent }}
-                    </div>
-                  </div>
-
-                  <div class="met-score-foot">
-                    <span>Typical Reader Age</span>
-                    <strong style="color: var(--ds-text-primary);">{{ currentMetrics().typicalAgeRange }}</strong>
-                  </div>
-                </div>
-              </app-ui-container>
-
-              <app-ui-container surface="surface" padding="md" radius="md" border="subtle">
-                <div class="met-score-card">
-                  <div class="met-score-head">
-                    <div>
-                      <span class="met-stat-label">Flesch Reading Ease</span>
-                      <span class="met-stat-sub">0 to 100 Scale (Higher = Easier)</span>
-                    </div>
-                    <span [class]="'met-tag ' + currentMetrics().readingEaseColor">
-                      {{ currentMetrics().readingEaseLabel }}
-                    </span>
-                  </div>
-
-                  <div>
-                    <div style="display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px;">
-                      <span class="met-score-big eloqui-tabular">
-                        {{ currentMetrics().fleschReadingEase }}
-                        <span style="font-size: 0.9375rem; font-weight: 400; color: var(--ds-text-muted);">/ 100</span>
-                      </span>
-                      <span style="font-size: 0.75rem; font-weight: 600; color: var(--ds-text-secondary);">
-                        {{ currentMetrics().fleschReadingEase >= 60 ? 'Accessible' : 'Dense' }}
-                      </span>
-                    </div>
-
-                    <div class="met-meter-track">
-                      <div
-                        class="met-meter-fill"
-                        [style.width.%]="currentMetrics().fleschReadingEase"
-                        [style.backgroundColor]="getReadingEaseBarColor(currentMetrics().fleschReadingEase)"
-                      ></div>
-                    </div>
-                  </div>
-
-                  <div class="met-score-foot">
-                    <span>Target Range ({{ currentAudienceProfile().shortLabel }})</span>
-                    <strong class="eloqui-tabular" style="color: var(--ds-text-primary);">
-                      {{ currentAudienceProfile().targetFleschMin }}–{{ currentAudienceProfile().targetFleschMax }}
-                    </strong>
-                  </div>
-                </div>
-              </app-ui-container>
-            </div>
-
-            <!-- Quantitative Breakdown Grid -->
-            <div>
-              <p class="m3-section-label">Quantitative Linguistic Breakdown</p>
-              <div class="met-mini-grid">
-                <app-ui-container surface="surface" padding="xs" radius="md" border="subtle">
-                  <span class="met-mini-sub">Avg Sentence</span>
-                  <span class="met-mini-val eloqui-tabular">{{ currentMetrics().avgWordsPerSentence }}</span>
-                  <span class="met-mini-sub">words/sentence</span>
-                </app-ui-container>
-                <app-ui-container surface="surface" padding="xs" radius="md" border="subtle">
-                  <span class="met-mini-sub">Avg Word</span>
-                  <span class="met-mini-val eloqui-tabular">{{ currentMetrics().avgSyllablesPerWord }}</span>
-                  <span class="met-mini-sub">syllables/word</span>
-                </app-ui-container>
-                <app-ui-container surface="surface" padding="xs" radius="md" border="subtle">
-                  <span class="met-mini-sub">Complex Words</span>
-                  <span class="met-mini-val eloqui-tabular">{{ currentMetrics().complexWordPercentage }}%</span>
-                  <span class="met-mini-sub">3+ syllables</span>
-                </app-ui-container>
-                <app-ui-container surface="surface" padding="xs" radius="md" border="subtle">
-                  <span class="met-mini-sub">Gunning Fog</span>
-                  <span class="met-mini-val eloqui-tabular" style="color: var(--ds-info-text);">{{ currentMetrics().gunningFogIndex }}</span>
-                  <span class="met-mini-sub">Fog Index</span>
-                </app-ui-container>
-                <app-ui-container surface="surface" padding="xs" radius="md" border="subtle">
-                  <span class="met-mini-sub">Coleman-Liau</span>
-                  <span class="met-mini-val eloqui-tabular" style="color: var(--ds-info-text);">{{ currentMetrics().colemanLiauIndex }}</span>
-                  <span class="met-mini-sub">CLI Index</span>
-                </app-ui-container>
-                <app-ui-container surface="surface" padding="xs" radius="md" border="subtle">
-                  <span class="met-mini-sub">Auto Index</span>
-                  <span class="met-mini-val eloqui-tabular" style="color: var(--ds-info-text);">{{ currentMetrics().automatedReadabilityIndex }}</span>
-                  <span class="met-mini-sub">ARI Score</span>
-                </app-ui-container>
-              </div>
-            </div>
-
-            <!-- Sentence Rhythm & Flow -->
-            <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">
-              <div class="met-stack" style="gap: 10px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.78125rem;">
-                  <strong style="color: var(--ds-text-primary);">Sentence Length Rhythm &amp; Flow</strong>
-                  <span class="eloqui-tabular" style="font-size: 0.71875rem; color: var(--ds-text-muted);">
-                    {{ currentMetrics().sentenceCount }} sentences detected
-                  </span>
-                </div>
-
-                <div class="met-rhythm-bar">
-                  <div style="background-color: #10b981;" [style.width.%]="sentenceDistribution().shortPct"></div>
-                  <div style="background-color: #0ea5e9;" [style.width.%]="sentenceDistribution().mediumPct"></div>
-                  <div style="background-color: #f59e0b;" [style.width.%]="sentenceDistribution().longPct"></div>
-                </div>
-
-                <div class="met-legend-row eloqui-tabular">
-                  <span class="met-legend-item">
-                    <span class="met-swatch" style="background-color: #10b981;"></span>
-                    Short (&lt;12w): <strong>{{ currentMetrics().shortSentencesCount }}</strong> ({{ sentenceDistribution().shortPct }}%)
-                  </span>
-                  <span class="met-legend-item">
-                    <span class="met-swatch" style="background-color: #0ea5e9;"></span>
-                    Balanced (12–24w): <strong>{{ currentMetrics().mediumSentencesCount }}</strong> ({{ sentenceDistribution().mediumPct }}%)
-                  </span>
-                  <span class="met-legend-item">
-                    <span class="met-swatch" style="background-color: #f59e0b;"></span>
-                    Complex (&gt;24w): <strong>{{ currentMetrics().longSentencesCount }}</strong> ({{ sentenceDistribution().longPct }}%)
-                  </span>
-                </div>
-
-                @if (currentMetrics().longestSentences.length > 0) {
-                  <div class="met-inspector-toggle">
-                    <app-ui-button variant="ghost" size="xs" (click)="showSentenceInspector.update(v => !v)">
-                      <span>{{ showSentenceInspector() ? 'Hide' : 'Inspect' }} Longest Sentences</span>
-                      <mat-icon fontSet="material-symbols-rounded" class="met-btn-icon">
-                        {{ showSentenceInspector() ? 'expand_less' : 'expand_more' }}
-                      </mat-icon>
-                    </app-ui-button>
-
-                    @if (showSentenceInspector()) {
-                      <div class="met-stack" style="gap: 8px; margin-top: 8px;">
-                        @for (s of currentMetrics().longestSentences; track s.text; let i = $index) {
-                          <app-ui-container surface="elevated" padding="xs" radius="md" border="subtle">
-                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
-                              <span style="font-size: 0.6875rem; font-weight: 700; color: var(--ds-accent-text);">Sentence #{{ i + 1 }}</span>
-                              <span class="met-tag m3-tone--warning eloqui-tabular">{{ s.wordCount }} words</span>
-                            </div>
-                            <p style="margin: 0; font-family: var(--eloqui-font-serif); font-style: italic; font-size: 0.8125rem; color: var(--ds-text-primary); line-height: 1.55;">
-                              "{{ s.text }}"
-                            </p>
-                          </app-ui-container>
-                        }
-                      </div>
-                    }
-                  </div>
-                }
-              </div>
-            </app-ui-container>
+            <app-ui-button variant="secondary" size="sm" (click)="openProseReview.emit()">
+              <mat-icon fontSet="material-symbols-rounded" class="met-btn-icon">arrow_forward</mat-icon>
+              <span>Open Prose Review</span>
+            </app-ui-button>
           </div>
         </app-ui-container>
 
@@ -679,8 +490,8 @@ import {
                 <svg class="met-chart-svg" viewBox="0 0 500 130" preserveAspectRatio="none">
                   <defs>
                     <linearGradient id="wordCountGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.32" />
-                      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0.0" />
+                      <stop offset="0%" style="stop-color: var(--ds-accent); stop-opacity: 0.28;" />
+                      <stop offset="100%" style="stop-color: var(--ds-accent); stop-opacity: 0.0;" />
                     </linearGradient>
                   </defs>
 
@@ -796,7 +607,7 @@ import {
       <app-ui-modal-footer align="between" tone="elevated">
         <span footer-start>
           <mat-icon fontSet="material-symbols-rounded" style="font-size: 15px; width: 15px; height: 15px; color: var(--ds-success-text);">verified</mat-icon>
-          <span>Real-time analysis active across {{ blockService.chapters().length }} chapters</span>
+          <span>Live stats across {{ blockService.chapters().length }} chapters</span>
         </span>
         <app-ui-button variant="primary" size="md" (click)="close.emit()">Done</app-ui-button>
       </app-ui-modal-footer>
@@ -805,44 +616,32 @@ import {
 })
 export class MetricsModalComponent {
   blockService = inject(BlockService);
-  readabilityService = inject(ReadabilityService);
   typingAnalytics = inject(TypingAnalyticsService);
+  usageTracker = inject(UsageTrackerService);
+  modelService = inject(ModelService);
   @Output() close = new EventEmitter<void>();
+  @Output() openProseReview = new EventEmitter<void>();
 
-  readonly scopeTabs: UiSegmentedTab[] = [
-    { id: 'chapter', label: 'Active Chapter' },
-    { id: 'document', label: 'Entire Manuscript' }
-  ];
+  formatTok(n: number): string {
+    return formatTokenCount(n);
+  }
 
-  analysisScope = signal<'chapter' | 'document'>('chapter');
-  showSentenceInspector = signal(false);
+  formatUsd(n: number): string {
+    return formatCostUsd(n, n === 0);
+  }
 
-  audienceProfiles = this.readabilityService.profiles;
-  selectedAudienceId = this.readabilityService.selectedAudienceId;
-  currentAudienceProfile = this.readabilityService.currentAudienceProfile;
-
-  currentMetrics = computed<ReadabilityMetrics>(() => {
-    return this.analysisScope() === 'chapter'
-      ? this.blockService.activeChapterReadability()
-      : this.blockService.fullDocumentReadability();
-  });
-
-  audienceMatch = computed<AudienceMatchResult>(() => {
-    return this.readabilityService.evaluateAudienceMatch(
-      this.currentMetrics(),
-      this.currentAudienceProfile()
-    );
-  });
-
-  sentenceDistribution = computed(() => {
-    const m = this.currentMetrics();
-    const total = m.sentenceCount || 1;
-    return {
-      shortPct: Math.max(0, Math.min(100, Math.round((m.shortSentencesCount / total) * 100))),
-      mediumPct: Math.max(0, Math.min(100, Math.round((m.mediumSentencesCount / total) * 100))),
-      longPct: Math.max(0, Math.min(100, Math.round((m.longSentencesCount / total) * 100)))
-    };
-  });
+  rateLabelForAggregate(agg: ModelUsageAggregate): string {
+    const curated = this.modelService.allModels.find(m => m.id === agg.modelId);
+    const custom = curated ? undefined : this.modelService.customModels().find(m => m.id === agg.modelId);
+    return this.usageTracker.getRateSummary({
+      modelId: agg.modelId,
+      tier: curated?.tier,
+      endpointUrl: custom?.endpointUrl,
+      providerType: custom?.providerType,
+      pricingPromptPer1M: curated?.pricingPromptPer1M,
+      pricingCompletionPer1M: curated?.pricingCompletionPer1M
+    }).shortLabel;
+  }
 
   docTargetInput = this.blockService.documentTarget();
   dailyTargetInput = this.blockService.dailyTarget();
@@ -901,25 +700,6 @@ export class MetricsModalComponent {
     const lineCoords = points.map((p) => `${p.x},${p.y}`).join(' ');
     return `${firstX},${baseline} ${lineCoords} ${lastX},${baseline}`;
   });
-
-  onScopeChange(scope: string) {
-    if (scope === 'chapter' || scope === 'document') {
-      this.analysisScope.set(scope);
-    }
-  }
-
-  onAudienceChange(event: Event) {
-    const select = event.target as HTMLSelectElement;
-    this.readabilityService.setTargetAudience(select.value as AudienceLevelId);
-  }
-
-  getReadingEaseBarColor(score: number): string {
-    if (score >= 80) return '#10b981';
-    if (score >= 60) return '#059669';
-    if (score >= 50) return '#f59e0b';
-    if (score >= 30) return '#6366f1';
-    return '#f43f5e';
-  }
 
   applyGoals() {
     this.blockService.updateGoals(this.docTargetInput, this.dailyTargetInput);

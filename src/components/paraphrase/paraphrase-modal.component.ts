@@ -8,6 +8,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { AiService } from '../../services/ai.service';
 import { BlockService } from '../../services/block.service';
 import { ModelService } from '../../services/model.service';
+import { UsageTrackerService, ModelUsageSnapshot } from '../../services/usage-tracker.service';
 import { copyTextSafely } from '../../utils/clipboard.util';
 import { ModalShellComponent, ModalHeaderComponent, ModalFooterComponent, ModelPickerComponent } from '../ui';
 import {
@@ -17,10 +18,7 @@ import {
   ParaphraseAlternative
 } from '../../services/paraphrase.types';
 
-interface DiffToken {
-  text: string;
-  type: 'same' | 'added' | 'removed';
-}
+import { computeWordDiff, WordDiffToken } from '../../utils/word-diff.util';
 
 @Component({
   selector: 'app-paraphrase-modal',
@@ -75,6 +73,21 @@ interface DiffToken {
     @media (max-width: 768px) {
       .pm-controls-grid {
         grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @media (max-width: 640px) {
+      .pm-controls-grid {
+        padding: 12px;
+        gap: 12px;
+      }
+      .pm-model-select-box {
+        width: 100%;
+        min-height: 44px;
+      }
+      .pm-model-select {
+        width: 100%;
+        font-size: 16px;
+        min-height: 40px;
       }
     }
     .pm-label-row {
@@ -379,13 +392,20 @@ interface DiffToken {
 
         <!-- Alternatives List -->
         <div class="pm-stack" style="gap: 12px;">
-          <div class="pm-label-row">
+          <div class="pm-label-row" style="flex-wrap: wrap;">
             <span>AI Suggested Alternatives ({{ alternatives().length }})</span>
-            @if (lastGeneratedRegister()) {
-              <span style="font-weight: 400; color: var(--ds-text-muted);">
-                Tuned for: <strong style="color: var(--ds-text-primary);">{{ lastGeneratedRegister() }}</strong>
-              </span>
-            }
+            <span style="display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 400; color: var(--ds-text-muted);">
+              @if (lastGeneratedRegister()) {
+                <span>
+                  Tuned for: <strong style="color: var(--ds-text-primary);">{{ lastGeneratedRegister() }}</strong>
+                </span>
+              }
+              @if (lastUsage(); as u) {
+                <span class="eloqui-mono eloqui-tabular" style="font-size: 0.71875rem; color: var(--ds-text-secondary);" [title]="usageTooltip(u)">
+                  · {{ u.modelName || lastModelUsed() || u.modelId }} · {{ usageTracker.formatCompactUsage(u) }}
+                </span>
+              }
+            </span>
           </div>
 
           @if (isLoading()) {
@@ -566,9 +586,24 @@ export class ParaphraseModalComponent implements OnInit, OnChanges {
     }
   }
 
+  usageTracker = inject(UsageTrackerService);
+  lastUsage = signal<ModelUsageSnapshot | null>(null);
+  lastModelUsed = signal<string>('');
+
+  usageTooltip(u: ModelUsageSnapshot): string {
+    const parts = [
+      u.modelName || u.modelId,
+      `${u.promptTokens} in / ${u.completionTokens} out`,
+      u.reasoningTokens > 0 ? `${u.reasoningTokens} thinking` : ''
+    ].filter(Boolean);
+    return parts.join(' · ');
+  }
+
   private initFromInputs() {
     const raw = this.selectedText || '';
     this.editableText.set(raw);
+    this.lastUsage.set(null);
+    this.lastModelUsed.set('');
 
     const docType = this.initialDocumentType || this.blockService.documentType() || 'novel_sfw';
     this.currentDocType.set(docType);
@@ -646,6 +681,8 @@ export class ParaphraseModalComponent implements OnInit, OnChanges {
       });
 
       this.alternatives.set(resp.alternatives || []);
+      this.lastUsage.set(resp.usage || null);
+      this.lastModelUsed.set(resp.modelUsed || '');
     } catch (err: any) {
       console.error('Failed to generate alternatives:', err);
       this.alternatives.set([]);
@@ -710,31 +747,7 @@ export class ParaphraseModalComponent implements OnInit, OnChanges {
     }
   }
 
-  getDiff(original: string, modified: string): DiffToken[] {
-    const origWords = original.trim().split(/\s+/);
-    const modWords = modified.trim().split(/\s+/);
-
-    const tokens: DiffToken[] = [];
-    let i = 0;
-    let j = 0;
-
-    while (i < origWords.length || j < modWords.length) {
-      if (i < origWords.length && j < modWords.length && origWords[i] === modWords[j]) {
-        tokens.push({ text: origWords[i], type: 'same' });
-        i++;
-        j++;
-      } else if (j < modWords.length && (!origWords.includes(modWords[j]) || (i < origWords.length && origWords.indexOf(modWords[j]) > i))) {
-        tokens.push({ text: modWords[j], type: 'added' });
-        j++;
-      } else if (i < origWords.length) {
-        tokens.push({ text: origWords[i], type: 'removed' });
-        i++;
-      } else {
-        tokens.push({ text: modWords[j], type: 'added' });
-        j++;
-      }
-    }
-
-    return tokens;
+  getDiff(original: string, modified: string): WordDiffToken[] {
+    return computeWordDiff(original, modified);
   }
 }

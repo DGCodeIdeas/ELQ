@@ -103,8 +103,16 @@ import {
     }
     @media (max-width: 900px) {
       .ds-grid-3,
-      .ds-grid-4,
+      .ds-grid-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
       .ds-grid-2 {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @media (max-width: 560px) {
+      .ds-grid-3,
+      .ds-grid-4 {
         grid-template-columns: minmax(0, 1fr);
       }
     }

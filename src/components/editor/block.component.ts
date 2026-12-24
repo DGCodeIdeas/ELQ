@@ -222,6 +222,7 @@ import { AiService, Suggestion, AiMode } from '../../services/ai.service';
       position: absolute;
       z-index: 50;
       width: 320px;
+      max-width: calc(100vw - 24px);
       background-color: var(--ds-bg-surface);
       color: var(--ds-text-primary);
       border-radius: var(--ds-radius-lg);

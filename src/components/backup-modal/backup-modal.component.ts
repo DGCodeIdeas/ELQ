@@ -251,6 +251,11 @@ interface DriveConfirmPrompt {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
+    @media (max-width: 540px) {
+      .bk-tpl-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
     .bk-dest-card {
       padding: 14px 16px;
       border-radius: var(--ds-radius-lg);
@@ -300,6 +305,25 @@ interface DriveConfirmPrompt {
       width: 15px !important;
       height: 15px !important;
       line-height: 15px !important;
+    }
+    @media (max-width: 640px) {
+      .bk-nav {
+        padding: 10px 14px;
+      }
+      .bk-stats-3 {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .bk-drop-box {
+        padding: 18px 14px;
+      }
+      .bk-google-btn {
+        min-height: 44px;
+        justify-content: center;
+        width: 100%;
+      }
+      .bk-actions-row {
+        width: 100%;
+      }
     }
   `],
   template: `

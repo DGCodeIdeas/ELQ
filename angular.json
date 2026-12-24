@@ -47,6 +47,7 @@
           "options": {
             "port": 3000,
             "host": "0.0.0.0",
+            "hmr": false,
             "proxyConfig": "proxy.conf.cjs",
             "allowedHosts": [
               "ais-dev-jszcsw2x4wyozelsz73fjg-383998559762.europe-west2.run.app",

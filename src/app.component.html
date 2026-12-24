@@ -319,7 +319,13 @@
       class="app-right-drawer pwa-safe-top pwa-safe-bottom"
       [autoFocus]="false"
     >
-      <app-chat (closeChat)="toggleRightSidebar()"></app-chat>
+      <app-chat
+        [selectedText]="selectedTextForChat()"
+        (closeChat)="toggleRightSidebar()"
+        (openProseReview)="openProseReviewFromChat()"
+        (replaceSelection)="replaceSelectionFromChat($event)"
+        (openCustomPrompts)="openShortcutsModal('prompts', false)"
+      ></app-chat>
     </mat-sidenav>
 
     <!-- Center Workspace Content -->
@@ -523,9 +529,11 @@
         <app-editor
           (focusModeChange)="handleFocusMode($event)"
           (mobileEditingChange)="handleMobileEditingChange($event)"
+          (selectionTextChange)="selectedTextForChat.set($event)"
           (requestExport)="openModal('export')"
           (requestFontPicker)="openModal('font')"
           (requestMetrics)="openModal('metrics')"
+          (requestShortcuts)="openShortcutsModal($event, $event === 'prompts')"
         ></app-editor>
       </main>
 
@@ -756,7 +764,10 @@
 
 <!-- Feature Modals -->
 @if (showMetricsModal()) {
-  <app-metrics-modal (close)="showMetricsModal.set(false)"></app-metrics-modal>
+  <app-metrics-modal
+    (close)="showMetricsModal.set(false)"
+    (openProseReview)="openProseReviewFromMetrics()"
+  ></app-metrics-modal>
 }
 
 @if (showModelsModal()) {
@@ -800,6 +811,14 @@
 
 @if (showDesignSystemModal()) {
   <app-design-system-modal (close)="showDesignSystemModal.set(false)"></app-design-system-modal>
+}
+
+@if (showShortcutsModal()) {
+  <app-shortcuts-modal
+    [initialTab]="shortcutsModalTab()"
+    [openCreateOnInit]="shortcutsOpenCreateOnInit()"
+    (close)="showShortcutsModal.set(false)"
+  ></app-shortcuts-modal>
 }
 
 @if (chaptersPendingDelete(); as pendingChapters) {

@@ -285,6 +285,33 @@ import {
       line-height: 15px;
       color: var(--ds-success-text);
     }
+    .exp-orient-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 640px) {
+      .exp-format-card {
+        min-height: 88px;
+      }
+      .exp-scope-grid,
+      .exp-orient-grid,
+      .exp-mask-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .exp-scope-btn {
+        min-height: 44px;
+      }
+      .exp-preview-bar,
+      .exp-preview-foot {
+        padding: 10px 12px;
+        flex-wrap: wrap;
+      }
+      .exp-footer-trust {
+        width: 100%;
+        font-size: 0.71875rem;
+      }
+    }
   `],
   template: `
     <app-ui-modal-shell maxWidth="4xl" bodyPadding="md" ariaLabel="Export Manuscript" (close)="close.emit()">
@@ -457,7 +484,7 @@ import {
               @if (selectedFormat() === 'pdf' || selectedFormat() === 'html') {
                 <div style="margin-top: 4px;">
                   <p class="m3-section-label">Page Orientation</p>
-                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                  <div class="exp-orient-grid">
                     <button
                       type="button"
                       (click)="setPageOrientation('portrait')"

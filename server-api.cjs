@@ -1,5 +1,26 @@
 const express = require('express');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const { GoogleGenAI, HarmCategory, HarmBlockThreshold, Type, ThinkingLevel } = require('@google/genai');
+
+const requestOriginStore = new AsyncLocalStorage();
+
+function getVerifiedCallerOrigin(req) {
+  const raw = String(req?.headers?.origin || '').trim();
+  const host = String(req?.get?.('host') || '').trim();
+  if (raw) {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === 'https:' || parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+        return parsed.origin;
+      }
+    } catch {}
+  }
+  if (host) {
+    const isLocal = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host);
+    return `${isLocal ? 'http' : 'https'}://${host}`;
+  }
+  return undefined;
+}
 
 const apiRouter = express.Router();
 apiRouter.use(express.json({ limit: '15mb' }));
@@ -21,7 +42,8 @@ apiRouter.use((req, res, next) => {
     }
     return originalStatus(code);
   };
-  next();
+  const callerOrigin = getVerifiedCallerOrigin(req);
+  requestOriginStore.run({ callerOrigin }, () => next());
 });
 
 function getGenAIClient(customKey, apiVersion) {
@@ -533,6 +555,30 @@ function getPollinationsCooldownRemainingSec() {
   return diff > 0 ? Math.ceil(diff / 1000) : 0;
 }
 
+function normalizeBackendUsage(rawUsage, geminiUsageMetadata) {
+  if (rawUsage && typeof rawUsage === 'object') {
+    const prompt_tokens = Number(rawUsage.prompt_tokens ?? rawUsage.input_tokens ?? 0) || 0;
+    const completion_tokens = Number(rawUsage.completion_tokens ?? rawUsage.output_tokens ?? 0) || 0;
+    const reasoning_tokens = Number(rawUsage.reasoning_tokens ?? rawUsage.completion_tokens_details?.reasoning_tokens ?? 0) || 0;
+    const total_tokens = Number(rawUsage.total_tokens ?? (prompt_tokens + completion_tokens)) || (prompt_tokens + completion_tokens);
+    const out = { prompt_tokens, completion_tokens, reasoning_tokens, total_tokens };
+    const cost = Number(rawUsage.cost ?? rawUsage.costUsd ?? rawUsage.cost_details?.upstream_inference_cost);
+    if (Number.isFinite(cost) && cost >= 0) out.cost = cost;
+    if (rawUsage.cost_details && typeof rawUsage.cost_details === 'object') {
+      out.cost_details = rawUsage.cost_details;
+    }
+    return out;
+  }
+  if (geminiUsageMetadata && typeof geminiUsageMetadata === 'object') {
+    const prompt_tokens = Number(geminiUsageMetadata.promptTokenCount ?? 0) || 0;
+    const completion_tokens = Number(geminiUsageMetadata.candidatesTokenCount ?? 0) || 0;
+    const reasoning_tokens = Number(geminiUsageMetadata.thoughtsTokenCount ?? 0) || 0;
+    const total_tokens = Number(geminiUsageMetadata.totalTokenCount ?? (prompt_tokens + completion_tokens + reasoning_tokens)) || 0;
+    return { prompt_tokens, completion_tokens, reasoning_tokens, total_tokens };
+  }
+  return undefined;
+}
+
 // Failover across verified active Gemini models when a specific candidate hits 404/429/503
 async function generateContentWithFailover(client, options, preferredModel = DEFAULT_GEMINI_MODEL, allowFailover = true, timeoutMs = 14000) {
   const models = getGeminiCandidates(preferredModel, allowFailover);
@@ -605,31 +651,53 @@ async function callOpenAiCompatibleChat({
     'Content-Type': 'application/json',
     ...extraHeaders
   };
+  const isCustomArenaWorker =
+    String(endpointUrl || '').toLowerCase().includes('.workers.dev') ||
+    (providerLabel === 'Arena AI' && !/^https:\/\/api\.arena\.ai(\/|$)/i.test(String(endpointUrl || '')));
+  if (isCustomArenaWorker && !headers['Origin'] && !headers['origin']) {
+    const callerOrigin = requestOriginStore.getStore()?.callerOrigin;
+    if (callerOrigin) headers['Origin'] = callerOrigin;
+  }
   if (apiKey) {
     headers['Authorization'] = `Bearer ${apiKey}`;
   }
 
-  const resp = await fetch(endpointUrl, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
+  const doFetch = async (includeTemp, tokenLimit) => {
+    const bodyObj = {
       model: modelName,
       messages,
-      temperature,
-      max_tokens: maxTokens
-    }),
-    signal: AbortSignal.timeout(timeoutMs)
-  });
+      max_tokens: tokenLimit
+    };
+    if (includeTemp && temperature !== undefined && temperature !== null) {
+      bodyObj.temperature = temperature;
+    }
+    return await fetch(endpointUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(bodyObj),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+  };
 
-  if (resp.ok) {
-    const rawBody = await resp.text();
+  let includeTemp = true;
+  let resp = await doFetch(includeTemp, maxTokens);
+  if (resp.status === 400) {
+    const cloneText = await resp.clone().text().catch(() => '');
+    if (/temperature/i.test(cloneText)) {
+      includeTemp = false;
+      resp = await doFetch(false, maxTokens);
+    }
+  }
+
+  const parseOkResponse = async (r) => {
+    const rawBody = await r.text();
     const trimmed = String(rawBody || '').trim();
-    const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+    const contentType = (r.headers.get('content-type') || '').toLowerCase();
     if (!trimmed) {
-      throw new Error(`${providerLabel} returned an empty response.`);
+      return { empty: true };
     }
     if (contentType.includes('text/html') || /^<!doctype\s+html/i.test(trimmed) || /^<html[\s>]/i.test(trimmed)) {
-      throw new Error(`${providerLabel} returned an HTML page instead of JSON (HTTP ${resp.status}).`);
+      throw new Error(`${providerLabel} returned an HTML page instead of JSON (HTTP ${r.status}).`);
     }
     let data;
     try {
@@ -638,24 +706,42 @@ async function callOpenAiCompatibleChat({
       data = parseJsonPayloadLoose(trimmed);
     }
     if (!data || typeof data !== 'object') {
-      throw new Error(`${providerLabel} returned non-JSON content (HTTP ${resp.status}).`);
+      throw new Error(`${providerLabel} returned non-JSON content (HTTP ${r.status}).`);
     }
-    const rawContent = data.choices?.[0]?.message?.content;
+    const choice = data.choices?.[0];
+    const rawContent = choice?.message?.content ?? choice?.text ?? data.output_text ?? data.response ?? data.text ?? '';
     const text = Array.isArray(rawContent)
-      ? rawContent.map(p => (typeof p === 'string' ? p : p?.text || '')).join('')
-      : (rawContent || data.response || data.text || '');
-    if (String(text).trim()) {
-      const routingMode = resp.headers.get('x-arena-routing-mode') || undefined;
-      const rawModelReported = data.model ? String(data.model) : undefined;
+      ? rawContent.map(p => (typeof p === 'string' ? p : p?.text || p?.content || '')).join('')
+      : String(rawContent || '');
+    return {
+      empty: !text.trim(),
+      finishReason: choice?.finish_reason,
+      text,
+      data,
+      routingMode: r.headers.get('x-arena-routing-mode') || undefined
+    };
+  };
+
+  if (resp.ok) {
+    let parsed = await parseOkResponse(resp);
+    if (parsed.empty && parsed.finishReason === 'length' && maxTokens < 8192) {
+      const retryResp = await doFetch(includeTemp, 8192);
+      if (retryResp.ok) {
+        parsed = await parseOkResponse(retryResp);
+      }
+    }
+    if (!parsed.empty) {
+      const rawModelReported = parsed.data?.model ? String(parsed.data.model) : undefined;
       return {
-        text: String(text),
+        text: parsed.text,
         providerUsed: providerLabel,
         modelUsed: rawModelReported || modelName,
         rawModelReported,
-        routingMode
+        routingMode: parsed.routingMode,
+        usage: normalizeBackendUsage(parsed.data?.usage, null)
       };
     }
-    throw new Error(`${providerLabel} returned an empty response.`);
+    throw new Error(`${providerLabel} (${modelName}) returned an empty response.`);
   }
 
   let errMsg = `HTTP ${resp.status}`;
@@ -688,14 +774,14 @@ async function executeUnifiedModelPrompt({
   customBaseUrl = '',
   customModel = null,
   tools = undefined,
-  allowPollinationsFallback = true,
-  allowGeminiFailover = true,
+  allowPollinationsFallback = false,
+  allowGeminiFailover = false,
   messagesOverride = null,
   thinkingLevel = undefined
 }) {
   const effectiveModelId = (customModel && !customModel.endpointUrl && customModel.name)
     ? String(customModel.name).trim()
-    : String(modelId || DEFAULT_GEMINI_MODEL).trim();
+    : String(modelId || 'pollinations-openai-fast').trim();
   const effectiveKey = (customModel && customModel.apiKey) ? customModel.apiKey : customKey;
   const normalizedId = effectiveModelId.toLowerCase();
 
@@ -737,7 +823,6 @@ async function executeUnifiedModelPrompt({
   if (normalizedId.startsWith('pollinations-')) {
     let pollinationsModel = 'openai-fast';
     if (normalizedId.includes('deepseek')) pollinationsModel = 'deepseek';
-    else if (normalizedId.includes('gemini')) pollinationsModel = 'gemini-fast';
     else if (normalizedId.includes('phi')) pollinationsModel = 'phi';
     else if (normalizedId.includes('searchgpt')) pollinationsModel = 'searchgpt';
     else if (normalizedId.includes('mistral')) pollinationsModel = 'mistral';
@@ -765,7 +850,8 @@ async function executeUnifiedModelPrompt({
         fallbackUsed: true,
         fallbackModelId: fallbackModel,
         fallbackReason: reasonMsg,
-        cooldownRemainingSec: getPollinationsCooldownRemainingSec() || 45
+        cooldownRemainingSec: getPollinationsCooldownRemainingSec() || 45,
+        usage: normalizeBackendUsage(null, response?.usageMetadata)
       };
     };
 
@@ -850,15 +936,16 @@ async function executeUnifiedModelPrompt({
 
   // 4. Arena AI Paid BYOK API (arena:*) — NO silent fallback per official Arena API behavior
   if (normalizedId.startsWith('arena:')) {
-    const arenaKey = (effectiveKey && effectiveKey.trim()) || process.env.ARENA_API_KEY;
-    if (!arenaKey) {
+    const arenaModel = effectiveModelId.slice(6).trim() || 'arena-auto';
+    const rawBase = (customBaseUrl && String(customBaseUrl).trim()) || 'https://api.arena.ai/v1';
+    const safeBase = validateExternalHttpsBaseUrl(rawBase);
+    const isCustomArenaProxy = !/^https:\/\/api\.arena\.ai(\/|$)/i.test(safeBase);
+    const arenaKey = (effectiveKey && effectiveKey.trim()) || process.env.ARENA_API_KEY || '';
+    if (!arenaKey && !isCustomArenaProxy) {
       const err = new Error('Arena AI API key not configured. Add your paid Arena API key in Key Vault.');
       err.status = 401;
       throw err;
     }
-    const arenaModel = effectiveModelId.slice(6).trim() || 'arena-auto';
-    const rawBase = (customBaseUrl && String(customBaseUrl).trim()) || 'https://api.arena.ai/v1';
-    const safeBase = validateExternalHttpsBaseUrl(rawBase);
     const chatUrl = safeBase.endsWith('/chat/completions')
       ? safeBase
       : (safeBase.endsWith('/v1') ? `${safeBase}/chat/completions` : `${safeBase}/v1/chat/completions`);
@@ -871,7 +958,7 @@ async function executeUnifiedModelPrompt({
       systemInstruction,
       temperature,
       maxTokens,
-      timeoutMs: 25000,
+      timeoutMs: 35000,
       messagesOverride
     });
   }
@@ -1068,6 +1155,7 @@ async function executeUnifiedModelPrompt({
     text,
     providerUsed: 'Google AI Studio',
     modelUsed: response.modelUsed || geminiModel,
+    usage: normalizeBackendUsage(null, response?.usageMetadata),
     rawResponse: response
   };
 }
@@ -1450,7 +1538,9 @@ function localTransformFallback(mode, input) {
 apiRouter.get('/health', (req, res) => {
   res.json({
     status: 'ok',
-    hasGeminiKey: !!process.env.GEMINI_API_KEY,
+    backend: 'node-express',
+    mode: 'node-proxy',
+    providers: Object.keys(PROVIDER_DISCOVERY_MAP),
     pollinationsCooldownRemainingSec: getPollinationsCooldownRemainingSec()
   });
 });
@@ -1458,12 +1548,12 @@ apiRouter.get('/health', (req, res) => {
 // Model Testing & Latency Probe Endpoint
 apiRouter.post('/ai/test-model', async (req, res) => {
   const {
-    modelId = DEFAULT_GEMINI_MODEL,
+    modelId = 'pollinations-openai-fast',
     prompt = 'Rephrase for natural flow: The cold wind blew through the quiet empty street.',
     customModel,
     customKey,
     customBaseUrl,
-    allowPollinationsFallback = true,
+    allowPollinationsFallback = false,
     allowGeminiFailover = false
   } = req.body || {};
   const start = Date.now();
@@ -1615,7 +1705,7 @@ Output Format:
       thinkingLevel: mode === 'fast' || mode === 'dictionary' ? ThinkingLevel.LOW : undefined
     });
 
-    return res.json({ text: result.text || '', provider: result.providerUsed, modelUsed: result.modelUsed || modelId });
+    return res.json({ text: result.text || '', provider: result.providerUsed, modelUsed: result.modelUsed || modelId, usage: result.usage });
   } catch (err) {
     if (mode === 'search') {
       try {
@@ -1641,7 +1731,9 @@ Output Format:
           : '';
         return res.json({
           text: (fallbackResult.text || '').trim() + sourcesMd,
-          provider: `${fallbackResult.providerUsed || 'AI'} + Live Web Index`
+          provider: `${fallbackResult.providerUsed || 'AI'} + Live Web Index`,
+          modelUsed: fallbackResult.modelUsed || modelId,
+          usage: fallbackResult.usage
         });
       } catch (searchErr) {
         const cleanErr = formatAiError(searchErr);
@@ -1719,11 +1811,19 @@ apiRouter.post('/ai/chat', async (req, res) => {
             config: streamConfig
           });
 
+          let latestUsageMeta = null;
           for await (const chunk of responseStream) {
+            if (chunk?.usageMetadata) {
+              latestUsageMeta = chunk.usageMetadata;
+            }
             if (chunk.text) {
               emittedAny = true;
               res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
             }
+          }
+          const normalizedUsage = normalizeBackendUsage(null, latestUsageMeta);
+          if (normalizedUsage) {
+            res.write(`data: ${JSON.stringify({ usage: normalizedUsage, modelUsed: candidate })}\n\n`);
           }
           completed = true;
           break;
@@ -1782,6 +1882,9 @@ apiRouter.post('/ai/chat', async (req, res) => {
           res.write(`data: ${JSON.stringify({ text: chunk })}\n\n`);
         }
       }
+      if (result.usage) {
+        res.write(`data: ${JSON.stringify({ usage: result.usage, modelUsed: result.modelUsed || modelId })}\n\n`);
+      }
     } catch (err) {
       const cleanErr = formatAiError(err);
       console.error('Alternative model chat failed:', cleanErr);
@@ -1805,7 +1908,8 @@ apiRouter.post('/ai/chat', async (req, res) => {
       res.json({
         text: result.text || '',
         modelUsed: result.modelUsed,
-        routingMode: result.routingMode
+        routingMode: result.routingMode,
+        usage: result.usage
       });
     } catch (err) {
       const status = getHttpStatusFromError(err);
@@ -1817,17 +1921,60 @@ apiRouter.post('/ai/chat', async (req, res) => {
   }
 });
 
-// Linguix Quality / Grammar Review
+// Prose Review Quality / Grammar Review (pack-synced)
+const PROSE_PACK_DESCRIPTIONS = {
+  spelling_typos: 'Misspellings and typos',
+  homophones_confused: 'Confused homophones and word choice (their/they\'re, your/you\'re, affect/effect, lose/loose, then/than)',
+  prepositions_verbs: 'Dependent prepositions after verbs (depend on, arrive at/in, listen to, discuss)',
+  prepositions_adjectives: 'Dependent prepositions after adjectives (interested in, afraid of, good at, different from)',
+  prepositions_nouns: 'Fixed prepositional phrases (by mistake, on purpose, by accident, in addition, regarding)',
+  agreement_modals: 'Subject-verb agreement, indefinite pronouns, and modal verb forms (could have, he doesn\'t)',
+  punctuation_apostrophes: 'Apostrophes, contractions, spacing, and -ly hyphenation',
+  comma_splices: 'Comma splices joining independent clauses (skip quoted dialogue)',
+  compounding_hyphenation: 'Open, closed, and hyphenated compound words',
+  casing_proper: 'Capitalization of proper nouns, nationalities, holidays, and acronyms',
+  redundancy_conciseness: 'Pleonasms and wordy/redundant modifiers',
+  plain_english_clarity: 'Bureaucratic or overly formal wording simplified to plain English',
+  style_cliches: 'Weak intensifiers, hedges, and overused clichés',
+  passive_long: 'Passive voice constructions and overly long sentences',
+  typography: 'Typographic ellipses, em dashes, and apostrophe consistency',
+  formal_encyclopedia: 'Formal/encyclopedia style (flag contractions and vague time terms)',
+  creative_eprime: 'E-Prime creative craft mode (suggest replacing "to be" verbs with vivid action verbs)'
+};
+
 apiRouter.post('/ai/review', async (req, res) => {
-  const { text, customKey, modelId = DEFAULT_GEMINI_MODEL, customModel } = req.body || {};
-  if (!text || text.trim().length < 5) {
+  const { text, enabledPacks, ruleHints, customKey, modelId = DEFAULT_GEMINI_MODEL, customModel } = req.body || {};
+  if (!text || typeof text !== 'string' || text.trim().length < 5) {
     return res.json({ suggestions: [], score: 100 });
   }
 
-  const prompt = `System: You are Linguix, a world-class proofreader and grammar editor.
-Analyze the text below. Identify spelling errors, grammatical mistakes, awkward phrasing, wordy sentences, or passive constructions.
-Return an array of JSON objects with keys: "original", "suggestion", "type" (Spelling, Grammar, Clarity, Style, or Tone), and "explanation".
-Return ONLY valid JSON array with no extra markdown formatting or conversational text.
+  const validPackIds = Array.isArray(enabledPacks)
+    ? enabledPacks.filter(id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(PROSE_PACK_DESCRIPTIONS, id))
+    : Object.keys(PROSE_PACK_DESCRIPTIONS).filter(id => id !== 'typography' && id !== 'formal_encyclopedia' && id !== 'creative_eprime');
+
+  const disabledPackIds = Object.keys(PROSE_PACK_DESCRIPTIONS).filter(id => !validPackIds.includes(id));
+  const activeLines = validPackIds.map(id => `- ${id}: ${PROSE_PACK_DESCRIPTIONS[id]}`).join('\n');
+  const skipLine = disabledPackIds.length > 0
+    ? `\nDo NOT flag issues belonging to these disabled categories: ${disabledPackIds.join(', ')}.`
+    : '';
+
+  const safeHints = Array.isArray(ruleHints)
+    ? ruleHints
+        .filter(h => h && typeof h.title === 'string' && typeof h.rule === 'string')
+        .slice(0, 10)
+        .map(h => `- ${h.title.slice(0, 80)}: ${h.rule.slice(0, 160)}`)
+        .join('\n')
+    : '';
+  const hintsBlock = safeHints ? `\nRelevant usage notes detected in this draft:\n${safeHints}` : '';
+
+  const prompt = `System: You are Prose Review, a precise editorial proofreader and grammar coach.
+Inspect the text strictly according to the writer's currently ENABLED rule packs below:
+${activeLines || '- spelling_typos: Misspellings and typos'}${skipLine}${hintsBlock}
+
+Rules:
+- Respect quoted dialogue, literary voice, and deliberate style choices.
+- Return an array of JSON objects with keys: "original" (exact substring from text), "suggestion" (concise replacement), "type" (Spelling, Grammar, Homophone, Preposition, Agreement, Punctuation, Compounding, Casing, Redundancy, Clarity, Style, or Tone), "packId" (one enabled pack id above), and "explanation" (one crisp sentence).
+- Return ONLY a valid JSON array with no markdown fences or extra text.
 
 Text to inspect:
 "${text.substring(0, 8000)}"`;
@@ -1845,7 +1992,8 @@ Text to inspect:
           properties: {
             original: { type: Type.STRING, description: "Exact substring that has an issue." },
             suggestion: { type: Type.STRING, description: "Direct replacement suggestion." },
-            type: { type: Type.STRING, description: "Spelling, Grammar, Clarity, Style, or Tone." },
+            type: { type: Type.STRING, description: "Issue category." },
+            packId: { type: Type.STRING, description: "Matching enabled rule pack ID." },
             explanation: { type: Type.STRING, description: "Brief explanation." }
           },
           required: ["original", "suggestion", "type", "explanation"]
@@ -1872,14 +2020,19 @@ Text to inspect:
         : Array.isArray(parsedSuggestions?.suggestions)
           ? parsedSuggestions.suggestions
           : [];
-      const score = Math.max(45, Math.min(100, Math.round(100 - suggestions.length * 7)));
-      return res.json({ suggestions, score, modelUsed: response.modelUsed || geminiModel });
+      const score = Math.max(45, Math.min(100, Math.round(100 - suggestions.length * 6)));
+      return res.json({
+        suggestions,
+        score,
+        modelUsed: response.modelUsed || geminiModel,
+        usage: normalizeBackendUsage(null, response?.usageMetadata)
+      });
     } catch (err) {
       const cleanErr = formatAiError(err);
       console.error('AI review failed:', cleanErr);
       const status = getHttpStatusFromError(err);
       return res.status(status >= 400 ? status : 502).json({
-        error: cleanErr || 'Linguix review failed'
+        error: cleanErr || 'Prose Review failed'
       });
     }
   } else {
@@ -1888,6 +2041,7 @@ Text to inspect:
         modelId,
         prompt,
         temperature: 0.2,
+        maxTokens: 4096,
         customKey,
         customBaseUrl: req.body?.customBaseUrl,
         customModel
@@ -1899,12 +2053,17 @@ Text to inspect:
         : Array.isArray(parsedSuggestions?.suggestions)
           ? parsedSuggestions.suggestions
           : [];
-      const score = Math.max(45, Math.min(100, Math.round(100 - suggestions.length * 7)));
-      return res.json({ suggestions, score, modelUsed: modelId });
+      const score = Math.max(45, Math.min(100, Math.round(100 - suggestions.length * 6)));
+      return res.json({
+        suggestions,
+        score,
+        modelUsed: result.modelUsed || modelId,
+        usage: result.usage
+      });
     } catch (err) {
       const status = getHttpStatusFromError(err);
       return res.status(status >= 400 ? status : 502).json({
-        error: formatAiError(err) || 'Linguix review failed'
+        error: formatAiError(err) || 'Prose Review failed'
       });
     }
   }
@@ -2060,7 +2219,8 @@ Provide 4-5 nuanced, natural alternatives or evocative synonyms that fit perfect
             documentType,
             style,
             alternatives,
-            modelUsed: response.modelUsed || geminiModel
+            modelUsed: response.modelUsed || geminiModel,
+            usage: normalizeBackendUsage(null, response?.usageMetadata)
           });
         }
       }
@@ -2080,6 +2240,7 @@ Provide 4-5 nuanced, natural alternatives or evocative synonyms that fit perfect
         modelId,
         prompt,
         temperature: detectedType === 'word' ? 0.3 : 0.7,
+        maxTokens: 4096,
         isUncensored: isMature,
         customKey,
         customBaseUrl: req.body?.customBaseUrl,
@@ -2095,7 +2256,8 @@ Provide 4-5 nuanced, natural alternatives or evocative synonyms that fit perfect
             documentType,
             style,
             alternatives,
-            modelUsed: result.modelUsed || modelId
+            modelUsed: result.modelUsed || modelId,
+            usage: result.usage
           });
         }
       }
@@ -2433,12 +2595,12 @@ function cosineVectorSimilarity(vecA, vecB) {
 // Meaningful Multi-Task Diagnostic Suite Endpoint
 apiRouter.post('/ai/suite-test', async (req, res) => {
   const {
-    modelId = DEFAULT_GEMINI_MODEL,
+    modelId = 'pollinations-openai-fast',
     modality = 'text',
     customKey,
     customBaseUrl,
     customModel,
-    allowPollinationsFallback = true
+    allowPollinationsFallback = false
   } = req.body || {};
 
   const isArena = String(modelId || '').toLowerCase().startsWith('arena:');
@@ -2456,6 +2618,15 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
   let previewAudioMime = undefined;
   let previewImageDataUrl = undefined;
   let previewSnippet = '';
+  const usageTotal = {
+    prompt_tokens: 0,
+    completion_tokens: 0,
+    reasoning_tokens: 0,
+    total_tokens: 0,
+    cost: 0,
+    hasUsage: false,
+    hasExactCost: false
+  };
 
   const runCheck = async (taskId, label, fn) => {
     const t0 = Date.now();
@@ -2464,6 +2635,17 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
       const latencyMs = Math.max(1, Date.now() - t0);
       if (outcome.routingMode) routingMode = outcome.routingMode;
       if (outcome.rawModelReported) rawModelReported = outcome.rawModelReported;
+      if (outcome.usage) {
+        usageTotal.hasUsage = true;
+        usageTotal.prompt_tokens += Number(outcome.usage.prompt_tokens || 0);
+        usageTotal.completion_tokens += Number(outcome.usage.completion_tokens || 0);
+        usageTotal.reasoning_tokens += Number(outcome.usage.reasoning_tokens || 0);
+        usageTotal.total_tokens += Number(outcome.usage.total_tokens || 0);
+        if (typeof outcome.usage.cost === 'number') {
+          usageTotal.hasExactCost = true;
+          usageTotal.cost += outcome.usage.cost;
+        }
+      }
       if (outcome.fallbackUsed) {
         fallbackUsed = true;
         fallbackModelId = outcome.fallbackModelId || DEFAULT_GEMINI_MODEL;
@@ -2839,6 +3021,16 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
     if (failedCount === 0 && degradedCount === 0 && passedCount > 0) overallStatus = 'passed';
     else if (passedCount > 0 || degradedCount > 0) overallStatus = degradedCount > 0 || failedCount > 0 ? 'degraded' : 'passed';
 
+    const suiteUsage = usageTotal.hasUsage
+      ? {
+          prompt_tokens: usageTotal.prompt_tokens,
+          completion_tokens: usageTotal.completion_tokens,
+          reasoning_tokens: usageTotal.reasoning_tokens,
+          total_tokens: usageTotal.total_tokens,
+          ...(usageTotal.hasExactCost ? { cost: usageTotal.cost } : {})
+        }
+      : undefined;
+
     const ok = overallStatus !== 'failed';
     return res.status(ok ? 200 : (topStatus >= 400 ? topStatus : 502)).json({
       ok,
@@ -2854,6 +3046,7 @@ apiRouter.post('/ai/suite-test', async (req, res) => {
       fallbackReason,
       routingMode,
       rawModelReported,
+      usage: suiteUsage,
       retryAfterSec: topRetryAfterSec,
       cooldownRemainingSec: getPollinationsCooldownRemainingSec(),
       snippet: previewSnippet,
@@ -4429,7 +4622,7 @@ apiRouter.post('/ai/content-assist', async (req, res) => {
           customModel,
           thinkingLevel: fastThinking ? ThinkingLevel.LOW : undefined
         });
-        return result.text || '';
+        return { text: result.text || '', usage: result.usage, modelUsed: result.modelUsed || modelId };
       }
 
       const client = getGenAIClient(customKey);
@@ -4453,7 +4646,11 @@ apiRouter.post('/ai/content-assist', async (req, res) => {
         },
         geminiModel
       );
-      return aiResponse.text || '';
+      return {
+        text: aiResponse.text || '',
+        usage: normalizeBackendUsage(null, aiResponse?.usageMetadata),
+        modelUsed: aiResponse.modelUsed || geminiModel
+      };
     };
 
     if (action === 'grammar') {
@@ -4489,21 +4686,26 @@ Context after: "${contextAfter.slice(0, 300)}"
 
 Analyze the target text, correct all errors, and output JSON.`;
 
-      const rawText = (await runAssistCompletion(userPrompt, systemInstruction, 0.2, true, true)).trim() || '{}';
+      const assistOut = await runAssistCompletion(userPrompt, systemInstruction, 0.2, true, true);
+      const rawText = (assistOut.text || '').trim() || '{}';
       const parsed = parseJsonPayloadLoose(rawText);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         return res.json({
           ok: true,
           correctedText: parsed.correctedText || targetText,
           suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
-          summary: parsed.summary || 'Proofreading complete.'
+          summary: parsed.summary || 'Proofreading complete.',
+          modelUsed: assistOut.modelUsed,
+          usage: assistOut.usage
         });
       }
       return res.json({
         ok: true,
         correctedText: rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```json|```/g, '').trim(),
         suggestions: [],
-        summary: 'Proofread text generated.'
+        summary: 'Proofread text generated.',
+        modelUsed: assistOut.modelUsed,
+        usage: assistOut.usage
       });
     } else if (action === 'style') {
       const targetText = text.trim();
@@ -4540,21 +4742,26 @@ Context after: "${contextAfter.slice(0, 300)}"
 
 Apply ${stylePreset.toUpperCase()} style enhancement.`;
 
-      const rawText = (await runAssistCompletion(userPrompt, systemInstruction, 0.7, true, true)).trim() || '{}';
+      const assistOut = await runAssistCompletion(userPrompt, systemInstruction, 0.7, true, true);
+      const rawText = (assistOut.text || '').trim() || '{}';
       const parsed = parseJsonPayloadLoose(rawText);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         return res.json({
           ok: true,
           styledText: parsed.styledText || targetText,
           stylePreset,
-          explanation: parsed.explanation || `Polished in ${stylePreset} style.`
+          explanation: parsed.explanation || `Polished in ${stylePreset} style.`,
+          modelUsed: assistOut.modelUsed,
+          usage: assistOut.usage
         });
       }
       return res.json({
         ok: true,
         styledText: rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```json|```/g, '').trim(),
         stylePreset,
-        explanation: `Polished in ${stylePreset} style.`
+        explanation: `Polished in ${stylePreset} style.`,
+        modelUsed: assistOut.modelUsed,
+        usage: assistOut.usage
       });
     } else if (action === 'generate') {
       const userInstruction = (prompt || '').trim();
@@ -4580,11 +4787,14 @@ ${contextAfter.slice(0, 500)}
 
 Write the prose now:`;
 
-      const generated = (await runAssistCompletion(userPrompt, systemInstruction, 0.8, false)).trim();
+      const assistOut = await runAssistCompletion(userPrompt, systemInstruction, 0.8, false);
+      const generated = (assistOut.text || '').trim();
       return res.json({
         ok: true,
         generatedText: generated,
-        prompt: userInstruction
+        prompt: userInstruction,
+        modelUsed: assistOut.modelUsed,
+        usage: assistOut.usage
       });
     } else {
       return res.status(400).json({ ok: false, error: `Unsupported action: ${action}` });
@@ -4696,8 +4906,12 @@ apiRouter.post('/providers/models', async (req, res) => {
     });
   }
 
+  const isCustomArenaProxy =
+    host === 'arena' &&
+    Boolean(baseUrl && String(baseUrl).trim()) &&
+    !/^https:\/\/api\.arena\.ai(\/v1)?\/?$/i.test(String(baseUrl).trim());
   const effectiveKey = String(apiKey || '').trim() || config.envKey() || '';
-  if (config.requiresKey && !effectiveKey) {
+  if (config.requiresKey && !effectiveKey && !isCustomArenaProxy) {
     return res.status(401).json({
       ok: false,
       error: `${config.label} API key required to sync live models.`
@@ -4729,6 +4943,10 @@ apiRouter.post('/providers/models', async (req, res) => {
     Accept: 'application/json',
     ...(config.extraHeaders || {})
   };
+  if (isCustomArenaProxy) {
+    const callerOrigin = requestOriginStore.getStore()?.callerOrigin;
+    if (callerOrigin) headers['Origin'] = callerOrigin;
+  }
   if (effectiveKey) {
     headers['Authorization'] = `Bearer ${effectiveKey}`;
   }
@@ -4803,6 +5021,15 @@ apiRouter.post('/providers/models', async (req, res) => {
         ? rawName
         : rawId.replace(/^(arena:|openrouter:|groq:|cerebras:|mistral-api:|cohere:|together:|hf:)/i, '');
 
+      const pPromptRaw = Number(item?.pricing?.prompt ?? item?.pricing?.input);
+      const pCompRaw = Number(item?.pricing?.completion ?? item?.pricing?.output);
+      const pricingPromptPer1M = Number.isFinite(pPromptRaw) && pPromptRaw >= 0
+        ? Math.round(pPromptRaw * 1_000_000 * 10000) / 10000
+        : undefined;
+      const pricingCompletionPer1M = Number.isFinite(pCompRaw) && pCompRaw >= 0
+        ? Math.round(pCompRaw * 1_000_000 * 10000) / 10000
+        : undefined;
+
       models.push({
         id: appId,
         rawId,
@@ -4812,7 +5039,9 @@ apiRouter.post('/providers/models', async (req, res) => {
         contextWindow: ctxLabel,
         contextNum: ctxNum || 128000,
         tier: config.tier,
-        isRouter: host === 'arena' && rawId === 'arena-auto'
+        isRouter: host === 'arena' && rawId === 'arena-auto',
+        pricingPromptPer1M,
+        pricingCompletionPer1M
       });
 
       if (models.length >= 120) break;

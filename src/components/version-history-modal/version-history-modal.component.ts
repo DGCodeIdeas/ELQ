@@ -256,6 +256,43 @@ import {
       height: 15px !important;
       line-height: 15px !important;
     }
+    @media (max-width: 640px) {
+      .vh-root {
+        height: 82dvh;
+      }
+      .vh-sidebar {
+        height: 36%;
+      }
+      .vh-inline-form {
+        flex-wrap: wrap;
+        width: 100%;
+      }
+      .vh-inline-input {
+        width: 100%;
+        flex: 1 1 140px;
+      }
+      .vh-inspect-bar {
+        padding: 10px 14px;
+        gap: 8px;
+      }
+      .vh-content {
+        padding: 12px 14px;
+      }
+      .vh-prose-card {
+        padding: 16px;
+        font-size: 0.9375rem;
+      }
+      .vh-legend {
+        margin-left: 0;
+        margin-top: 4px;
+      }
+      .vh-toast {
+        left: 14px;
+        right: 14px;
+        bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+        justify-content: center;
+      }
+    }
   `],
   template: `
     <app-ui-modal-shell maxWidth="5xl" bodyPadding="none" ariaLabel="Version History and Snapshots" (close)="close.emit()">

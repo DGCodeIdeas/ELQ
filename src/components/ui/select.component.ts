@@ -82,6 +82,15 @@ export type UiSelectSize = 'sm' | 'md' | 'lg';
       align-items: center;
       color: var(--ds-text-muted);
     }
+    @media (max-width: 640px) {
+      .m3-sel-sm,
+      .m3-sel-md,
+      .m3-sel-lg {
+        height: 44px;
+        min-height: 44px;
+        font-size: 16px;
+      }
+    }
   `],
   template: `
     <div class="m3-sel-wrap">

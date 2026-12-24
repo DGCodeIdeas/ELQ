@@ -33,6 +33,7 @@ import { DeleteChaptersModalComponent } from './components/delete-chapters-modal
 import { PwaOverlayComponent } from './components/pwa-overlay/pwa-overlay.component';
 import { VaultConsentModalComponent } from './components/vault-consent-modal/vault-consent-modal.component';
 import { ToolsBottomSheetComponent } from './components/tools-bottom-sheet/tools-bottom-sheet.component';
+import { ShortcutsModalComponent, ShortcutsModalTab } from './components/shortcuts-modal/shortcuts-modal.component';
 import {
   ButtonComponent
 } from './components/ui';
@@ -82,6 +83,7 @@ declare global {
     PwaOverlayComponent,
     VaultConsentModalComponent,
     ToolsBottomSheetComponent,
+    ShortcutsModalComponent,
     ButtonComponent
   ],
   templateUrl: './app.component.html',
@@ -180,6 +182,33 @@ export class AppComponent implements OnInit, OnDestroy {
   showOfflineModal = signal(false);
   showHistoryModal = signal(false);
   showDesignSystemModal = signal(false);
+  showShortcutsModal = signal(false);
+  shortcutsModalTab = signal<ShortcutsModalTab>('shortcuts');
+  shortcutsOpenCreateOnInit = signal(false);
+
+  openShortcutsModal(tab: ShortcutsModalTab = 'shortcuts', openCreate = false) {
+    this.showMobileMenu.set(false);
+    this.showToolsSheet.set(false);
+    this.shortcutsModalTab.set(tab);
+    this.shortcutsOpenCreateOnInit.set(openCreate);
+    this.showShortcutsModal.set(true);
+  }
+
+  selectedTextForChat = signal('');
+
+  openProseReviewFromMetrics() {
+    this.showMetricsModal.set(false);
+    this.editorComponent?.openProseReview('readability');
+  }
+
+  openProseReviewFromChat() {
+    this.showMobileChat.set(false);
+    this.editorComponent?.openProseReview('suggestions');
+  }
+
+  replaceSelectionFromChat(newText: string) {
+    this.editorComponent?.applyParaphraseReplacement(newText);
+  }
 
   // Chapter Selection & Deletion State
   isChapterSelectMode = signal(false);
@@ -404,7 +433,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.showToast(`Orientation: ${label}`);
   }
 
-  openModal(modal: 'metrics' | 'models' | 'byok' | 'privacy' | 'auth' | 'export' | 'backup' | 'font' | 'offline' | 'history' | 'design-system') {
+  openModal(modal: 'metrics' | 'models' | 'byok' | 'privacy' | 'auth' | 'export' | 'backup' | 'font' | 'offline' | 'history' | 'design-system' | 'shortcuts') {
     this.showMobileMenu.set(false);
     this.showToolsSheet.set(false);
     if (modal === 'metrics') this.showMetricsModal.set(true);
@@ -418,6 +447,7 @@ export class AppComponent implements OnInit, OnDestroy {
     if (modal === 'offline') this.showOfflineModal.set(true);
     if (modal === 'history') this.showHistoryModal.set(true);
     if (modal === 'design-system') this.showDesignSystemModal.set(true);
+    if (modal === 'shortcuts') this.openShortcutsModal('shortcuts', false);
   }
 
   undo() {
@@ -508,6 +538,10 @@ export class AppComponent implements OnInit, OnDestroy {
       }
       if (this.showMobileChat()) {
         this.showMobileChat.set(false);
+        return;
+      }
+      if (this.showShortcutsModal()) {
+        this.showShortcutsModal.set(false);
         return;
       }
       if (this.isFocusMode()) {

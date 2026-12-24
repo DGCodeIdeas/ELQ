@@ -78,6 +78,12 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
     .m3-ta-count--max {
       color: var(--ds-danger-text);
     }
+    @media (max-width: 640px) {
+      .m3-ta-field {
+        font-size: 16px;
+        padding: 12px;
+      }
+    }
   `],
   template: `
     <div class="m3-ta-wrap">

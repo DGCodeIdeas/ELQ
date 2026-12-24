@@ -1,316 +1,686 @@
-import { AfterViewInit, Component, ChangeDetectionStrategy, ElementRef, OnDestroy, ViewChild, inject, signal, input, output, computed } from '@angular/core';
+import { AfterViewInit, Component, ChangeDetectionStrategy, ElementRef, OnDestroy, OnInit, ViewChild, inject, signal, input, output, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { AiService, Suggestion } from '../../services/ai.service';
+import { AiService } from '../../services/ai.service';
 import { BlockService } from '../../services/block.service';
 import { ModelService } from '../../services/model.service';
-import { SegmentedTabsComponent, UiSegmentedTab, ModelPickerComponent } from '../ui';
+import { UsageTrackerService, ModelUsageSnapshot } from '../../services/usage-tracker.service';
+import { CustomPrompt, ShortcutsService } from '../../services/shortcuts.service';
+import { copyTextSafely } from '../../utils/clipboard.util';
+import { computeInlineChangedDiff, WordDiffToken } from '../../utils/word-diff.util';
+import { ModelPickerComponent } from '../ui';
 
-export type AssistTab = 'grammar' | 'style' | 'prompt';
-export type StylePreset = 'vivid' | 'concise' | 'dramatic' | 'poetic' | 'academic' | 'dialogue';
+type RewriteActionId =
+  | 'improve'
+  | 'humanize'
+  | 'shorter'
+  | 'longer'
+  | 'simplify'
+  | 'grammar'
+  | 'summarize'
+  | 'tone'
+  | 'translate'
+  | 'custom';
+
+interface VariantCard {
+  id: string;
+  text: string;
+  tokens: WordDiffToken[];
+}
+
+const TONE_OPTIONS = [
+  'Friendly',
+  'Professional',
+  'Confident',
+  'Casual',
+  'Empathetic',
+  'Concise',
+  'Dramatic',
+  'Poetic',
+  'Academic'
+];
+
+const LANGUAGE_OPTIONS = [
+  'Spanish',
+  'French',
+  'German',
+  'Italian',
+  'Portuguese',
+  'Japanese',
+  'Korean',
+  'Arabic',
+  'Hindi'
+];
 
 @Component({
   selector: 'app-editor-ai-bubble',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, SegmentedTabsComponent, ModelPickerComponent],
+  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, ModelPickerComponent],
   styles: [`
-    .ai-bubble {
+    .ai-popover {
       position: fixed;
-      z-index: 70;
-      width: 400px;
-      max-width: 94vw;
+      z-index: 75;
+      width: 650px;
+      max-width: calc(100vw - 24px);
       background-color: var(--ds-bg-surface);
       color: var(--ds-text-primary);
-      border: none;
       border-radius: var(--ds-radius-xl);
       box-shadow: var(--ds-shadow-modal);
       overflow: hidden;
       display: flex;
       flex-direction: column;
+      animation: aiPopIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
+      transform-origin: top left;
     }
-    .ai-bubble-header {
+    @keyframes aiPopIn {
+      from { opacity: 0; transform: translateY(4px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .ai-pop-header {
       padding: 10px 14px;
       background-color: var(--ds-bg-elevated);
-      border-bottom: none;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
     }
-    .ai-bubble-title-group {
+    .ai-pop-brand {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 0.78125rem;
-      font-weight: 700;
-      color: var(--ds-accent-text);
-    }
-    .ai-bubble-tabs {
-      padding: 8px 12px;
-      background-color: var(--ds-bg-elevated);
-      border-bottom: none;
-    }
-    .ai-bubble-body {
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .ai-bubble-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      font-size: 0.75rem;
-      color: var(--ds-text-secondary);
-    }
-    .ai-bubble-result {
-      padding: 10px 12px;
-      border-radius: var(--ds-radius-md);
-      background-color: var(--ds-bg-elevated);
-      border: none;
       font-size: 0.8125rem;
-      line-height: 1.55;
-      max-height: 180px;
-      overflow-y: auto;
+      font-weight: 700;
       color: var(--ds-text-primary);
+      min-width: 0;
     }
-    .ai-bubble-suggestions {
+    .ai-pop-brand mat-icon {
+      color: var(--ds-accent-text);
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      line-height: 18px;
+    }
+    .ai-pop-meta {
+      font-size: 0.71875rem;
+      font-weight: 500;
+      color: var(--ds-text-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .ai-pop-header-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .ai-pop-split {
+      display: grid;
+      grid-template-columns: 188px minmax(0, 1fr);
+      min-height: 290px;
+      max-height: 410px;
+    }
+    .ai-pop-rail {
+      background-color: var(--ds-bg-elevated);
+      padding: 10px 8px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      max-height: 140px;
+      gap: 2px;
       overflow-y: auto;
     }
-    .ai-bubble-sugg-row {
-      padding: 8px 10px;
-      border-radius: var(--ds-radius-md);
-      background-color: var(--ds-accent-soft);
+    .ai-rail-btn {
+      width: 100%;
       border: none;
-      font-size: 0.75rem;
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .ai-bubble-presets {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 6px;
-    }
-    .ai-bubble-preset-btn {
-      padding: 7px 6px;
-      border-radius: var(--ds-radius-md);
-      border: none;
-      background-color: var(--ds-bg-elevated);
+      background: transparent;
       color: var(--ds-text-secondary);
-      font-size: 0.75rem;
+      border-radius: var(--ds-radius-md);
+      padding: 7px 9px;
+      font-size: 0.78125rem;
       font-weight: 500;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
       cursor: pointer;
-      transition: background-color 140ms ease;
+      transition: background-color 120ms ease, color 120ms ease;
     }
-    .ai-bubble-preset-btn:hover {
+    .ai-rail-btn:hover {
       background-color: var(--ds-bg-hover);
       color: var(--ds-text-primary);
     }
-    .ai-bubble-preset-btn--active {
+    .ai-rail-btn--active {
       background-color: var(--ds-accent-soft);
       color: var(--ds-accent-text);
       font-weight: 600;
     }
-    .ai-bubble-chips {
+    .ai-rail-btn-inner {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .ai-rail-btn-inner span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ai-rail-btn mat-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+      line-height: 16px;
+      flex-shrink: 0;
+    }
+    .ai-rail-submenu {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 4px;
+      padding: 4px 6px 6px 26px;
     }
-    .ai-bubble-chip {
-      padding: 4px 9px;
-      border-radius: var(--ds-radius-md);
+    .ai-sub-btn {
       border: none;
-      background-color: var(--ds-bg-subtle);
+      background-color: var(--ds-bg-surface);
       color: var(--ds-text-secondary);
+      border-radius: var(--ds-radius-sm);
+      padding: 4px 7px;
       font-size: 0.6875rem;
+      font-weight: 500;
       cursor: pointer;
     }
-    .ai-bubble-chip:hover {
+    .ai-sub-btn:hover {
+      background-color: var(--ds-bg-hover);
+      color: var(--ds-text-primary);
+    }
+    .ai-sub-btn--active {
       background-color: var(--ds-accent-soft);
       color: var(--ds-accent-text);
+      font-weight: 600;
     }
-    .ai-bubble-footer {
+    .ai-rail-divider {
+      height: 1px;
+      background-color: var(--ds-border-subtle);
+      margin: 6px 8px;
+      opacity: 0.65;
+    }
+    .ai-rail-label {
+      padding: 2px 9px;
+      font-size: 0.65625rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ds-text-muted);
+    }
+    .ai-create-prompt-btn {
+      margin-top: auto;
+      padding-top: 8px;
+      border: none;
+      background: transparent;
+      color: var(--ds-accent-text);
+      font-size: 0.78125rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 9px;
+      border-radius: var(--ds-radius-md);
+      cursor: pointer;
+    }
+    .ai-create-prompt-btn:hover {
+      background-color: var(--ds-accent-soft);
+    }
+    .ai-pop-results {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background-color: var(--ds-bg-surface);
+      overflow: hidden;
+    }
+    .ai-results-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
       padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    .ai-variant {
+      padding: 11px 10px;
+      border-radius: var(--ds-radius-md);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: background-color 120ms ease;
+    }
+    .ai-variant + .ai-variant {
+      border-top: 1px solid var(--ds-border-subtle);
+      border-top-left-radius: 0;
+      border-top-right-radius: 0;
+    }
+    .ai-variant:hover {
       background-color: var(--ds-bg-elevated);
-      border-top: none;
+    }
+    .ai-variant--selected {
+      background-color: var(--ds-bg-elevated);
+    }
+    .ai-variant-prose {
+      font-family: var(--eloqui-font-serif);
+      font-size: 0.90625rem;
+      line-height: 1.6;
+      color: var(--ds-text-primary);
+    }
+    .ai-diff-changed {
+      color: var(--ds-accent-text);
+      background-color: var(--ds-accent-soft);
+      border-radius: 3px;
+      padding: 0 2px;
+      font-weight: 500;
+    }
+    .ai-variant-actions {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      font-size: 0.71875rem;
+      color: var(--ds-text-muted);
+    }
+    .ai-variant-btns {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ai-inline-action {
+      border: none;
+      background: transparent;
+      color: var(--ds-text-secondary);
+      font-size: 0.71875rem;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: var(--ds-radius-sm);
+      cursor: pointer;
+    }
+    .ai-inline-action:hover {
+      background-color: var(--ds-bg-hover);
+      color: var(--ds-text-primary);
+    }
+    .ai-inline-action--accent {
+      color: var(--ds-accent-text);
+    }
+    .ai-state-box {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 28px 18px;
+      gap: 10px;
+      font-size: 0.8125rem;
+      color: var(--ds-text-muted);
+    }
+    .ai-error-box {
+      margin: 12px;
+      padding: 10px 12px;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-danger-soft);
+      color: var(--ds-danger-text);
+      font-size: 0.78125rem;
+      line-height: 1.45;
+    }
+    .ai-pop-footer {
+      padding: 9px 14px;
+      background-color: var(--ds-bg-elevated);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .ai-footer-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ai-footer-usage {
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+      white-space: nowrap;
+    }
+    @media (max-width: 720px) {
+      .ai-popover {
+        top: auto !important;
+        left: 8px !important;
+        right: 8px !important;
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+        width: auto;
+        max-width: none;
+        max-height: 82dvh;
+      }
+      .ai-pop-split {
+        grid-template-columns: minmax(0, 1fr);
+        max-height: calc(82dvh - 110px);
+        overflow-y: auto;
+      }
+      .ai-pop-rail {
+        flex-direction: row;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding: 8px;
+        gap: 6px;
+      }
+      .ai-rail-btn {
+        width: auto;
+        min-height: 44px;
+        flex-shrink: 0;
+        white-space: nowrap;
+        background-color: var(--ds-bg-surface);
+      }
+      .ai-rail-divider,
+      .ai-rail-label {
+        display: none;
+      }
+      .ai-create-prompt-btn {
+        min-height: 44px;
+        flex-shrink: 0;
+        white-space: nowrap;
+        margin-top: 0;
+      }
+      .ai-rail-submenu {
+        padding: 4px 8px;
+      }
+      .ai-sub-btn {
+        min-height: 38px;
+        padding: 6px 10px;
+      }
     }
   `],
   template: `
-    <div #bubbleRoot class="ai-bubble" [style.top.px]="top()" [style.left.px]="adjustedLeft()">
-      <div class="ai-bubble-header">
-        <div class="ai-bubble-title-group">
+    <div #bubbleRoot class="ai-popover" [style.top.px]="adjustedTop()" [style.left.px]="adjustedLeft()" role="dialog" aria-label="Inline AI Rewrite">
+      <div class="ai-pop-header">
+        <div class="ai-pop-brand">
           <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
-          <span>AI Assist</span>
+          <span>Eloqui Rewrite</span>
           @if (selectedWordCount() > 0) {
-            <span class="eloqui-mono" style="color: var(--ds-text-muted); font-weight: 500;">
-              · {{ selectedWordCount() }}w
-            </span>
+            <span class="ai-pop-meta">· {{ selectedWordCount() }} words</span>
           }
         </div>
-        <div style="display: flex; align-items: center; gap: 4px;">
+        <div class="ai-pop-header-right">
           <app-ui-model-picker
             label=""
             [compact]="true"
-            [modelId]="activeRoleModelId()"
-            (modelIdChange)="onBubbleModelChange($event)"
-            ariaLabel="AI Assist model"
+            [modelId]="activeModelId()"
+            (modelIdChange)="onModelChange($event)"
+            ariaLabel="Rewrite AI model"
           ></app-ui-model-picker>
-          <button mat-icon-button type="button" (click)="close.emit()" title="Close" aria-label="Close AI Assist">
+          <button mat-icon-button type="button" (click)="close.emit()" title="Close (Esc)" aria-label="Close rewrite popover">
             <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
           </button>
         </div>
       </div>
 
-      <div class="ai-bubble-tabs">
-        <app-ui-segmented-tabs
-          [tabs]="assistTabs"
-          [activeId]="activeTab()"
-          [fullWidth]="true"
-          size="sm"
-          ariaLabel="AI assist mode"
-          (activeIdChange)="setAssistTab($event)"
-        ></app-ui-segmented-tabs>
-      </div>
-
-      @if (errorMessage()) {
-        <div style="margin: 10px 14px 0; padding: 8px 10px; border-radius: var(--ds-radius-md); background-color: var(--ds-danger-soft); color: var(--ds-danger-text); font-size: 0.75rem;">
-          {{ errorMessage() }}
-        </div>
-      }
-
-      @if (activeTab() === 'grammar') {
-        <div class="ai-bubble-body">
-          <div class="ai-bubble-row">
-            <span>Proofreads spelling, punctuation, and clarity.</span>
-            <button mat-flat-button color="primary" type="button" (click)="runGrammarCheck()" [disabled]="isLoading()">
-              {{ isLoading() ? 'Checking...' : 'Check Text' }}
-            </button>
-          </div>
-
-          @if (grammarResult()) {
-            <div class="ai-bubble-result">{{ grammarResult() }}</div>
-            @if (grammarSuggestions().length > 0) {
-              <div class="ai-bubble-suggestions custom-scrollbar">
-                @for (s of grammarSuggestions(); track $index) {
-                  <div class="ai-bubble-sugg-row">
-                    <div>
-                      <span style="text-decoration: line-through; color: var(--ds-danger-text); margin-right: 6px;">{{ s.original }}</span>
-                      <span style="font-weight: 600; color: var(--ds-success-text);">→ {{ s.suggestion }}</span>
-                      <div style="font-size: 0.6875rem; color: var(--ds-text-muted); margin-top: 2px;">{{ s.explanation }}</div>
-                    </div>
-                    <span style="font-size: 0.6875rem; font-weight: 600; color: var(--ds-accent-text);">{{ s.type }}</span>
-                  </div>
-                }
-              </div>
-            }
-          }
-        </div>
-      }
-
-      @if (activeTab() === 'style') {
-        <div class="ai-bubble-body">
-          <div class="m3-section-label">Style Register</div>
-          <div class="ai-bubble-presets">
-            @for (preset of stylePresets; track preset.id) {
-              <button
-                type="button"
-                (click)="selectedPreset.set(preset.id)"
-                class="ds-focus-ring ai-bubble-preset-btn"
-                [class.ai-bubble-preset-btn--active]="selectedPreset() === preset.id"
-              >
-                {{ preset.label }}
-              </button>
-            }
-          </div>
-
-          <button mat-flat-button color="primary" type="button" (click)="runStylePolish()" [disabled]="isLoading()">
-            {{ isLoading() ? 'Polishing...' : 'Polish Prose (' + selectedPreset() + ')' }}
+      <div class="ai-pop-split">
+        <!-- Left Quick-Action Rail -->
+        <div class="ai-pop-rail custom-scrollbar" role="menu" aria-label="Rewrite actions">
+          <button
+            type="button"
+            class="ai-rail-btn"
+            [class.ai-rail-btn--active]="activeAction() === 'improve'"
+            (click)="runAction('improve')"
+          >
+            <span class="ai-rail-btn-inner">
+              <mat-icon fontSet="material-symbols-rounded">auto_fix_high</mat-icon>
+              <span>Improve writing</span>
+            </span>
           </button>
-
-          @if (styleResult()) {
-            <div class="ai-bubble-result">{{ styleResult() }}</div>
-            @if (styleExplanation()) {
-              <p class="m3-body-text" style="font-size: 0.71875rem; font-style: italic;">"{{ styleExplanation() }}"</p>
-            }
-          }
-        </div>
-      }
-
-      @if (activeTab() === 'prompt') {
-        <div class="ai-bubble-body">
-          <div class="m3-field-group">
-            <label class="m3-field-label">Prompt Instruction</label>
-            <textarea
-              [(ngModel)]="promptInput"
-              placeholder="e.g. Continue the scene with high tension, describe the setting in rich detail..."
-              rows="2"
-              class="m3-textarea-input"
-              style="resize: none;"
-            ></textarea>
-          </div>
-
-          <div class="ai-bubble-chips">
-            @for (chip of quickPrompts; track chip) {
-              <button type="button" (click)="promptInput = chip" class="ai-bubble-chip">
-                + {{ chip }}
-              </button>
-            }
-          </div>
 
           <button
-            mat-flat-button
-            color="primary"
             type="button"
-            (click)="runGenerate()"
-            [disabled]="isLoading() || (!promptInput.trim() && !text())"
+            class="ai-rail-btn"
+            [class.ai-rail-btn--active]="activeAction() === 'humanize'"
+            (click)="runAction('humanize')"
           >
-            {{ isLoading() ? 'Generating...' : 'Generate Prose' }}
+            <span class="ai-rail-btn-inner">
+              <mat-icon fontSet="material-symbols-rounded">person</mat-icon>
+              <span>Humanize</span>
+            </span>
           </button>
 
-          @if (generateResult()) {
-            <div class="ai-bubble-result">{{ generateResult() }}</div>
+          <button
+            type="button"
+            class="ai-rail-btn"
+            [class.ai-rail-btn--active]="activeAction() === 'tone' || showToneMenu()"
+            (click)="toggleToneMenu()"
+          >
+            <span class="ai-rail-btn-inner">
+              <mat-icon fontSet="material-symbols-rounded">mood</mat-icon>
+              <span>Change tone</span>
+            </span>
+            <mat-icon fontSet="material-symbols-rounded">{{ showToneMenu() ? 'expand_more' : 'chevron_right' }}</mat-icon>
+          </button>
+
+          @if (showToneMenu()) {
+            <div class="ai-rail-submenu">
+              @for (tone of toneOptions; track tone) {
+                <button
+                  type="button"
+                  class="ai-sub-btn"
+                  [class.ai-sub-btn--active]="selectedTone() === tone && activeAction() === 'tone'"
+                  (click)="runTone(tone)"
+                >
+                  {{ tone }}
+                </button>
+              }
+            </div>
+          }
+
+          <button
+            type="button"
+            class="ai-rail-btn"
+            [class.ai-rail-btn--active]="activeAction() === 'shorter'"
+            (click)="runAction('shorter')"
+          >
+            <span class="ai-rail-btn-inner">
+              <mat-icon fontSet="material-symbols-rounded">short_text</mat-icon>
+              <span>Make shorter</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            class="ai-rail-btn"
+            [class.ai-rail-btn--active]="activeAction() === 'longer'"
+            (click)="runAction('longer')"
+          >
+            <span class="ai-rail-btn-inner">
+              <mat-icon fontSet="material-symbols-rounded">subject</mat-icon>
+              <span>Make longer</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            class="ai-rail-btn"
+            [class.ai-rail-btn--active]="activeAction() === 'simplify'"
+            (click)="runAction('simplify')"
+          >
+            <span class="ai-rail-btn-inner">
+              <mat-icon fontSet="material-symbols-rounded">lightbulb</mat-icon>
+              <span>Simplify text</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            class="ai-rail-btn"
+            [class.ai-rail-btn--active]="showMoreMenu() || activeAction() === 'grammar' || activeAction() === 'summarize' || activeAction() === 'translate'"
+            (click)="showMoreMenu.set(!showMoreMenu())"
+          >
+            <span class="ai-rail-btn-inner">
+              <mat-icon fontSet="material-symbols-rounded">more_horiz</mat-icon>
+              <span>More options</span>
+            </span>
+            <mat-icon fontSet="material-symbols-rounded">{{ showMoreMenu() ? 'expand_more' : 'chevron_right' }}</mat-icon>
+          </button>
+
+          @if (showMoreMenu()) {
+            <div class="ai-rail-submenu">
+              <button
+                type="button"
+                class="ai-sub-btn"
+                [class.ai-sub-btn--active]="activeAction() === 'grammar'"
+                (click)="runAction('grammar')"
+              >
+                Fix grammar
+              </button>
+              <button
+                type="button"
+                class="ai-sub-btn"
+                [class.ai-sub-btn--active]="activeAction() === 'summarize'"
+                (click)="runAction('summarize')"
+              >
+                Summarize
+              </button>
+              @for (lang of languageOptions; track lang) {
+                <button
+                  type="button"
+                  class="ai-sub-btn"
+                  [class.ai-sub-btn--active]="activeAction() === 'translate' && selectedLanguage() === lang"
+                  (click)="runTranslate(lang)"
+                >
+                  {{ lang }}
+                </button>
+              }
+            </div>
+          }
+
+          @if (shortcutsService.customPrompts().length > 0) {
+            <div class="ai-rail-divider"></div>
+            <div class="ai-rail-label">Saved Prompts</div>
+            @for (prompt of shortcutsService.customPrompts(); track prompt.id) {
+              <button
+                type="button"
+                class="ai-rail-btn"
+                [class.ai-rail-btn--active]="activeCustomPromptId() === prompt.id"
+                (click)="runCustomPrompt(prompt)"
+                [title]="prompt.instruction"
+              >
+                <span class="ai-rail-btn-inner">
+                  <mat-icon fontSet="material-symbols-rounded">bookmark</mat-icon>
+                  <span>{{ prompt.title }}</span>
+                </span>
+              </button>
+            }
+          }
+
+          <div class="ai-rail-divider"></div>
+          <button type="button" class="ai-create-prompt-btn" (click)="openCreatePrompt.emit()">
+            <mat-icon fontSet="material-symbols-rounded" style="font-size: 16px; width: 16px; height: 16px;">add</mat-icon>
+            <span>Create Prompt</span>
+          </button>
+        </div>
+
+        <!-- Right Multi-Variant Diff Pane -->
+        <div class="ai-pop-results">
+          @if (errorMessage()) {
+            <div class="ai-error-box">{{ errorMessage() }}</div>
+          }
+
+          @if (isLoading()) {
+            <div class="ai-state-box">
+              <mat-spinner [diameter]="26" strokeWidth="3"></mat-spinner>
+              <span>Drafting {{ activeActionLabel() }} options…</span>
+            </div>
+          } @else if (variants().length > 0) {
+            <div class="ai-results-scroll custom-scrollbar">
+              @for (v of variants(); track v.id; let idx = $index) {
+                <div
+                  class="ai-variant"
+                  [class.ai-variant--selected]="selectedVariantIndex() === idx"
+                  (click)="selectedVariantIndex.set(idx)"
+                >
+                  <div class="ai-variant-prose">
+                    @for (tok of v.tokens; track $index) {
+                      @if (showDiffHighlights() && tok.type === 'added') {
+                        <span class="ai-diff-changed">{{ tok.text }}</span>
+                      } @else {
+                        <span>{{ tok.text }}</span>
+                      }
+                    }
+                  </div>
+                  <div class="ai-variant-actions">
+                    <span>Option {{ idx + 1 }}</span>
+                    <div class="ai-variant-btns">
+                      <button
+                        type="button"
+                        class="ai-inline-action"
+                        (click)="copyVariant(v.text, $event)"
+                      >
+                        {{ copiedVariantText() === v.text ? 'Copied' : 'Copy' }}
+                      </button>
+                      <button
+                        type="button"
+                        class="ai-inline-action ai-inline-action--accent"
+                        (click)="applyVariant(v.text, $event)"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              }
+            </div>
+          } @else if (!errorMessage()) {
+            <div class="ai-state-box">
+              <mat-icon fontSet="material-symbols-rounded" style="font-size: 28px; width: 28px; height: 28px; opacity: 0.6;">auto_awesome</mat-icon>
+              <span>Pick an action on the left to generate rewrite options with word-level diffs.</span>
+            </div>
           }
         </div>
-      }
+      </div>
 
-      @if (currentOutput()) {
-        <div class="ai-bubble-footer">
-          <button mat-button type="button" (click)="copyToClipboard()">
-            {{ copied() ? 'Copied!' : 'Copy' }}
+      <div class="ai-pop-footer">
+        <div class="ai-footer-group">
+          <button mat-button type="button" (click)="close.emit()">
+            <mat-icon fontSet="material-symbols-rounded">delete_outline</mat-icon>
+            <span>Discard</span>
           </button>
+          <button mat-button type="button" (click)="showDiffHighlights.set(!showDiffHighlights())">
+            <mat-icon fontSet="material-symbols-rounded">difference</mat-icon>
+            <span>{{ showDiffHighlights() ? 'Hide Diffs' : 'Show Diffs' }}</span>
+          </button>
+          @if (lastUsage(); as u) {
+            <span class="ai-footer-usage eloqui-mono eloqui-tabular" [title]="usageTooltip(u)">
+              · {{ usageTracker.formatCompactUsage(u) }}
+            </span>
+          }
+        </div>
 
-          <div style="display: flex; align-items: center; gap: 6px;">
-            <button matButton="tonal" type="button" (click)="insertBelow()">
+        <div class="ai-footer-group">
+          @if (selectedVariant()) {
+            <button matButton="tonal" type="button" (click)="insertSelectedBelow()">
               Insert Below
             </button>
-            <button mat-flat-button color="primary" type="button" (click)="applyReplacement()">
-              Apply
-            </button>
-          </div>
+          }
+          <button mat-flat-button color="primary" type="button" (click)="regenerate()" [disabled]="isLoading()">
+            <mat-icon fontSet="material-symbols-rounded">refresh</mat-icon>
+            <span>Regenerate</span>
+          </button>
         </div>
-      }
+      </div>
     </div>
   `
 })
-export class EditorAiBubbleComponent implements AfterViewInit, OnDestroy {
+export class EditorAiBubbleComponent implements OnInit, AfterViewInit, OnDestroy {
   aiService = inject(AiService);
   blockService = inject(BlockService);
   modelService = inject(ModelService);
+  shortcutsService = inject(ShortcutsService);
+  usageTracker = inject(UsageTrackerService);
 
   @ViewChild('bubbleRoot') bubbleRootEl?: ElementRef<HTMLDivElement>;
 
@@ -319,6 +689,98 @@ export class EditorAiBubbleComponent implements AfterViewInit, OnDestroy {
   contextAfter = input<string>('');
   top = input<number>(100);
   left = input<number>(100);
+
+  close = output<void>();
+  applyText = output<string>();
+  insertBelowText = output<string>();
+  openCreatePrompt = output<void>();
+
+  readonly toneOptions = TONE_OPTIONS;
+  readonly languageOptions = LANGUAGE_OPTIONS;
+
+  activeAction = signal<RewriteActionId>('improve');
+  activeCustomPromptId = signal<string | null>(null);
+  activeCustomPrompt = signal<CustomPrompt | null>(null);
+  selectedTone = signal<string>('Confident');
+  selectedLanguage = signal<string>('Spanish');
+
+  showToneMenu = signal(false);
+  showMoreMenu = signal(false);
+  showDiffHighlights = signal(true);
+
+  isLoading = signal(false);
+  errorMessage = signal('');
+  variants = signal<VariantCard[]>([]);
+  selectedVariantIndex = signal(0);
+  copiedVariantText = signal<string | null>(null);
+  lastUsage = signal<ModelUsageSnapshot | null>(null);
+
+  usageTooltip(u: ModelUsageSnapshot): string {
+    const parts = [
+      u.modelName || u.modelId,
+      `${u.promptTokens} in / ${u.completionTokens} out`,
+      u.reasoningTokens > 0 ? `${u.reasoningTokens} thinking` : ''
+    ].filter(Boolean);
+    return parts.join(' · ');
+  }
+
+  readonly selectedWordCount = computed(() => {
+    const t = this.text().trim();
+    return t ? t.split(/\s+/).filter(Boolean).length : 0;
+  });
+
+  readonly selectedVariant = computed(() => {
+    const list = this.variants();
+    return list[this.selectedVariantIndex()] || list[0] || null;
+  });
+
+  readonly activeModelId = computed(() => this.modelService.taskRoles().paraphraseModelId);
+
+  readonly activeActionLabel = computed(() => {
+    const custom = this.activeCustomPrompt();
+    if (this.activeAction() === 'custom' && custom) return custom.title;
+    if (this.activeAction() === 'tone') return `${this.selectedTone()} tone`;
+    if (this.activeAction() === 'translate') return `${this.selectedLanguage()} translation`;
+    const map: Record<RewriteActionId, string> = {
+      improve: 'improved',
+      humanize: 'humanized',
+      shorter: 'shorter',
+      longer: 'expanded',
+      simplify: 'simplified',
+      grammar: 'corrected',
+      summarize: 'summary',
+      tone: 'tone',
+      translate: 'translated',
+      custom: 'custom'
+    };
+    return map[this.activeAction()] || 'rewrite';
+  });
+
+  readonly adjustedLeft = computed(() => {
+    const l = this.left();
+    const width = 650;
+    if (typeof window !== 'undefined') {
+      const sw = window.innerWidth;
+      if (l + width > sw - 16) return Math.max(12, sw - width - 16);
+    }
+    return Math.max(12, l);
+  });
+
+  readonly adjustedTop = computed(() => {
+    const t = this.top();
+    const estHeight = 460;
+    if (typeof window !== 'undefined') {
+      const sh = window.innerHeight;
+      if (t + estHeight > sh - 16) return Math.max(16, sh - estHeight - 16);
+    }
+    return Math.max(16, t);
+  });
+
+  ngOnInit() {
+    if (this.effectiveTargetText().length > 0) {
+      void this.runAction('improve');
+    }
+  }
 
   ngAfterViewInit() {
     if (typeof document !== 'undefined' && this.bubbleRootEl?.nativeElement) {
@@ -335,194 +797,142 @@ export class EditorAiBubbleComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  close = output<void>();
-  applyText = output<string>();
-  insertBelowText = output<string>();
-
-  activeTab = signal<AssistTab>('grammar');
-  isLoading = signal<boolean>(false);
-  copied = signal<boolean>(false);
-  errorMessage = signal<string>('');
-
-  grammarResult = signal<string>('');
-  grammarSuggestions = signal<Suggestion[]>([]);
-  styleResult = signal<string>('');
-  styleExplanation = signal<string>('');
-  generateResult = signal<string>('');
-
-  selectedPreset = signal<StylePreset>('vivid');
-  promptInput = '';
-
-  readonly assistTabs: UiSegmentedTab[] = [
-    { id: 'grammar', label: 'Grammar' },
-    { id: 'style', label: 'Style' },
-    { id: 'prompt', label: 'Generate' }
-  ];
-
-  stylePresets = [
-    { id: 'vivid' as StylePreset, label: 'Vivid' },
-    { id: 'concise' as StylePreset, label: 'Concise' },
-    { id: 'dramatic' as StylePreset, label: 'Dramatic' },
-    { id: 'poetic' as StylePreset, label: 'Poetic' },
-    { id: 'academic' as StylePreset, label: 'Academic' },
-    { id: 'dialogue' as StylePreset, label: 'Dialogue' }
-  ];
-
-  quickPrompts = [
-    'Continue with suspense',
-    'Add sensory imagery',
-    'Show internal conflict',
-    'Tighten pacing',
-    'Expand dialogue'
-  ];
-
-  selectedWordCount = computed(() => {
-    const t = this.text().trim();
-    return t ? t.split(/\s+/).filter(Boolean).length : 0;
-  });
-
-  adjustedLeft = computed(() => {
-    const l = this.left();
-    const maxWidth = 400;
-    if (typeof window !== 'undefined') {
-      const screenWidth = window.innerWidth;
-      if (l + maxWidth > screenWidth - 20) {
-        return Math.max(10, screenWidth - maxWidth - 20);
-      }
-    }
-    return Math.max(10, l);
-  });
-
-  currentOutput = computed(() => {
-    const tab = this.activeTab();
-    if (tab === 'grammar') return this.grammarResult();
-    if (tab === 'style') return this.styleResult();
-    return this.generateResult();
-  });
-
-  activeRoleModelId = computed(() => {
-    const roles = this.modelService.taskRoles();
-    const tab = this.activeTab();
-    if (tab === 'grammar') return roles.grammarModelId;
-    if (tab === 'style') return roles.paraphraseModelId;
-    return roles.draftingModelId;
-  });
-
-  onBubbleModelChange(newModelId: string) {
-    const tab = this.activeTab();
-    const key = tab === 'grammar' ? 'grammarModelId' : tab === 'style' ? 'paraphraseModelId' : 'draftingModelId';
-    this.modelService.setTaskRole(key, newModelId);
+  private effectiveTargetText(): string {
+    const selected = this.text().trim();
+    if (selected) return selected;
+    return this.blockService.activeChapterContent().replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1200);
   }
 
-  setAssistTab(tab: string) {
-    if (tab === 'grammar' || tab === 'style' || tab === 'prompt') {
-      this.activeTab.set(tab);
-      this.errorMessage.set('');
+  onModelChange(newModelId: string) {
+    this.modelService.setTaskRole('paraphraseModelId', newModelId);
+    if (this.variants().length > 0) {
+      void this.regenerate();
     }
   }
 
-  async runGrammarCheck() {
-    const target = (this.text() || this.blockService.activeChapterContent().replace(/<[^>]*>/g, ' ')).trim().slice(0, 1000);
+  toggleToneMenu() {
+    this.showToneMenu.update(v => !v);
+  }
+
+  async runAction(action: RewriteActionId) {
+    this.activeAction.set(action);
+    this.activeCustomPromptId.set(null);
+    this.activeCustomPrompt.set(null);
+    await this.executeRewrite({ action, count: action === 'summarize' ? 2 : 4 });
+  }
+
+  async runTone(tone: string) {
+    this.selectedTone.set(tone);
+    this.activeAction.set('tone');
+    this.activeCustomPromptId.set(null);
+    this.activeCustomPrompt.set(null);
+    await this.executeRewrite({ action: 'tone', tone, count: 4 });
+  }
+
+  async runTranslate(language: string) {
+    this.selectedLanguage.set(language);
+    this.activeAction.set('translate');
+    this.activeCustomPromptId.set(null);
+    this.activeCustomPrompt.set(null);
+    await this.executeRewrite({ action: 'translate', targetLanguage: language, count: 3 });
+  }
+
+  async runCustomPrompt(prompt: CustomPrompt) {
+    this.activeAction.set('custom');
+    this.activeCustomPromptId.set(prompt.id);
+    this.activeCustomPrompt.set(prompt);
+    await this.executeRewrite({
+      action: 'custom',
+      customInstruction: prompt.instruction,
+      count: prompt.outputMode === 'single' ? 1 : 4
+    });
+  }
+
+  async regenerate() {
+    const action = this.activeAction();
+    const custom = this.activeCustomPrompt();
+    if (action === 'custom' && custom) {
+      await this.runCustomPrompt(custom);
+    } else if (action === 'tone') {
+      await this.runTone(this.selectedTone());
+    } else if (action === 'translate') {
+      await this.runTranslate(this.selectedLanguage());
+    } else {
+      await this.runAction(action);
+    }
+  }
+
+  private async executeRewrite(opts: {
+    action: string;
+    tone?: string;
+    targetLanguage?: string;
+    customInstruction?: string;
+    count: number;
+  }) {
+    const target = this.effectiveTargetText();
     if (!target) {
-      this.errorMessage.set('Select text or write a passage first.');
+      this.errorMessage.set('Select a passage or write a few sentences first.');
       return;
     }
+
     this.errorMessage.set('');
     this.isLoading.set(true);
     try {
-      const res = await this.aiService.contentAssist({
-        action: 'grammar',
+      const res = await this.aiService.generateRewriteVariants({
+        action: opts.action,
         text: target,
+        tone: opts.tone,
+        targetLanguage: opts.targetLanguage,
+        customInstruction: opts.customInstruction,
+        count: opts.count,
         contextBefore: this.contextBefore(),
         contextAfter: this.contextAfter(),
         documentTitle: this.blockService.currentDoc()?.title,
         isUncensored: this.blockService.isUncensored()
       });
+
       if (!res.ok) {
-        this.errorMessage.set(res.error || 'Grammar check failed.');
+        this.variants.set([]);
+        this.errorMessage.set(res.error || 'Could not generate rewrite options.');
         return;
       }
-      this.grammarResult.set(res.correctedText || '');
-      this.grammarSuggestions.set(res.suggestions || []);
+
+      const cards: VariantCard[] = res.variants.map((text, idx) => ({
+        id: `${Date.now()}-${idx}`,
+        text,
+        tokens: opts.action === 'translate'
+          ? [{ text, type: 'same' }]
+          : computeInlineChangedDiff(target, text)
+      }));
+      this.variants.set(cards);
+      this.selectedVariantIndex.set(0);
+      this.lastUsage.set(res.usage || null);
     } finally {
       this.isLoading.set(false);
     }
   }
 
-  async runStylePolish() {
-    const target = (this.text() || this.blockService.activeChapterContent().replace(/<[^>]*>/g, ' ')).trim().slice(0, 1000);
-    if (!target) {
-      this.errorMessage.set('Select text or write a passage first.');
-      return;
-    }
-    this.errorMessage.set('');
-    this.isLoading.set(true);
-    try {
-      const res = await this.aiService.contentAssist({
-        action: 'style',
-        text: target,
-        stylePreset: this.selectedPreset(),
-        contextBefore: this.contextBefore(),
-        contextAfter: this.contextAfter(),
-        documentTitle: this.blockService.currentDoc()?.title,
-        isUncensored: this.blockService.isUncensored()
-      });
-      if (!res.ok) {
-        this.errorMessage.set(res.error || 'Style polish failed.');
-        return;
-      }
-      this.styleResult.set(res.styledText || '');
-      this.styleExplanation.set(res.explanation || '');
-    } finally {
-      this.isLoading.set(false);
-    }
+  applyVariant(text: string, event?: Event) {
+    event?.stopPropagation();
+    this.applyText.emit(text);
+    this.close.emit();
   }
 
-  async runGenerate() {
-    this.errorMessage.set('');
-    this.isLoading.set(true);
-    try {
-      const res = await this.aiService.contentAssist({
-        action: 'generate',
-        text: this.text(),
-        prompt: this.promptInput || 'Continue the scene with compelling narrative momentum',
-        contextBefore: this.contextBefore() || this.text(),
-        contextAfter: this.contextAfter(),
-        documentTitle: this.blockService.currentDoc()?.title,
-        isUncensored: this.blockService.isUncensored()
-      });
-      if (!res.ok) {
-        this.errorMessage.set(res.error || 'Prose generation failed.');
-        return;
-      }
-      this.generateResult.set(res.generatedText || '');
-    } finally {
-      this.isLoading.set(false);
-    }
+  insertSelectedBelow() {
+    const selected = this.selectedVariant();
+    if (!selected) return;
+    this.insertBelowText.emit(selected.text);
+    this.close.emit();
   }
 
-  applyReplacement() {
-    const output = this.currentOutput();
-    if (output) {
-      this.applyText.emit(output);
-      this.close.emit();
-    }
-  }
-
-  insertBelow() {
-    const output = this.currentOutput();
-    if (output) {
-      this.insertBelowText.emit(output);
-      this.close.emit();
-    }
-  }
-
-  copyToClipboard() {
-    const output = this.currentOutput();
-    if (output && typeof navigator !== 'undefined') {
-      navigator.clipboard.writeText(output);
-      this.copied.set(true);
-      setTimeout(() => this.copied.set(false), 2000);
+  async copyVariant(text: string, event?: Event) {
+    event?.stopPropagation();
+    const ok = await copyTextSafely(text);
+    if (ok) {
+      this.copiedVariantText.set(text);
+      setTimeout(() => {
+        if (this.copiedVariantText() === text) this.copiedVariantText.set(null);
+      }, 1800);
     }
   }
 }

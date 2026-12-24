@@ -328,6 +328,24 @@ import {
     .fp-preset-link:hover {
       color: var(--ds-accent-text);
     }
+    @media (max-width: 640px) {
+      .fp-preset-links {
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .fp-preset-link {
+        min-height: 40px;
+        padding: 6px 10px;
+        font-size: 0.78125rem;
+      }
+      .fp-card-head {
+        flex-wrap: wrap;
+      }
+      .fp-btn-group {
+        width: 100%;
+        flex-wrap: wrap;
+      }
+    }
     .fp-sandbox-head {
       display: flex;
       flex-wrap: wrap;

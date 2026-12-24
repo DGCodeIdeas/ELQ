@@ -1,3 +1,5 @@
+import type { ModelUsageSnapshot } from './usage-tracker.service';
+
 export interface DocumentTypeDefinition {
   id: string;
   name: string;
@@ -44,6 +46,8 @@ export interface ParaphraseResponse {
   documentType: string;
   style: string;
   alternatives: ParaphraseAlternative[];
+  modelUsed?: string;
+  usage?: ModelUsageSnapshot;
 }
 
 export const DOCUMENT_TYPES: DocumentTypeDefinition[] = [

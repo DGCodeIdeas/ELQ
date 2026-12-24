@@ -27,7 +27,8 @@ export type ToolsSheetModalId =
   | 'font'
   | 'offline'
   | 'history'
-  | 'design-system';
+  | 'design-system'
+  | 'shortcuts';
 
 @Component({
   selector: 'app-tools-bottom-sheet',
@@ -497,6 +498,20 @@ export type ToolsSheetModalId =
                   <span class="m3-sheet-action-label">Material 3 Theme & Tokens</span>
                 </span>
                 <span class="m3-sheet-action-meta">⇧⌘Y</span>
+              </button>
+
+              <button
+                type="button"
+                (click)="triggerModal('shortcuts')"
+                class="ds-focus-ring m3-sheet-action-btn"
+              >
+                <span class="m3-sheet-action-left">
+                  <span class="m3-sheet-action-icon">
+                    <mat-icon fontSet="material-symbols-rounded">bolt</mat-icon>
+                  </span>
+                  <span class="m3-sheet-action-label">Shortcuts & AI Prompts</span>
+                </span>
+                <span class="m3-sheet-action-meta">Unlimited</span>
               </button>
 
               <button

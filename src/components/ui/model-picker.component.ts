@@ -2,7 +2,8 @@ import { Component, ChangeDetectionStrategy, inject, input, output, signal, comp
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
-import { ModelService } from '../../services/model.service';
+import { ModelService, CuratedModel, CustomModel } from '../../services/model.service';
+import { UsageTrackerService, formatTokenCount, formatCostUsd } from '../../services/usage-tracker.service';
 
 @Component({
   selector: 'app-ui-model-picker',
@@ -54,7 +55,22 @@ import { ModelService } from '../../services/model.service';
     }
     .mp-wrap--compact .mp-select {
       font-size: 0.71875rem;
-      max-width: 165px;
+      max-width: 160px;
+    }
+    .mp-rate-readout {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding-left: 6px;
+      border-left: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.1));
+      font-size: 0.6875rem;
+      line-height: 1;
+      color: var(--ds-text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .mp-rate-readout--free {
+      color: var(--ds-success-text);
     }
     .mp-any-btn {
       display: inline-flex;
@@ -165,6 +181,15 @@ import { ModelService } from '../../services/model.service';
       font-weight: 600;
       cursor: pointer;
     }
+    .mp-arena-warn {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 4px;
+      font-size: 0.6875rem;
+      line-height: 1.3;
+      color: var(--ds-warning-text);
+    }
     @media (max-width: 640px) {
       .mp-wrap {
         min-height: 44px;
@@ -175,11 +200,23 @@ import { ModelService } from '../../services/model.service';
         font-size: 16px;
         max-width: 100%;
         flex: 1 1 auto;
-        min-height: 36px;
+        min-height: 40px;
       }
       .mp-any-btn {
-        min-height: 36px;
-        padding: 0 10px;
+        min-height: 40px;
+        padding: 0 12px;
+      }
+      .mp-popover {
+        left: 12px !important;
+        right: 12px !important;
+        width: auto;
+        max-width: none;
+        padding: 16px;
+        padding-bottom: max(16px, env(safe-area-inset-bottom));
+      }
+      .mp-pop-close {
+        min-width: 44px;
+        min-height: 44px;
       }
       .mp-field {
         font-size: 16px;
@@ -203,29 +240,29 @@ import { ModelService } from '../../services/model.service';
         (ngModelChange)="onSelectChange($event)"
         class="mp-select"
         [attr.aria-label]="ariaLabel()"
-        title="Choose any AI model (Free, Paid, Custom, or Any Model ID)"
+        title="Choose an AI model (Free No Key, Live Free, Live Paid BYOK, or Custom)"
       >
         @if (!isKnownModelId()) {
-          <option [value]="modelId()">{{ modelId() }} (Custom ID)</option>
+          <option [value]="modelId()">{{ modelId() }} · {{ activeRateSummary().shortLabel }}</option>
         }
         @for (group of freeGroupedOptions(); track group.key) {
           <optgroup [label]="'Free · ' + group.label">
             @for (m of group.items; track m.id) {
-              <option [value]="m.id">{{ m.name }} · {{ modelService.groupingMode() === 'creator' ? m.apiHostLabel : m.creator }}</option>
+              <option [value]="m.id">{{ m.name }} · {{ modelService.groupingMode() === 'creator' ? m.apiHostLabel : m.creator }} · {{ optionRateShort(m) }}</option>
             }
           </optgroup>
         }
         @for (group of paidGroupedOptions(); track group.key) {
-          <optgroup [label]="'BYOK · ' + group.label">
+          <optgroup [label]="'Live Paid BYOK · ' + group.label">
             @for (m of group.items; track m.id) {
-              <option [value]="m.id">{{ m.name }} · {{ modelService.groupingMode() === 'creator' ? m.apiHostLabel : m.creator }}</option>
+              <option [value]="m.id">{{ m.name }} · {{ modelService.groupingMode() === 'creator' ? m.apiHostLabel : m.creator }} · {{ optionRateShort(m) }}</option>
             }
           </optgroup>
         }
         @if (modelService.customModels().length > 0) {
-          <optgroup label="Custom & Local">
+          <optgroup label="Local &amp; Custom">
             @for (cm of modelService.customModels(); track cm.id) {
-              <option [value]="cm.id">{{ cm.name }}</option>
+              <option [value]="cm.id">{{ cm.name }} · {{ customRateShort(cm) }}</option>
             }
           </optgroup>
         }
@@ -233,6 +270,14 @@ import { ModelService } from '../../services/model.service';
           <option value="__add_any_model__">+ Enter Any Model ID...</option>
         }
       </select>
+
+      <span
+        class="mp-rate-readout eloqui-mono eloqui-tabular"
+        [class.mp-rate-readout--free]="activeRateSummary().isFree"
+        [title]="activeTelemetryTooltip()"
+      >
+        {{ activeInlineTelemetry() }}
+      </span>
 
       @if (showCustomToggle()) {
         <button
@@ -250,6 +295,13 @@ import { ModelService } from '../../services/model.service';
       }
     </div>
 
+    @if (isArenaAutoSelected()) {
+      <div class="mp-arena-warn" role="note">
+        <mat-icon fontSet="material-symbols-rounded" style="font-size:13px;width:13px;height:13px;flex-shrink:0;">warning</mat-icon>
+        <span>arena-auto is tuned for coding — consider a direct model for writing.</span>
+      </div>
+    }
+
     @if (showCustomPopover()) {
       <div
         class="mp-popover"
@@ -265,16 +317,15 @@ import { ModelService } from '../../services/model.service';
         </div>
 
         <select [(ngModel)]="customProvider" class="mp-field" aria-label="Model provider">
-          <option value="auto">Auto / Direct ID (Gemini or org/model)</option>
-          <option value="gemini">Google AI Studio (Gemini ID)</option>
-          <option value="arena">Arena AI · Paid BYOK (arena:...)</option>
+          <option value="auto">Auto / Direct ID (org/model)</option>
           <option value="openrouter">OpenRouter (any org/model)</option>
           <option value="groq">Groq Cloud (groq:...)</option>
-          <option value="huggingface">Hugging Face Router (hf:...)</option>
+          <option value="cerebras">Cerebras Cloud (cerebras:...)</option>
           <option value="mistral">Mistral La Plateforme (mistral-api:...)</option>
           <option value="cohere">Cohere Trial (cohere:...)</option>
-          <option value="cerebras">Cerebras Cloud (cerebras:...)</option>
+          <option value="huggingface">Hugging Face Router (hf:...)</option>
           <option value="together">Together AI (together:...)</option>
+          <option value="arena">Arena AI · Paid BYOK (arena:...)</option>
           <option value="pollinations">Pollinations (pollinations-...)</option>
         </select>
 
@@ -308,11 +359,12 @@ import { ModelService } from '../../services/model.service';
 })
 export class ModelPickerComponent {
   modelService = inject(ModelService);
+  usageTracker = inject(UsageTrackerService);
   private elRef = inject(ElementRef<HTMLElement>);
 
   @ViewChild('selectEl') selectEl?: ElementRef<HTMLSelectElement>;
 
-  modelId = input<string>('gemini-4-hydrogen');
+  modelId = input<string>('pollinations-openai-fast');
   label = input<string>('Model');
   ariaLabel = input<string>('Select AI Model');
   compact = input<boolean>(false);
@@ -352,11 +404,90 @@ export class ModelPickerComponent {
     );
   });
 
+  readonly isArenaAutoSelected = computed(() => {
+    const id = (this.modelId() || '').trim().toLowerCase();
+    return id === 'arena:arena-auto' || id === 'arena-auto';
+  });
+
+  readonly activeRateSummary = computed(() => {
+    const id = (this.modelId() || '').trim();
+    const curated = this.freeTextModels().find(m => m.id === id) || this.paidTextModels().find(m => m.id === id);
+    if (curated) {
+      return this.usageTracker.getRateSummary({
+        modelId: curated.id,
+        tier: curated.tier,
+        pricingPromptPer1M: curated.pricingPromptPer1M,
+        pricingCompletionPer1M: curated.pricingCompletionPer1M
+      });
+    }
+    const custom = this.modelService.customModels().find(cm => cm.id === id);
+    if (custom) {
+      return this.usageTracker.getRateSummary({
+        modelId: custom.id,
+        endpointUrl: custom.endpointUrl,
+        providerType: custom.providerType
+      });
+    }
+    return this.usageTracker.getRateSummary({ modelId: id });
+  });
+
+  readonly activeUsageAgg = computed(() =>
+    this.usageTracker.getUsageForModel(this.modelId())
+  );
+
+  readonly activeInlineTelemetry = computed(() => {
+    const rate = this.activeRateSummary();
+    const agg = this.activeUsageAgg();
+    if (!agg || agg.calls === 0) {
+      return rate.shortLabel;
+    }
+    const tokStr = `${formatTokenCount(agg.totalTokens)} tok`;
+    const costStr = rate.isFree
+      ? '$0.00'
+      : agg.totalCostUsd > 0
+        ? formatCostUsd(agg.totalCostUsd)
+        : rate.shortLabel;
+    return this.compact()
+      ? `${tokStr} · ${costStr}`
+      : `${rate.shortLabel} · ${tokStr} · ${costStr}`;
+  });
+
+  readonly activeTelemetryTooltip = computed(() => {
+    const rate = this.activeRateSummary();
+    const agg = this.activeUsageAgg();
+    if (!agg || agg.calls === 0) {
+      return `Pricing rate: ${rate.label}`;
+    }
+    const thinkPart = agg.reasoningTokens > 0 ? `, ${formatTokenCount(agg.reasoningTokens)} thinking` : '';
+    const costPart = rate.isFree
+      ? '$0.00 (Free)'
+      : agg.totalCostUsd > 0
+        ? formatCostUsd(agg.totalCostUsd)
+        : 'Metered';
+    return `${rate.label} · ${agg.calls} call(s): ${formatTokenCount(agg.promptTokens)} in + ${formatTokenCount(agg.completionTokens)} out${thinkPart} · ${costPart}`;
+  });
+
+  optionRateShort(m: CuratedModel): string {
+    return this.usageTracker.getRateSummary({
+      modelId: m.id,
+      tier: m.tier,
+      pricingPromptPer1M: m.pricingPromptPer1M,
+      pricingCompletionPer1M: m.pricingCompletionPer1M
+    }).shortLabel;
+  }
+
+  customRateShort(cm: CustomModel): string {
+    return this.usageTracker.getRateSummary({
+      modelId: cm.id,
+      endpointUrl: cm.endpointUrl,
+      providerType: cm.providerType
+    }).shortLabel;
+  }
+
   placeholderForProvider(): string {
     switch (this.customProvider) {
-      case 'gemini': return 'e.g. gemini-4-hydrogen or gemini-helium';
-      case 'arena': return 'e.g. arena-auto or claude-opus-5.5';
-      case 'openrouter': return 'e.g. google/gemma-4-31b-it:free';
+      case 'arena': return 'e.g. claude-sonnet-4 or gpt-4o';
+      case 'openrouter': return 'e.g. nvidia/nemotron-3.5-lightning:free';
       case 'groq': return 'e.g. openai/gpt-oss-120b';
       case 'huggingface': return 'e.g. mistralai/Mistral-Small-24B-Instruct-2501';
       case 'mistral': return 'e.g. mistral-small-latest';
@@ -364,7 +495,7 @@ export class ModelPickerComponent {
       case 'cerebras': return 'e.g. gpt-oss-120b';
       case 'together': return 'e.g. meta-llama/Llama-3.3-70B-Instruct-Turbo-Free';
       case 'pollinations': return 'e.g. deepseek or openai-fast';
-      default: return 'e.g. gemini-4-hydrogen or arena:gpt-5';
+      default: return 'e.g. openai/gpt-oss-120b or arena:claude-sonnet-4';
     }
   }
 

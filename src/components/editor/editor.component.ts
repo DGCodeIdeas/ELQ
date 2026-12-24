@@ -25,6 +25,7 @@ import { FontService } from '../../services/font.service';
 import { OfflineService } from '../../services/offline.service';
 import { VaultContextService } from '../../services/vault-context.service';
 import { ModelService } from '../../services/model.service';
+import { UsageTrackerService } from '../../services/usage-tracker.service';
 import { ThemeService } from '../../services/theme.service';
 import {
   TypingAnalyticsService,
@@ -32,10 +33,33 @@ import {
   EditorThemePreset
 } from '../../services/typing-analytics.service';
 import { MarkdownCodecService, OutlineHeading } from '../../services/markdown-codec.service';
+import {
+  ProseAnalyzerService,
+  ProseAnalysisSummary,
+  ProseCategory,
+  ProseIssue,
+  ProsePackDefinition,
+  ProsePackId
+} from '../../services/prose-analyzer.service';
+import {
+  PREP_SUBGROUPS,
+  ProseGuideDetail,
+  ProseReferenceEntry,
+  ProseReferenceService,
+  REFERENCE_CATEGORIES
+} from '../../services/prose-reference.service';
+import { ReadabilityService, AudienceLevelId, ReadabilityMetrics, AudienceMatchResult } from '../../services/readability.service';
+import { ShortcutsService } from '../../services/shortcuts.service';
 import { ParaphraseModalComponent } from '../paraphrase/paraphrase-modal.component';
 import { EditorAiBubbleComponent } from './editor-ai-bubble.component';
 import { ModelPickerComponent } from '../ui';
 import { copyTextSafely } from '../../utils/clipboard.util';
+import {
+  ChapterSearchMatchSnippet,
+  ChapterSearchSummary,
+  replaceTextNodesInHtml,
+  searchAcrossChapters
+} from '../../utils/chapter-search.util';
 
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -62,6 +86,19 @@ interface ActiveMediaEditorState {
   alt?: string;
 }
 
+export interface ProseUnderlineRect {
+  key: string;
+  issueId: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  severity: 'critical' | 'suggestion';
+  occurrenceIndex: number;
+}
+
+export type ProseDrawerTab = 'suggestions' | 'readability' | 'rules' | 'reference';
+
 @Component({
   selector: 'app-editor',
   standalone: true,
@@ -86,6 +123,7 @@ interface ActiveMediaEditorState {
 export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
   blockService = inject(BlockService);
   aiService = inject(AiService);
+  usageTracker = inject(UsageTrackerService);
   authService = inject(AuthService);
   fontService = inject(FontService);
   offlineService = inject(OfflineService);
@@ -93,19 +131,27 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
   themeService = inject(ThemeService);
   typingAnalytics = inject(TypingAnalyticsService);
   markdownCodec = inject(MarkdownCodecService);
+  proseAnalyzer = inject(ProseAnalyzerService);
+  proseReference = inject(ProseReferenceService);
+  readabilityService = inject(ReadabilityService);
+  shortcutsService = inject(ShortcutsService);
   private vaultContext = inject(VaultContextService);
   sanitizer = inject(DomSanitizer);
   cdr = inject(ChangeDetectorRef);
 
   @ViewChild('wysiwymEl') wysiwymEl?: ElementRef<HTMLDivElement>;
+  @ViewChild('proseSurfaceWrap') proseSurfaceWrap?: ElementRef<HTMLDivElement>;
   @ViewChild('sourceEl') sourceEl?: ElementRef<HTMLTextAreaElement>;
   @ViewChild('splitPreviewEl') splitPreviewEl?: ElementRef<HTMLDivElement>;
+  @ViewChild('docSearchInput') docSearchInput?: ElementRef<HTMLInputElement>;
 
   @Output() focusModeChange = new EventEmitter<boolean>();
   @Output() requestExport = new EventEmitter<void>();
   @Output() requestFontPicker = new EventEmitter<void>();
   @Output() requestMetrics = new EventEmitter<void>();
+  @Output() requestShortcuts = new EventEmitter<'shortcuts' | 'prompts'>();
   @Output() mobileEditingChange = new EventEmitter<boolean>();
+  @Output() selectionTextChange = new EventEmitter<string>();
 
   // Core Content State (HTML truth + synced Markdown buffer)
   editorContent = signal<string>('');
@@ -120,6 +166,37 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
   isMobileEditing = signal<boolean>(false);
   keyboardInsetBottom = signal<number>(0);
   editorNotice = signal<string | null>(null);
+  editorRailPinned = signal<boolean>(this.loadEditorRailPinned());
+  showEditorFabMenu = signal<boolean>(false);
+
+  private loadEditorRailPinned(): boolean {
+    if (typeof localStorage === 'undefined') return false;
+    try {
+      return localStorage.getItem('eloqui_editor_rail_pinned') === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  toggleEditorRailPin() {
+    const next = !this.editorRailPinned();
+    this.editorRailPinned.set(next);
+    this.showEditorFabMenu.set(false);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('eloqui_editor_rail_pinned', String(next));
+      }
+    } catch {}
+    this.showNotice(next ? 'Editor toolbar pinned' : 'Editor toolbar moved to top-right button');
+  }
+
+  toggleEditorFabMenu() {
+    this.showEditorFabMenu.update(v => !v);
+  }
+
+  closeEditorFabMenu() {
+    this.showEditorFabMenu.set(false);
+  }
   showMobileMoreMenu = signal<boolean>(false);
 
   // Opera Mini Extreme Fallback State
@@ -160,6 +237,22 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
   findMatchCount = signal<number>(0);
   findActiveIndex = signal<number>(0);
 
+  showDocSearchModal = signal<boolean>(false);
+  docSearchQuery = signal<string>('');
+  docReplaceQuery = signal<string>('');
+  docSearchCaseSensitive = signal<boolean>(false);
+  docSearchWholeWord = signal<boolean>(false);
+  lastCrossChapterUndo = signal<{ label: string; snapshots: { chapterId: string; content: string }[] } | null>(null);
+  docSearchSummary = computed<ChapterSearchSummary>(() => {
+    if (!this.showDocSearchModal()) {
+      return { totalMatches: 0, matchedChapterCount: 0, groups: [] };
+    }
+    return searchAcrossChapters(this.blockService.chapters(), this.docSearchQuery(), {
+      caseSensitive: this.docSearchCaseSensitive(),
+      wholeWord: this.docSearchWholeWord()
+    });
+  });
+
   showExportInspector = signal<boolean>(false);
   exportFormat = signal<'markdown' | 'html' | 'pdf'>('markdown');
 
@@ -195,12 +288,114 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
   savedSelectedText = '';
   private savedRange: Range | null = null;
 
-  // Linguix Review State
+  // Prose Review State
   isScanning = signal(false);
-  scanResults = signal<Suggestion[]>([]);
-  linguixScore = signal<number | null>(null);
+  scanResults = signal<ProseIssue[]>([]);
+  proseSummary = signal<ProseAnalysisSummary | null>(null);
+  proseScore = signal<number | null>(null);
+  proseCategoryFilter = signal<'all' | ProseCategory>('all');
+  proseDrawerTab = signal<ProseDrawerTab>('suggestions');
   showReviewDrawer = signal(false);
   scanMessage = signal<string | null>(null);
+  lastReviewUndoHtml = signal<string | null>(null);
+  expandedIssueId = signal<string | null>(null);
+
+  // Reference Explorer State (Tier 2 Lazy Index + Tier 3 Shards)
+  refSearchQuery = signal('');
+  refCategoryFilter = signal<string>('all');
+  refPrepSubFilter = signal<'all' | 'Verbs' | 'Adjectives' | 'Nouns & Phrases'>('all');
+  expandedRefId = signal<string | null>(null);
+  refDetailMap = signal<Record<string, ProseGuideDetail | null>>({});
+  readonly referenceCategories = REFERENCE_CATEGORIES;
+  readonly prepSubGroups = PREP_SUBGROUPS;
+  readonly filteredReferenceEntries = computed<ProseReferenceEntry[]>(() => {
+    // Track index entries signal so list refreshes once lazy JSON loads
+    this.proseReference.entries();
+    return this.proseReference.search(
+      this.refSearchQuery(),
+      this.refCategoryFilter(),
+      60,
+      this.refPrepSubFilter()
+    );
+  });
+
+  readonly prosePackGroups: Array<{ id: 'accuracy' | 'prepositions' | 'style' | 'specialized'; label: string; packs: ProsePackDefinition[] }> = [
+    { id: 'accuracy', label: 'Core Accuracy', packs: this.proseAnalyzer.rulePacks.filter(p => p.group === 'accuracy') },
+    { id: 'prepositions', label: 'Prepositions & Collocations', packs: this.proseAnalyzer.rulePacks.filter(p => p.group === 'prepositions') },
+    { id: 'style', label: 'Clarity & Style', packs: this.proseAnalyzer.rulePacks.filter(p => p.group === 'style') },
+    { id: 'specialized', label: 'Specialized (Optional)', packs: this.proseAnalyzer.rulePacks.filter(p => p.group === 'specialized') }
+  ];
+
+  // Live Inline Underlines & Click-to-Fix Popover
+  underlineRects = signal<ProseUnderlineRect[]>([]);
+  activeUnderlineIssue = signal<{ issue: ProseIssue; occurrenceIndex: number; top: number; left: number } | null>(null);
+  private dismissedLiveRuleKeys = new Set<string>();
+  private liveProseTimer: any = null;
+  private underlineRafId: number | null = null;
+  private aiIssuesCache: ProseIssue[] = [];
+
+  // Readability Tab State (Consolidated from Metrics Modal)
+  readabilityScope = signal<'chapter' | 'document'>('chapter');
+  showReadabilitySentenceInspector = signal(false);
+  readonly audienceProfiles = this.readabilityService.profiles;
+  readonly selectedAudienceId = this.readabilityService.selectedAudienceId;
+  readonly currentAudienceProfile = this.readabilityService.currentAudienceProfile;
+
+  readonly readabilityMetrics = computed<ReadabilityMetrics>(() => {
+    return this.readabilityScope() === 'chapter'
+      ? this.blockService.activeChapterReadability()
+      : this.blockService.fullDocumentReadability();
+  });
+
+  readonly readabilityAudienceMatch = computed<AudienceMatchResult>(() => {
+    return this.readabilityService.evaluateAudienceMatch(
+      this.readabilityMetrics(),
+      this.currentAudienceProfile()
+    );
+  });
+
+  readonly sentenceDistribution = computed(() => {
+    const m = this.readabilityMetrics();
+    const total = m.sentenceCount || 1;
+    return {
+      shortPct: Math.max(0, Math.min(100, Math.round((m.shortSentencesCount / total) * 100))),
+      mediumPct: Math.max(0, Math.min(100, Math.round((m.mediumSentencesCount / total) * 100))),
+      longPct: Math.max(0, Math.min(100, Math.round((m.longSentencesCount / total) * 100)))
+    };
+  });
+
+  // Custom Dictionary & Ignored Rules Manager State
+  dictWordInput = signal('');
+  dictSearchQuery = signal('');
+  readonly filteredDictionaryWords = computed(() => {
+    const q = this.dictSearchQuery().trim().toLowerCase();
+    const words = this.proseAnalyzer.customDictionary();
+    if (!q) return words;
+    return words.filter(w => w.includes(q));
+  });
+
+  readonly proseCategories: Array<{ id: 'all' | ProseCategory; label: string }> = [
+    { id: 'all', label: 'All' },
+    { id: 'spelling', label: 'Spelling' },
+    { id: 'homophone', label: 'Word choice' },
+    { id: 'preposition', label: 'Prepositions' },
+    { id: 'agreement', label: 'Agreement' },
+    { id: 'punctuation', label: 'Punct.' },
+    { id: 'compounding', label: 'Compounding' },
+    { id: 'casing', label: 'Casing' },
+    { id: 'redundancy', label: 'Redundancy' },
+    { id: 'clarity', label: 'Clarity' },
+    { id: 'style', label: 'Style' },
+    { id: 'tone', label: 'Tone' },
+    { id: 'grammar', label: 'Grammar' }
+  ];
+
+  readonly filteredScanResults = computed(() => {
+    const filter = this.proseCategoryFilter();
+    const list = this.scanResults();
+    if (filter === 'all') return list;
+    return list.filter(item => item.category === filter);
+  });
 
   // Filtered/Unfiltered Redaction Preview
   showRedactedPreview = signal(false);
@@ -300,6 +495,10 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
   private customStyleEl: HTMLStyleElement | null = null;
 
   constructor() {
+    effect(() => {
+      this.selectionTextChange.emit(this.selectedText());
+    });
+
     // Full reset on vault session epoch change
     effect(() => {
       const epoch = this.vaultContext.sessionEpoch();
@@ -356,6 +555,9 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
         }
 
         this.applyHtmlToDom(processed, chapterChanged);
+        if (chapterChanged) {
+          this.scheduleLiveProseScan(320);
+        }
         this.cdr.markForCheck();
       }
     });
@@ -374,7 +576,22 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
         setTimeout(() => {
           this.applyHtmlToDom(this.editorContent(), false);
           this.updateFocusParagraphHighlight();
+          this.scheduleLiveProseScan(120);
         }, 0);
+      } else {
+        this.underlineRects.set([]);
+        this.activeUnderlineIssue.set(null);
+      }
+    });
+
+    // React to inline underline toggle changes
+    effect(() => {
+      const enabled = this.proseAnalyzer.inlineUnderlinesEnabled();
+      if (!enabled) {
+        this.underlineRects.set([]);
+        this.activeUnderlineIssue.set(null);
+      } else {
+        this.scheduleUnderlineRectRefresh();
       }
     });
   }
@@ -395,6 +612,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     this.scrollContainer = document.querySelector('.app-main-canvas');
     this.scrollContainer?.addEventListener('scroll', this.boundCanvasScroll, { passive: true });
     this.updateFocusParagraphHighlight();
+    this.scheduleLiveProseScan(320);
   }
 
   ngOnDestroy() {
@@ -402,6 +620,10 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.mdSyncTimer) clearTimeout(this.mdSyncTimer);
     if (this.noticeTimer) clearTimeout(this.noticeTimer);
     if (this.touchTimer) clearTimeout(this.touchTimer);
+    if (this.liveProseTimer) clearTimeout(this.liveProseTimer);
+    if (this.underlineRafId !== null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(this.underlineRafId);
+    }
     if (typeof document !== 'undefined') {
       document.removeEventListener('selectionchange', this.boundSelectionChange);
     }
@@ -417,6 +639,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
   onWindowResize() {
     this.updateViewportMetrics();
+    this.scheduleUnderlineRectRefresh();
   }
 
   private updateViewportMetrics() {
@@ -595,6 +818,14 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
 
+    // Handle typing shortcuts expansion on Space, Tab, or Enter
+    if ((e.key === ' ' || e.key === 'Tab' || e.key === 'Enter') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      if (this.tryExpandShortcutInWysiwym(e.key)) {
+        e.preventDefault();
+        return;
+      }
+    }
+
     // Handle block Markdown triggers on Space or Enter
     if (e.key === ' ' && this.tryConvertBlockShortcutOnSpace()) {
       e.preventDefault();
@@ -640,7 +871,9 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.typingAnalytics.typewriterMode() && !this.touchDragging) {
       this.scrollCaretToCenter();
     }
+    this.activeUnderlineIssue.set(null);
     this.scheduleChapterSave(html);
+    this.scheduleLiveProseScan(380);
   }
 
   onWysiwymClick(e: MouseEvent) {
@@ -774,6 +1007,14 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
       e.preventDefault();
       this.openFindBar();
       return;
+    }
+
+    // Typing shortcut expansion in Source textarea
+    if ((e.key === ' ' || e.key === 'Tab' || e.key === 'Enter') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      if (this.tryExpandShortcutInSource(ta, e.key)) {
+        e.preventDefault();
+        return;
+      }
     }
 
     // Tab indentation
@@ -1276,6 +1517,10 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private onCanvasScroll() {
+    if (this.activeUnderlineIssue()) {
+      this.activeUnderlineIssue.set(null);
+    }
+    this.scheduleUnderlineRectRefresh();
     // Update active Outline heading based on scroll position
     const root = this.wysiwymEl?.nativeElement;
     if (!root) return;
@@ -1794,17 +2039,21 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     const q = this.findQuery();
     if (!q) return;
     this.typingAnalytics.suppressSpeedBurst(600);
-    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(escaped, this.findCaseSensitive() ? '' : 'i');
+    const opts = { caseSensitive: this.findCaseSensitive(), wholeWord: false };
 
     if (this.typingAnalytics.editorViewMode() === 'source') {
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(escaped, this.findCaseSensitive() ? '' : 'i');
       const nextMd = this.markdownDraft().replace(re, this.replaceQuery());
       this.markdownDraft.set(nextMd);
       this.commitHtmlImmediate(this.markdownCodec.markdownToHtml(nextMd));
     } else {
-      const nextHtml = this.editorContent().replace(re, this.markdownCodec.escapeHtml(this.replaceQuery()));
-      this.commitHtmlImmediate(nextHtml);
-      this.applyHtmlToDom(nextHtml, false);
+      const res = replaceTextNodesInHtml(this.editorContent(), q, this.replaceQuery(), opts, true);
+      if (res.count > 0) {
+        this.commitHtmlImmediate(res.html);
+        this.applyHtmlToDom(res.html, false);
+        this.scheduleUnderlineRectRefresh();
+      }
     }
     this.refreshFindMatches();
   }
@@ -1813,34 +2062,173 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     const q = this.findQuery();
     if (!q) return;
     this.typingAnalytics.suppressSpeedBurst(700);
-    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(escaped, this.findCaseSensitive() ? 'g' : 'gi');
-    const count = this.findMatchCount();
+    const opts = { caseSensitive: this.findCaseSensitive(), wholeWord: false };
 
     if (this.typingAnalytics.editorViewMode() === 'source') {
-      const nextMd = this.markdownDraft().replace(re, this.replaceQuery());
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(escaped, this.findCaseSensitive() ? 'g' : 'gi');
+      let count = 0;
+      const nextMd = this.markdownDraft().replace(re, () => {
+        count++;
+        return this.replaceQuery();
+      });
       this.markdownDraft.set(nextMd);
       this.commitHtmlImmediate(this.markdownCodec.markdownToHtml(nextMd));
+      this.refreshFindMatches();
+      this.showNotice(`Replaced ${count} match${count === 1 ? '' : 'es'}.`);
     } else {
-      const nextHtml = this.replaceTextNodesOnly(this.editorContent(), re, this.replaceQuery());
-      this.commitHtmlImmediate(nextHtml);
-      this.applyHtmlToDom(nextHtml, false);
+      const res = replaceTextNodesInHtml(this.editorContent(), q, this.replaceQuery(), opts, false);
+      if (res.count > 0) {
+        this.commitHtmlImmediate(res.html);
+        this.applyHtmlToDom(res.html, false);
+        this.scheduleUnderlineRectRefresh();
+      }
+      this.refreshFindMatches();
+      this.showNotice(`Replaced ${res.count} match${res.count === 1 ? '' : 'es'}.`);
     }
-    this.refreshFindMatches();
-    this.showNotice(`Replaced ${count} match${count === 1 ? '' : 'es'}.`);
   }
 
-  private replaceTextNodesOnly(html: string, regex: RegExp, replacement: string): string {
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-    const nodes: Text[] = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
-    nodes.forEach(n => {
-      if (n.textContent && regex.test(n.textContent)) {
-        n.textContent = n.textContent.replace(regex, replacement);
+  // --- Cross-Chapter Search & Replace ---
+
+  openDocSearchModal(initialQuery?: string) {
+    const seed =
+      initialQuery !== undefined
+        ? initialQuery
+        : this.findQuery() || this.selectedText().trim().slice(0, 80);
+    if (seed) {
+      this.docSearchQuery.set(seed);
+    }
+    this.showEditorFabMenu.set(false);
+    this.showMobileMoreMenu.set(false);
+    this.showDocSearchModal.set(true);
+    setTimeout(() => {
+      const el = this.docSearchInput?.nativeElement;
+      if (el) {
+        el.focus();
+        el.select();
       }
+    }, 30);
+  }
+
+  closeDocSearchModal() {
+    this.showDocSearchModal.set(false);
+  }
+
+  toggleDocSearchCase() {
+    this.docSearchCaseSensitive.update(v => !v);
+  }
+
+  toggleDocSearchWholeWord() {
+    this.docSearchWholeWord.update(v => !v);
+  }
+
+  jumpToSearchSnippet(snippet: ChapterSearchMatchSnippet) {
+    const query = this.docSearchQuery();
+    const caseSensitive = this.docSearchCaseSensitive();
+    const needsSwitch = this.blockService.activeChapterId() !== snippet.chapterId;
+
+    this.showDocSearchModal.set(false);
+    if (needsSwitch) {
+      this.blockService.selectChapter(snippet.chapterId);
+    }
+
+    this.showFindBar.set(true);
+    this.findQuery.set(query);
+    this.findCaseSensitive.set(caseSensitive);
+
+    setTimeout(() => {
+      this.refreshFindMatches();
+      const total = this.findMatchCount();
+      if (total > 0) {
+        this.findActiveIndex.set(Math.min(snippet.matchIndexInChapter, total - 1));
+      }
+    }, needsSwitch ? 120 : 0);
+  }
+
+  replaceInSingleChapter(chapterId: string, chapterTitle: string) {
+    const query = this.docSearchQuery();
+    if (!query) return;
+    const chapter = this.blockService.chapters().find(c => c.id === chapterId);
+    if (!chapter) return;
+
+    const res = replaceTextNodesInHtml(
+      chapter.content || '',
+      query,
+      this.docReplaceQuery(),
+      {
+        caseSensitive: this.docSearchCaseSensitive(),
+        wholeWord: this.docSearchWholeWord()
+      },
+      false
+    );
+    if (res.count === 0) return;
+
+    this.typingAnalytics.suppressSpeedBurst(700);
+    this.lastCrossChapterUndo.set({
+      label: `Replaced ${res.count} match${res.count === 1 ? '' : 'es'} in ${chapterTitle}.`,
+      snapshots: [{ chapterId: chapter.id, content: chapter.content || '' }]
     });
-    return doc.body.innerHTML;
+    this.blockService.applyBatchChapterContentUpdates([{ chapterId: chapter.id, content: res.html }]);
+    this.syncActiveChapterAfterBatchReplace([{ chapterId: chapter.id, content: res.html }]);
+  }
+
+  replaceAcrossAllChapters() {
+    const query = this.docSearchQuery();
+    if (!query) return;
+    const opts = {
+      caseSensitive: this.docSearchCaseSensitive(),
+      wholeWord: this.docSearchWholeWord()
+    };
+    const replacement = this.docReplaceQuery();
+    const chapters = this.blockService.chapters();
+    const updates: { chapterId: string; content: string }[] = [];
+    const snapshots: { chapterId: string; content: string }[] = [];
+    let totalReplaced = 0;
+
+    for (const ch of chapters) {
+      const original = ch.content || '';
+      const res = replaceTextNodesInHtml(original, query, replacement, opts, false);
+      if (res.count > 0) {
+        snapshots.push({ chapterId: ch.id, content: original });
+        updates.push({ chapterId: ch.id, content: res.html });
+        totalReplaced += res.count;
+      }
+    }
+
+    if (updates.length === 0) return;
+
+    this.typingAnalytics.suppressSpeedBurst(800);
+    this.lastCrossChapterUndo.set({
+      label: `Replaced ${totalReplaced} match${totalReplaced === 1 ? '' : 'es'} across ${updates.length} chapter${updates.length === 1 ? '' : 's'}.`,
+      snapshots
+    });
+    this.blockService.applyBatchChapterContentUpdates(updates);
+    this.syncActiveChapterAfterBatchReplace(updates);
+  }
+
+  undoLastCrossChapterReplace() {
+    const undo = this.lastCrossChapterUndo();
+    if (!undo || undo.snapshots.length === 0) return;
+
+    this.typingAnalytics.suppressSpeedBurst(700);
+    this.blockService.applyBatchChapterContentUpdates(undo.snapshots);
+    this.syncActiveChapterAfterBatchReplace(undo.snapshots);
+    this.lastCrossChapterUndo.set(null);
+    this.showNotice('Restored chapters before replace.');
+  }
+
+  private syncActiveChapterAfterBatchReplace(updates: { chapterId: string; content: string }[]) {
+    const activeId = this.blockService.activeChapterId();
+    const activeUpdate = updates.find(u => u.chapterId === activeId);
+    if (activeUpdate) {
+      this.editorContent.set(activeUpdate.content);
+      this.applyHtmlToDom(activeUpdate.content, false);
+      if (this.typingAnalytics.editorViewMode() !== 'wysiwyg') {
+        this.markdownDraft.set(this.markdownCodec.htmlToMarkdown(activeUpdate.content));
+      }
+      this.scheduleUnderlineRectRefresh();
+    }
+    this.refreshFindMatches();
   }
 
   // --- Export Inspector (Markdown / HTML / Print PDF) ---
@@ -2133,14 +2521,23 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     this.showSelectionBar.set(false);
     this.showTableToolbar.set(false);
     this.showFindBar.set(false);
+    this.showDocSearchModal.set(false);
+    this.lastCrossChapterUndo.set(null);
     this.showParaphraseModal.set(false);
     this.showAiBubble.set(false);
     this.mediaEditor.set(null);
     this.isScanning.set(false);
     this.scanResults.set([]);
-    this.linguixScore.set(null);
+    this.proseSummary.set(null);
+    this.proseScore.set(null);
+    this.proseCategoryFilter.set('all');
     this.showReviewDrawer.set(false);
     this.scanMessage.set(null);
+    this.lastReviewUndoHtml.set(null);
+    this.underlineRects.set([]);
+    this.activeUnderlineIssue.set(null);
+    this.dismissedLiveRuleKeys.clear();
+    this.aiIssuesCache = [];
     this.showRedactedPreview.set(false);
     this.extremeActionNotice.set(null);
   }
@@ -2174,12 +2571,20 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
   onWindowKeyDown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
+      if (this.showDocSearchModal()) { this.closeDocSearchModal(); return; }
+      if (this.activeUnderlineIssue()) { this.activeUnderlineIssue.set(null); return; }
       if (this.mediaEditor()) { this.mediaEditor.set(null); return; }
       if (this.showExportInspector()) { this.showExportInspector.set(false); return; }
       if (this.showThemePanel()) { this.showThemePanel.set(false); return; }
       if (this.showFindBar()) { this.closeFindBar(); return; }
       if (this.showSlashMenu()) { this.showSlashMenu.set(false); return; }
       if (this.showMobileMoreMenu()) { this.showMobileMoreMenu.set(false); return; }
+      if (this.showEditorFabMenu()) { this.showEditorFabMenu.set(false); return; }
+    }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      this.openDocSearchModal();
+      return;
     }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'p') {
       e.preventDefault();
@@ -2234,33 +2639,411 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  // --- Linguix Grammar Review ---
+  // --- Prose Review (Local Baseline + Deep AI Review) ---
 
-  onLinguixModelChange(newModelId: string) {
-    this.modelService.setTaskRole('grammarModelId', newModelId);
-    const plainText = this.typingAnalytics.extractPlainText(this.blockService.activeChapterContent()).trim();
-    if (plainText.length >= 5) void this.runLinguixScan();
+  private normalizeAiCategory(rawType: string): ProseCategory {
+    const t = String(rawType || '').toLowerCase();
+    if (t.includes('spell')) return 'spelling';
+    if (t.includes('homo') || t.includes('confus') || t.includes('choice')) return 'homophone';
+    if (t.includes('prep') || t.includes('colloc')) return 'preposition';
+    if (t.includes('agree') || t.includes('modal')) return 'agreement';
+    if (t.includes('punct')) return 'punctuation';
+    if (t.includes('compound') || t.includes('hyphen')) return 'compounding';
+    if (t.includes('cas')) return 'casing';
+    if (t.includes('redund') || t.includes('wordi')) return 'redundancy';
+    if (t.includes('tone') || t.includes('voice')) return 'tone';
+    if (t.includes('clar') || t.includes('concis') || t.includes('read')) return 'clarity';
+    if (t.includes('style')) return 'style';
+    return 'grammar';
   }
 
-  async runLinguixScan() {
+  private mapSuggestionToIssue(s: Suggestion, idx: number): ProseIssue {
+    const category = this.normalizeAiCategory(s.type);
+    const packId = (s.packId && this.proseAnalyzer.rulePacks.some(p => p.id === s.packId)
+      ? s.packId
+      : category === 'preposition' ? 'prepositions_verbs'
+      : category === 'homophone' ? 'homophones_confused'
+      : category === 'agreement' ? 'agreement_modals'
+      : category === 'punctuation' ? 'punctuation_apostrophes'
+      : category === 'compounding' ? 'compounding_hyphenation'
+      : category === 'casing' ? 'casing_proper'
+      : category === 'redundancy' ? 'redundancy_conciseness'
+      : category === 'clarity' ? 'plain_english_clarity'
+      : category === 'style' || category === 'tone' ? 'style_cliches'
+      : 'spelling_typos') as ProsePackId;
+    const ruleKey = `ai:${category}:${String(s.original || '').trim().toLowerCase().slice(0, 48)}`;
+    const isCritical = category === 'grammar' || category === 'spelling' || category === 'homophone' || category === 'preposition' || category === 'agreement' || category === 'punctuation';
+    return {
+      id: `ai-${idx}-${ruleKey.slice(0, 20)}`,
+      ruleKey,
+      source: 'ai',
+      category,
+      severity: isCritical ? 'critical' : 'suggestion',
+      packId,
+      packLabel: this.proseAnalyzer.getPackLabel(packId),
+      original: s.original,
+      suggestion: s.suggestion,
+      explanation: s.explanation,
+      canAutoApply: Boolean(s.original && s.original !== s.suggestion)
+    };
+  }
+
+  private filterIssuesForDisplay(issues: ProseIssue[]): ProseIssue[] {
+    const ignored = this.proseAnalyzer.ignoredRuleKeys();
+    return issues.filter(i => {
+      if (ignored.has(i.ruleKey)) return false;
+      if (this.dismissedLiveRuleKeys.has(i.ruleKey)) return false;
+      if (this.proseAnalyzer.isSingleWordIssue(i.original) && this.proseAnalyzer.isWordInDictionary(i.original)) {
+        return false;
+      }
+      return true;
+    });
+  }
+
+  private scheduleLiveProseScan(delayMs = 380) {
+    if (this.liveProseTimer) clearTimeout(this.liveProseTimer);
+    this.liveProseTimer = setTimeout(() => {
+      this.liveProseTimer = null;
+      this.runLiveLocalProseScan();
+    }, delayMs);
+  }
+
+  private runLiveLocalProseScan() {
+    if (this.offlineService.isExtremeModeActive() || this.showRedactedPreview()) {
+      this.underlineRects.set([]);
+      return;
+    }
+    const plainText = this.typingAnalytics.extractPlainText(this.editorContent() || this.blockService.activeChapterContent()).trim();
+    if (plainText.length < 4) {
+      this.proseSummary.set(null);
+      this.proseScore.set(null);
+      this.scanResults.set([]);
+      this.underlineRects.set([]);
+      return;
+    }
+    const local = this.proseAnalyzer.analyze(plainText);
+    this.proseSummary.set(local);
+    this.proseScore.set(local.overallScore);
+    const merged: ProseIssue[] = [...this.filterIssuesForDisplay(local.issues)];
+    const seen = new Set(merged.map(i => `${i.original.toLowerCase()}→${i.suggestion.toLowerCase()}`));
+    for (const ai of this.filterIssuesForDisplay(this.aiIssuesCache)) {
+      const key = `${ai.original.toLowerCase()}→${ai.suggestion.toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(ai);
+      }
+    }
+    this.scanResults.set(merged);
+    this.scheduleUnderlineRectRefresh();
+    this.cdr.markForCheck();
+  }
+
+  private scheduleUnderlineRectRefresh() {
+    if (typeof requestAnimationFrame === 'undefined') return;
+    if (this.underlineRafId !== null) cancelAnimationFrame(this.underlineRafId);
+    this.underlineRafId = requestAnimationFrame(() => {
+      this.underlineRafId = null;
+      this.recomputeUnderlineRects();
+    });
+  }
+
+  private recomputeUnderlineRects() {
+    if (
+      !this.proseAnalyzer.inlineUnderlinesEnabled() ||
+      this.typingAnalytics.editorViewMode() !== 'wysiwyg' ||
+      this.offlineService.isExtremeModeActive() ||
+      this.showRedactedPreview()
+    ) {
+      this.underlineRects.set([]);
+      return;
+    }
+    const root = this.wysiwymEl?.nativeElement;
+    const wrap = this.proseSurfaceWrap?.nativeElement;
+    if (!root || !wrap) {
+      this.underlineRects.set([]);
+      return;
+    }
+
+    const issues = this.scanResults().filter(i => {
+      const orig = (i.original || '').trim();
+      return orig.length >= 1 && orig.length <= 80 && !orig.endsWith('…');
+    });
+
+    if (issues.length === 0) {
+      this.underlineRects.set([]);
+      return;
+    }
+
+    const wrapRect = wrap.getBoundingClientRect();
+    const rects: ProseUnderlineRect[] = [];
+    const MAX_RECTS = 60;
+
+    // Collect eligible text nodes once per pass
+    const textNodes: Text[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let n: Node | null;
+    while ((n = walker.nextNode())) {
+      const parent = n.parentElement;
+      if (!parent) continue;
+      if (parent.closest('pre, code, .eloqui-math-block, .eloqui-math-inline, .eloqui-diagram-block')) continue;
+      if (n.textContent && n.textContent.trim().length > 0) textNodes.push(n as Text);
+    }
+
+    const isBoundaryChar = (ch: string | undefined) => !ch || !/[A-Za-z0-9]/.test(ch);
+
+    for (const issue of issues) {
+      if (rects.length >= MAX_RECTS) break;
+      const needleRaw = issue.original;
+      const needleTrim = needleRaw.trim();
+      const needleLower = (needleTrim.length > 0 ? needleTrim : needleRaw).toLowerCase();
+      if (!needleLower) continue;
+      const needsStartBoundary = /^[A-Za-z]/.test(needleLower);
+      const needsEndBoundary = /[A-Za-z]$/.test(needleLower);
+
+      let occIdx = 0;
+      for (const tn of textNodes) {
+        if (rects.length >= MAX_RECTS) break;
+        const hay = tn.textContent || '';
+        const hayLower = hay.toLowerCase();
+        let searchFrom = 0;
+        while (searchFrom <= hayLower.length - needleLower.length && rects.length < MAX_RECTS) {
+          const found = hayLower.indexOf(needleLower, searchFrom);
+          if (found === -1) break;
+          const end = found + needleLower.length;
+          const prevCh = found > 0 ? hay[found - 1] : undefined;
+          const nextCh = end < hay.length ? hay[end] : undefined;
+          const validStart = !needsStartBoundary || isBoundaryChar(prevCh);
+          const validEnd = !needsEndBoundary || isBoundaryChar(nextCh);
+
+          if (validStart && validEnd) {
+            try {
+              const range = document.createRange();
+              range.setStart(tn, found);
+              range.setEnd(tn, end);
+              const clientRects = range.getClientRects();
+              for (let r = 0; r < clientRects.length && rects.length < MAX_RECTS; r++) {
+                const cr = clientRects[r];
+                if (cr.width < 2 || cr.height < 2) continue;
+                rects.push({
+                  key: `${issue.id}-${occIdx}-${r}`,
+                  issueId: issue.id,
+                  left: Math.round(cr.left - wrapRect.left),
+                  top: Math.round(cr.bottom - wrapRect.top - 2),
+                  width: Math.round(cr.width),
+                  height: Math.max(8, Math.round(cr.height * 0.36)),
+                  severity: issue.severity,
+                  occurrenceIndex: occIdx
+                });
+              }
+            } catch {}
+            occIdx++;
+          }
+          searchFrom = found + Math.max(1, needleLower.length);
+        }
+      }
+    }
+
+    this.underlineRects.set(rects);
+    this.cdr.markForCheck();
+  }
+
+  openUnderlinePopover(rect: ProseUnderlineRect, event: MouseEvent) {
+    event.stopPropagation();
+    event.preventDefault();
+    const issue = this.scanResults().find(i => i.id === rect.issueId);
+    if (!issue) return;
+    const target = event.currentTarget as HTMLElement | null;
+    const elRect = target?.getBoundingClientRect();
+    const winW = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const winH = typeof window !== 'undefined' ? window.innerHeight : 768;
+    const popW = Math.min(320, winW - 24);
+    const left = elRect
+      ? Math.min(Math.max(12, elRect.left + elRect.width / 2 - popW / 2), Math.max(12, winW - popW - 12))
+      : Math.max(12, Math.floor((winW - popW) / 2));
+    const preferBelow = elRect ? elRect.bottom + 12 : 120;
+    const top = elRect && preferBelow + 180 > winH ? Math.max(64, elRect.top - 178) : preferBelow;
+
+    this.activeUnderlineIssue.set({
+      issue,
+      occurrenceIndex: rect.occurrenceIndex,
+      top: Math.round(top),
+      left: Math.round(left)
+    });
+  }
+
+  closeUnderlinePopover() {
+    this.activeUnderlineIssue.set(null);
+  }
+
+  applyPopoverFix() {
+    const active = this.activeUnderlineIssue();
+    if (!active) return;
+    this.acceptSuggestion(active.issue, active.occurrenceIndex);
+    this.activeUnderlineIssue.set(null);
+  }
+
+  toggleInlineUnderlines() {
+    this.proseAnalyzer.toggleInlineUnderlines();
+    this.showNotice(
+      this.proseAnalyzer.inlineUnderlinesEnabled()
+        ? 'Inline prose underlines enabled'
+        : 'Inline prose underlines hidden'
+    );
+  }
+
+  openProseReview(tab: ProseDrawerTab = 'suggestions') {
+    this.showMobileMoreMenu.set(false);
+    this.proseDrawerTab.set(tab);
+    if (tab === 'reference') {
+      void this.proseReference.ensureIndexLoaded();
+    }
+    const plainText = this.typingAnalytics.extractPlainText(this.blockService.activeChapterContent()).trim();
+    if (plainText.length < 5) {
+      this.proseSummary.set(null);
+      this.scanResults.set([]);
+      this.proseScore.set(null);
+      this.scanMessage.set(tab === 'suggestions' ? 'Write a few sentences first to run Prose Review.' : null);
+      this.showReviewDrawer.set(true);
+      return;
+    }
+
+    const local = this.proseAnalyzer.analyze(plainText);
+    this.proseSummary.set(local);
+    this.proseScore.set(local.overallScore);
+    const merged: ProseIssue[] = [...this.filterIssuesForDisplay(local.issues)];
+    const seen = new Set(merged.map(i => `${i.original.toLowerCase()}→${i.suggestion.toLowerCase()}`));
+    for (const ai of this.filterIssuesForDisplay(this.aiIssuesCache)) {
+      const key = `${ai.original.toLowerCase()}→${ai.suggestion.toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(ai);
+      }
+    }
+    this.scanResults.set(merged);
+    this.scanMessage.set(null);
+    this.proseCategoryFilter.set('all');
+    this.showReviewDrawer.set(true);
+    this.scheduleUnderlineRectRefresh();
+  }
+
+  switchProseDrawerTab(tab: ProseDrawerTab) {
+    this.proseDrawerTab.set(tab);
+    if (tab === 'reference') {
+      void this.proseReference.ensureIndexLoaded();
+    }
+  }
+
+  toggleIssueExample(issueId: string) {
+    this.expandedIssueId.update(prev => prev === issueId ? null : issueId);
+  }
+
+  toggleProseRulePack(packId: ProsePackId) {
+    this.proseAnalyzer.togglePack(packId);
+    // Drop cached AI issues that belong to a freshly disabled pack
+    const enabled = this.proseAnalyzer.enabledPackIds();
+    this.aiIssuesCache = this.aiIssuesCache.filter(i => enabled.has(i.packId));
+    this.runLiveLocalProseScan();
+  }
+
+  applyProsePreset(presetId: 'defaults' | 'balanced' | 'exam' | 'all') {
+    this.proseAnalyzer.applyPreset(presetId);
+    const enabled = this.proseAnalyzer.enabledPackIds();
+    this.aiIssuesCache = this.aiIssuesCache.filter(i => enabled.has(i.packId));
+    this.runLiveLocalProseScan();
+    const label = this.proseAnalyzer.presets.find(p => p.id === presetId)?.label || presetId;
+    this.showNotice(`Rule pack preset applied: ${label}`);
+  }
+
+  async openReferenceForIssue(issue: ProseIssue) {
+    this.activeUnderlineIssue.set(null);
+    this.showReviewDrawer.set(true);
+    this.proseDrawerTab.set('reference');
+    await this.proseReference.ensureIndexLoaded();
+    if (issue.refId) {
+      const entry = this.proseReference.getEntryById(issue.refId);
+      if (entry) {
+        this.refCategoryFilter.set(entry.cat);
+        if (entry.cat === 'Prepositions' && (entry.subGroup === 'Verbs' || entry.subGroup === 'Adjectives' || entry.subGroup === 'Nouns & Phrases')) {
+          this.refPrepSubFilter.set(entry.subGroup);
+          this.refSearchQuery.set(entry.headword || entry.title.split('(')[0].trim());
+        } else {
+          this.refPrepSubFilter.set('all');
+          this.refSearchQuery.set(entry.title.split('(')[0].trim());
+        }
+        await this.toggleReferenceDetail(entry);
+        return;
+      }
+    }
+    this.refCategoryFilter.set('all');
+    this.refPrepSubFilter.set('all');
+    this.refSearchQuery.set(issue.original.trim().slice(0, 32));
+  }
+
+  async toggleReferenceDetail(entry: ProseReferenceEntry) {
+    if (this.expandedRefId() === entry.id) {
+      this.expandedRefId.set(null);
+      return;
+    }
+    this.expandedRefId.set(entry.id);
+    if (Object.prototype.hasOwnProperty.call(this.refDetailMap(), entry.id)) return;
+    const detail = await this.proseReference.loadGuideDetail(entry);
+    this.refDetailMap.update(prev => ({ ...prev, [entry.id]: detail }));
+  }
+
+  setReadabilityScope(scope: 'chapter' | 'document') {
+    this.readabilityScope.set(scope);
+  }
+
+  onAudienceChange(event: Event) {
+    const select = event.target as HTMLSelectElement;
+    this.readabilityService.setTargetAudience(select.value as AudienceLevelId);
+  }
+
+  getReadingEaseBarColor(score: number): string {
+    if (score >= 80) return '#10b981';
+    if (score >= 60) return '#059669';
+    if (score >= 50) return '#f59e0b';
+    if (score >= 30) return '#6366f1';
+    return '#f43f5e';
+  }
+
+  onProseReviewModelChange(newModelId: string) {
+    this.modelService.setTaskRole('grammarModelId', newModelId);
+    const plainText = this.typingAnalytics.extractPlainText(this.blockService.activeChapterContent()).trim();
+    if (plainText.length >= 5) void this.runDeepProseReview();
+  }
+
+  async runDeepProseReview() {
     const startEpoch = this.vaultContext.sessionEpoch();
     const startDocId = this.blockService.currentDocId();
     const startChapterId = this.blockService.activeChapterId();
     const plainText = this.typingAnalytics.extractPlainText(this.blockService.activeChapterContent()).trim();
     this.showMobileMoreMenu.set(false);
+    this.proseDrawerTab.set('suggestions');
 
     if (plainText.length < 5) {
-      this.scanMessage.set('Please write a few sentences before initiating a quality check.');
+      this.scanMessage.set('Please write a few sentences before running Prose Review.');
       this.showReviewDrawer.set(true);
       return;
     }
 
+    // Always render instant local baseline first so the writer has immediate feedback
+    const local = this.proseAnalyzer.analyze(plainText);
+    this.proseSummary.set(local);
+    this.proseScore.set(local.overallScore);
+    this.scanResults.set(this.filterIssuesForDisplay(local.issues));
     this.scanMessage.set(null);
     this.isScanning.set(true);
     this.showReviewDrawer.set(true);
 
     try {
-      const suggestions = await this.aiService.reviewText(plainText);
+      await this.proseReference.ensureIndexLoaded().catch(() => {});
+      const enabledSet = this.proseAnalyzer.enabledPackIds();
+      const ruleHints = this.proseReference.findHintsForText(plainText, enabledSet, 10);
+      const aiSuggestions = await this.aiService.reviewText(plainText, {
+        enabledPacks: Array.from(enabledSet),
+        ruleHints
+      });
       if (
         startEpoch !== this.vaultContext.sessionEpoch() ||
         startDocId !== this.blockService.currentDocId() ||
@@ -2268,41 +3051,267 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
       ) {
         return;
       }
-      this.scanResults.set(suggestions);
-      const wc = plainText.split(/\s+/).length;
-      this.linguixScore.set(Math.max(70, Math.min(100, Math.round(100 - (suggestions.length * 100) / Math.max(wc, 15)))));
+
+      const mapped = aiSuggestions.map((s, idx) => this.mapSuggestionToIssue(s, idx));
+      this.aiIssuesCache = mapped;
+      const merged: ProseIssue[] = [...this.filterIssuesForDisplay(local.issues)];
+      const seen = new Set(merged.map(i => `${i.original.toLowerCase()}→${i.suggestion.toLowerCase()}`));
+
+      for (const issue of this.filterIssuesForDisplay(mapped)) {
+        const key = `${issue.original.toLowerCase()}→${issue.suggestion.toLowerCase()}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          merged.push(issue);
+        }
+      }
+
+      this.scanResults.set(merged);
+      this.scheduleUnderlineRectRefresh();
+      const aiScore = this.aiService.proseScore();
+      if (typeof aiScore === 'number') {
+        this.proseScore.set(Math.round((local.overallScore + aiScore) / 2));
+      }
     } catch (e: any) {
-      this.scanMessage.set(e?.message || 'Linguix review failed. Check your AI model settings.');
+      this.scanMessage.set(e?.message || 'Deep AI review unavailable — showing local Prose Review checks.');
     } finally {
       this.isScanning.set(false);
     }
   }
 
-  acceptSuggestion(s: Suggestion) {
-    const current = this.editorContent();
-    if (current.includes(s.original)) {
-      const updated = current.replace(s.original, s.suggestion);
-      this.typingAnalytics.suppressSpeedBurst(400);
-      this.commitHtmlImmediate(updated);
-      this.applyHtmlToDom(updated, false);
+  private replaceOccurrenceInTextNodes(html: string, target: string, replacement: string, occurrenceIndex = 0): { html: string; replaced: boolean } {
+    if (!target || typeof DOMParser === 'undefined') return { html, replaced: false };
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    const needle = target.trim() || target;
+    const needleLower = needle.toLowerCase();
+    const needsStart = /^[A-Za-z]/.test(needleLower);
+    const needsEnd = /[A-Za-z]$/.test(needleLower);
+    const isBoundary = (ch: string | undefined) => !ch || !/[A-Za-z0-9]/.test(ch);
+
+    let seenCount = 0;
+    let node: Node | null;
+    while ((node = walker.nextNode())) {
+      const parent = node.parentElement;
+      if (parent?.closest('pre, code, .eloqui-math-block, .eloqui-math-inline, .eloqui-diagram-block')) continue;
+      const text = node.textContent || '';
+      const lower = text.toLowerCase();
+      let from = 0;
+      while (from <= lower.length - needleLower.length) {
+        const idx = lower.indexOf(needleLower, from);
+        if (idx === -1) break;
+        const end = idx + needleLower.length;
+        if ((!needsStart || isBoundary(text[idx - 1])) && (!needsEnd || isBoundary(text[end]))) {
+          if (seenCount === occurrenceIndex) {
+            node.textContent = text.slice(0, idx) + replacement + text.slice(end);
+            return { html: doc.body.innerHTML, replaced: true };
+          }
+          seenCount++;
+        }
+        from = idx + Math.max(1, needleLower.length);
+      }
     }
-    this.scanResults.update(list => list.filter(i => i !== s));
+
+    // Fallback: match exact literal inside text nodes ignoring boundary check
+    const walker2 = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    while ((node = walker2.nextNode())) {
+      const text = node.textContent || '';
+      const idx = text.indexOf(target);
+      if (idx !== -1) {
+        node.textContent = text.slice(0, idx) + replacement + text.slice(idx + target.length);
+        return { html: doc.body.innerHTML, replaced: true };
+      }
+    }
+    return { html, replaced: false };
   }
 
-  dismissSuggestion(s: Suggestion) {
-    this.scanResults.update(list => list.filter(i => i !== s));
+  acceptSuggestion(s: ProseIssue, occurrenceIndex = 0) {
+    if (!s.canAutoApply) {
+      this.dismissSuggestion(s);
+      return;
+    }
+    const current = this.editorContent();
+    const res = this.replaceOccurrenceInTextNodes(current, s.original, s.suggestion, occurrenceIndex);
+    if (res.replaced) {
+      this.lastReviewUndoHtml.set(current);
+      this.typingAnalytics.suppressSpeedBurst(400);
+      this.commitHtmlImmediate(res.html);
+      this.applyHtmlToDom(res.html, false);
+      const updatedPlain = this.typingAnalytics.extractPlainText(res.html).trim();
+      const summary = this.proseAnalyzer.analyze(updatedPlain);
+      this.proseSummary.set(summary);
+      this.proseScore.set(summary.overallScore);
+    }
+    this.aiIssuesCache = this.aiIssuesCache.filter(i => i.id !== s.id);
+    this.scanResults.update(list => list.filter(i => i.id !== s.id));
+    this.activeUnderlineIssue.set(null);
+    this.scheduleUnderlineRectRefresh();
+  }
+
+  dismissSuggestion(s: ProseIssue) {
+    this.dismissedLiveRuleKeys.add(s.ruleKey);
+    this.scanResults.update(list => list.filter(i => i.id !== s.id));
+    this.activeUnderlineIssue.set(null);
+    this.scheduleUnderlineRectRefresh();
+  }
+
+  ignoreProseRule(s: ProseIssue) {
+    this.proseAnalyzer.ignoreRule(s.ruleKey);
+    this.scanResults.update(list => list.filter(i => i.ruleKey !== s.ruleKey));
+    this.activeUnderlineIssue.set(null);
+    this.scheduleUnderlineRectRefresh();
+    this.showNotice('Rule ignored for future checks.');
+  }
+
+  unignoreProseRule(ruleKey: string) {
+    this.proseAnalyzer.unignoreRule(ruleKey);
+    this.dismissedLiveRuleKeys.delete(ruleKey);
+    this.runLiveLocalProseScan();
+    this.showNotice('Rule restored.');
+  }
+
+  clearAllIgnoredRules() {
+    this.proseAnalyzer.clearIgnoredRules();
+    this.dismissedLiveRuleKeys.clear();
+    this.runLiveLocalProseScan();
+    this.showNotice('All ignored rules restored.');
+  }
+
+  addIssueWordToDictionary(s: ProseIssue) {
+    if (!this.proseAnalyzer.isSingleWordIssue(s.original)) return;
+    const added = this.proseAnalyzer.addDictionaryWord(s.original);
+    this.scanResults.update(list => list.filter(i => i.original.trim().toLowerCase() !== s.original.trim().toLowerCase()));
+    this.activeUnderlineIssue.set(null);
+    this.scheduleUnderlineRectRefresh();
+    this.showNotice(added ? `Added "${s.original.trim()}" to dictionary.` : 'Already in dictionary.');
+  }
+
+  addManualDictionaryWord() {
+    const raw = this.dictWordInput().trim();
+    if (!raw) return;
+    const added = this.proseAnalyzer.addDictionaryWord(raw);
+    this.dictWordInput.set('');
+    if (added) {
+      this.runLiveLocalProseScan();
+      this.showNotice(`Added "${raw}" to dictionary.`);
+    } else {
+      this.showNotice('Word already exists or is invalid.');
+    }
+  }
+
+  removeDictionaryWord(word: string) {
+    this.proseAnalyzer.removeDictionaryWord(word);
+    this.runLiveLocalProseScan();
+  }
+
+  clearDictionary() {
+    this.proseAnalyzer.clearDictionary();
+    this.runLiveLocalProseScan();
+    this.showNotice('Custom dictionary cleared.');
+  }
+
+  undoLastReviewFix() {
+    const prev = this.lastReviewUndoHtml();
+    if (!prev) return;
+    this.lastReviewUndoHtml.set(null);
+    this.typingAnalytics.suppressSpeedBurst(400);
+    this.commitHtmlImmediate(prev);
+    this.applyHtmlToDom(prev, false);
+    this.openProseReview('suggestions');
+    this.showNotice('Reverted last Prose Review fix.');
   }
 
   applyAllSuggestions() {
+    const applicable = this.scanResults().filter(s => s.canAutoApply);
+    if (applicable.length === 0) return;
     let content = this.editorContent();
-    for (const s of this.scanResults()) {
-      if (content.includes(s.original)) content = content.replace(s.original, s.suggestion);
+    this.lastReviewUndoHtml.set(content);
+    let appliedCount = 0;
+    for (const s of applicable) {
+      const res = this.replaceOccurrenceInTextNodes(content, s.original, s.suggestion, 0);
+      if (res.replaced) {
+        content = res.html;
+        appliedCount++;
+      }
     }
     this.typingAnalytics.suppressSpeedBurst(400);
     this.commitHtmlImmediate(content);
     this.applyHtmlToDom(content, false);
-    this.scanResults.set([]);
-    this.linguixScore.set(100);
+    this.aiIssuesCache = this.aiIssuesCache.filter(s => !s.canAutoApply);
+    this.scanResults.update(list => list.filter(s => !s.canAutoApply));
+    const summary = this.proseAnalyzer.analyze(this.typingAnalytics.extractPlainText(content).trim());
+    this.proseSummary.set(summary);
+    this.proseScore.set(summary.overallScore);
+    this.activeUnderlineIssue.set(null);
+    this.scheduleUnderlineRectRefresh();
+    this.showNotice(`Applied ${appliedCount} fix${appliedCount === 1 ? '' : 'es'}.`);
+  }
+
+  // --- Inline Typing Shortcut Expander ---
+
+  private tryExpandShortcutInWysiwym(triggerKey: string): boolean {
+    const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+    if (!sel || !sel.rangeCount || !sel.isCollapsed) return false;
+    const range = sel.getRangeAt(0);
+    const node = range.startContainer;
+    if (node.nodeType !== Node.TEXT_NODE) return false;
+    const textNode = node as Text;
+    const offset = range.startOffset;
+    const before = textNode.textContent?.slice(0, offset) || '';
+    const match = this.shortcutsService.matchTriggerBeforeCursor(before);
+    if (!match) return false;
+
+    const chapterTitle = this.blockService.activeChapter()?.title;
+    const expanded = this.shortcutsService.expandTemplate(match.expansion, chapterTitle);
+    const trailing = triggerKey === ' ' ? ' ' : triggerKey === 'Tab' ? '  ' : '';
+    const insertText = expanded.text + trailing;
+    const startIdx = offset - match.trigger.length;
+
+    const fullText = textNode.textContent || '';
+    textNode.textContent = fullText.slice(0, startIdx) + insertText + fullText.slice(offset);
+
+    const nextCaret = startIdx + Math.min(expanded.cursorOffset, expanded.text.length);
+    const newRange = document.createRange();
+    newRange.setStart(textNode, Math.min(nextCaret, textNode.textContent.length));
+    newRange.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(newRange);
+
+    const root = this.wysiwymEl?.nativeElement;
+    if (root) {
+      this.typingAnalytics.suppressSpeedBurst(600);
+      this.commitHtmlImmediate(root.innerHTML);
+    }
+    this.shortcutsService.recordShortcutUsage(match.id);
+    this.showNotice(`Expanded ${match.trigger}`);
+    return true;
+  }
+
+  private tryExpandShortcutInSource(ta: HTMLTextAreaElement, triggerKey: string): boolean {
+    if (ta.selectionStart !== ta.selectionEnd) return false;
+    const caret = ta.selectionStart;
+    const val = ta.value;
+    const before = val.slice(0, caret);
+    const match = this.shortcutsService.matchTriggerBeforeCursor(before);
+    if (!match) return false;
+
+    const chapterTitle = this.blockService.activeChapter()?.title;
+    const expanded = this.shortcutsService.expandTemplate(match.expansion, chapterTitle);
+    const trailing = triggerKey === ' ' ? ' ' : triggerKey === 'Tab' ? '  ' : '\n';
+    const startIdx = caret - match.trigger.length;
+    const next = val.slice(0, startIdx) + expanded.text + trailing + val.slice(caret);
+    ta.value = next;
+    const nextCaret = startIdx + expanded.cursorOffset;
+    ta.selectionStart = ta.selectionEnd = nextCaret;
+    this.typingAnalytics.suppressSpeedBurst(600);
+    this.onSourceInput(next);
+    this.shortcutsService.recordShortcutUsage(match.id);
+    this.showNotice(`Expanded ${match.trigger}`);
+    return true;
+  }
+
+  openCreatePromptModal() {
+    this.closeAiBubble();
+    this.requestShortcuts.emit('prompts');
   }
 
   // --- AI Assist & Paraphrase Integration ---
@@ -2409,14 +3418,24 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
       }
     }
 
-    if (!replaced && this.savedSelectedText && this.editorContent().includes(this.savedSelectedText)) {
-      const updated = this.editorContent().replace(this.savedSelectedText, this.markdownCodec.escapeHtml(newText));
-      this.commitHtmlImmediate(updated);
-      this.applyHtmlToDom(updated, false);
+    if (!replaced && this.savedSelectedText) {
+      const res = replaceTextNodesInHtml(
+        this.editorContent(),
+        this.savedSelectedText,
+        newText,
+        { caseSensitive: true, wholeWord: false },
+        true
+      );
+      if (res.count > 0) {
+        this.commitHtmlImmediate(res.html);
+        this.applyHtmlToDom(res.html, false);
+        replaced = true;
+      }
     }
 
     this.savedSelectedText = newText;
     this.selectedText.set(newText);
+    this.scheduleUnderlineRectRefresh();
     this.cdr.markForCheck();
   }
 }

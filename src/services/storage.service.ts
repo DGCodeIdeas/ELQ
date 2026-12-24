@@ -4,6 +4,7 @@ import { PrivacyService } from './privacy.service';
 import { OfflineService } from './offline.service';
 import { VaultContextService } from './vault-context.service';
 import { stripLeadingDuplicateChapterTitle } from '../utils/chapter-title.util';
+import type { ModelUsageSnapshot } from './usage-tracker.service';
 
 export interface Block {
   id: string;
@@ -21,6 +22,7 @@ export interface Chapter {
 export interface ChatMessage {
   role: 'user' | 'model';
   text: string;
+  usage?: ModelUsageSnapshot;
 }
 
 export interface ChatSession {
