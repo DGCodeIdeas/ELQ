@@ -230,6 +230,47 @@ export interface ModelGroupSection {
 
 export const DEFAULT_FREE_MODEL_ID = 'pollinations-openai-fast';
 
+export type SmartPresetId = 'auto:best' | 'auto:free' | 'auto:quality' | 'auto:local';
+
+export interface SmartPresetOption {
+  id: SmartPresetId;
+  name: string;
+  shortDesc: string;
+  rateLabel: string;
+}
+
+export const SMART_PRESET_OPTIONS: SmartPresetOption[] = [
+  {
+    id: 'auto:best',
+    name: 'Smart Auto',
+    shortDesc: 'Picks your best ready pinned or free cloud model with auto-fallback',
+    rateLabel: 'Auto'
+  },
+  {
+    id: 'auto:free',
+    name: 'Fast & Free',
+    shortDesc: 'Zero-cost cloud & Pollinations models with quota fallback',
+    rateLabel: 'Free'
+  },
+  {
+    id: 'auto:quality',
+    name: 'Deep Prose',
+    shortDesc: 'Prefers pinned or BYOK literary models, falls back to free tier',
+    rateLabel: 'Best'
+  },
+  {
+    id: 'auto:local',
+    name: 'Local Private',
+    shortDesc: 'Strictly local Ollama or self-hosted endpoints (zero cloud)',
+    rateLabel: 'Local'
+  }
+];
+
+export function isSmartPresetId(id?: string | null): id is SmartPresetId {
+  const clean = (id || '').trim();
+  return clean === 'auto:best' || clean === 'auto:free' || clean === 'auto:quality' || clean === 'auto:local';
+}
+
 export const API_HOST_LABELS: Record<ModelApiHost, string> = {
   openrouter: 'OpenRouter',
   groq: 'Groq Cloud',
@@ -374,6 +415,8 @@ export class ModelService {
   private readonly GROUPING_MODE_BASE = 'eloqui_model_grouping_mode';
   private readonly LIVE_CACHE_BASE = 'eloqui_live_models_cache_v1';
   private readonly SYNC_STATE_BASE = 'eloqui_provider_sync_state_v1';
+  private readonly PINNED_MODELS_BASE = 'eloqui_pinned_models_v1';
+  private readonly PICKER_PREFS_BASE = 'eloqui_picker_prefs_v1';
 
   private crypto = inject(CryptoService, { optional: true });
   private vaultContext = inject(VaultContextService);
@@ -533,6 +576,9 @@ export class ModelService {
   readonly groupingMode = signal<ModelGroupingMode>('creator');
   readonly liveModelsCache = signal<Record<string, { models: LiveSyncedModelEntry[]; syncedAt: number }>>({});
   readonly providerSyncStates = signal<Record<string, ProviderSyncState>>({});
+  readonly pinnedModelIds = signal<string[]>([]);
+  readonly syncAllTasks = signal<boolean>(true);
+  readonly autoFallbackEnabled = signal<boolean>(true);
 
   readonly taskRoles = signal<TaskModelConfig>({
     grammarModelId: DEFAULT_FREE_MODEL_ID,
@@ -758,6 +804,70 @@ export class ModelService {
     this.groupingMode.set(this.loadGroupingMode(ns));
     this.liveModelsCache.set(this.loadLiveCache(ns));
     this.providerSyncStates.set(this.loadSyncStates(ns));
+    this.pinnedModelIds.set(this.loadPinnedModels(ns));
+    const prefs = this.loadPickerPrefs(ns);
+    this.syncAllTasks.set(prefs.syncAllTasks);
+    this.autoFallbackEnabled.set(prefs.autoFallbackEnabled);
+  }
+
+  private loadPinnedModels(ns: string): string[] {
+    try {
+      const raw = localStorage.getItem(this.keyName(this.PINNED_MODELS_BASE, ns));
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter(x => typeof x === 'string' && x.trim()) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private loadPickerPrefs(ns: string): { syncAllTasks: boolean; autoFallbackEnabled: boolean } {
+    try {
+      const raw = localStorage.getItem(this.keyName(this.PICKER_PREFS_BASE, ns));
+      const parsed = raw ? JSON.parse(raw) : null;
+      return {
+        syncAllTasks: parsed?.syncAllTasks !== false,
+        autoFallbackEnabled: parsed?.autoFallbackEnabled !== false
+      };
+    } catch {
+      return { syncAllTasks: true, autoFallbackEnabled: true };
+    }
+  }
+
+  private persistPickerPrefs() {
+    try {
+      localStorage.setItem(this.keyName(this.PICKER_PREFS_BASE), JSON.stringify({
+        syncAllTasks: this.syncAllTasks(),
+        autoFallbackEnabled: this.autoFallbackEnabled()
+      }));
+    } catch {}
+  }
+
+  setSyncAllTasks(enabled: boolean) {
+    this.syncAllTasks.set(Boolean(enabled));
+    this.persistPickerPrefs();
+  }
+
+  setAutoFallbackEnabled(enabled: boolean) {
+    this.autoFallbackEnabled.set(Boolean(enabled));
+    this.persistPickerPrefs();
+  }
+
+  isPinned(id: string): boolean {
+    const clean = (id || '').trim().toLowerCase();
+    return this.pinnedModelIds().some(p => p.toLowerCase() === clean);
+  }
+
+  togglePinModel(id: string) {
+    const clean = (id || '').trim();
+    if (!clean || isSmartPresetId(clean)) return;
+    const exists = this.isPinned(clean);
+    const next = exists
+      ? this.pinnedModelIds().filter(p => p.toLowerCase() !== clean.toLowerCase())
+      : [clean, ...this.pinnedModelIds()].slice(0, 16);
+    this.pinnedModelIds.set(next);
+    try {
+      localStorage.setItem(this.keyName(this.PINNED_MODELS_BASE), JSON.stringify(next));
+    } catch {}
   }
 
   clearNamespaceModels(namespace: string) {
@@ -1189,6 +1299,101 @@ export class ModelService {
     const current = { ...this.taskRoles(), [task]: modelId };
     this.taskRoles.set(current);
     localStorage.setItem(this.keyName(this.TASK_ROLES_BASE), JSON.stringify(current));
+  }
+
+  applyModelSelection(task: keyof TaskModelConfig, modelId: string, forceAll?: boolean) {
+    const syncAll = forceAll ?? this.syncAllTasks();
+    if (syncAll) {
+      const next: TaskModelConfig = {
+        grammarModelId: modelId,
+        draftingModelId: modelId,
+        paraphraseModelId: modelId,
+        chatModelId: modelId
+      };
+      this.taskRoles.set(next);
+      localStorage.setItem(this.keyName(this.TASK_ROLES_BASE), JSON.stringify(next));
+    } else {
+      this.setTaskRole(task, modelId);
+    }
+  }
+
+  private pickReadyFromCandidates(candidates: CuratedModel[]): CuratedModel | undefined {
+    const pollCooldown = this.pollinationsCooldownRemainingSec() > 0;
+    return candidates.find(m => {
+      if (!this.hasKeyForModel(m)) return false;
+      if (m.apiHost === 'pollinations' && pollCooldown) return false;
+      if (m.isRouter) return false;
+      return true;
+    }) || candidates.find(m => this.hasKeyForModel(m));
+  }
+
+  resolveEffectiveModelId(
+    rawId: string,
+    _taskRole?: keyof TaskModelConfig,
+    options?: { forceFree?: boolean }
+  ): string {
+    const clean = (rawId || '').trim() || DEFAULT_FREE_MODEL_ID;
+    const pinnedSet = new Set(this.pinnedModelIds().map(p => p.toLowerCase()));
+    const freePool = this.freeCatalog().filter(m => m.modality === 'text' && m.apiHost !== 'ollama');
+    const paidPool = this.paidCatalog().filter(m => m.modality === 'text');
+    const readyFree = freePool.filter(m => m.apiHost !== 'pollinations' && this.hasKeyForModel(m));
+    const readyPaid = paidPool.filter(m => this.hasKeyForModel(m));
+    const localCustom = this.customModels().find(cm =>
+      cm.providerType === 'ollama' || cm.endpointUrl.includes('11434') || cm.endpointUrl.includes('1234')
+    );
+
+    if (options?.forceFree || clean === 'auto:free') {
+      const pinnedFree = readyFree.find(m => pinnedSet.has(m.id.toLowerCase()));
+      if (pinnedFree) return pinnedFree.id;
+      const pickedLiveFree = this.pickReadyFromCandidates(readyFree);
+      if (pickedLiveFree) return pickedLiveFree.id;
+      const pollReady = this.pickReadyFromCandidates(freePool.filter(m => m.apiHost === 'pollinations'));
+      return pollReady?.id || DEFAULT_FREE_MODEL_ID;
+    }
+
+    if (clean === 'auto:local') {
+      return localCustom?.id || 'ollama-local';
+    }
+
+    if (clean === 'auto:quality') {
+      const pinnedQuality = [...readyPaid, ...readyFree].find(m => pinnedSet.has(m.id.toLowerCase()) && !m.isRouter);
+      if (pinnedQuality) return pinnedQuality.id;
+      const pickedPaid = this.pickReadyFromCandidates(readyPaid);
+      if (pickedPaid) return pickedPaid.id;
+      const pickedLiveFree = this.pickReadyFromCandidates(readyFree);
+      if (pickedLiveFree) return pickedLiveFree.id;
+      return DEFAULT_FREE_MODEL_ID;
+    }
+
+    if (clean === 'auto:best') {
+      const pinnedReady = [...readyFree, ...readyPaid].find(m => pinnedSet.has(m.id.toLowerCase()) && !m.isRouter);
+      if (pinnedReady) return pinnedReady.id;
+      const pickedLiveFree = this.pickReadyFromCandidates(readyFree);
+      if (pickedLiveFree) return pickedLiveFree.id;
+      const pickedPaid = this.pickReadyFromCandidates(readyPaid);
+      if (pickedPaid) return pickedPaid.id;
+      const pollReady = this.pickReadyFromCandidates(freePool.filter(m => m.apiHost === 'pollinations'));
+      return pollReady?.id || DEFAULT_FREE_MODEL_ID;
+    }
+
+    return clean;
+  }
+
+  getFallbackModelChain(primaryResolvedId: string): string[] {
+    const out: string[] = [];
+    const seen = new Set<string>([primaryResolvedId.toLowerCase()]);
+    const freePool = this.freeCatalog().filter(m => m.modality === 'text' && m.apiHost !== 'ollama');
+    const readyLiveFree = freePool.filter(m => m.apiHost !== 'pollinations' && this.hasKeyForModel(m));
+    const pollPool = freePool.filter(m => m.apiHost === 'pollinations');
+
+    for (const candidate of [...readyLiveFree, ...pollPool]) {
+      const key = candidate.id.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(candidate.id);
+      if (out.length >= 3) break;
+    }
+    return out;
   }
 
   resolveVaultKeyForModel(modelId: string): string | undefined {
@@ -1708,6 +1913,8 @@ export class ModelService {
   getModelNameById(id: string): string {
     const clean = (id || '').trim();
     if (!clean) return 'Pollinations Fast';
+    const preset = SMART_PRESET_OPTIONS.find(p => p.id === clean);
+    if (preset) return preset.name;
     const curated = this.allModels.find(m => m.id === clean);
     if (curated) return curated.name;
     const custom = this.customModels().find(m => m.id === clean);

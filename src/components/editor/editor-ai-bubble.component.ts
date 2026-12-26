@@ -9,6 +9,8 @@ import { BlockService } from '../../services/block.service';
 import { ModelService } from '../../services/model.service';
 import { UsageTrackerService, ModelUsageSnapshot } from '../../services/usage-tracker.service';
 import { CustomPrompt, ShortcutsService } from '../../services/shortcuts.service';
+import { ManuscriptMemoryService } from '../../services/manuscript-memory.service';
+import { DOCUMENT_TYPES, PARAPHRASE_STYLES } from '../../services/paraphrase.types';
 import { copyTextSafely } from '../../utils/clipboard.util';
 import { computeInlineChangedDiff, WordDiffToken } from '../../utils/word-diff.util';
 import { ModelPickerComponent } from '../ui';
@@ -398,6 +400,59 @@ const LANGUAGE_OPTIONS = [
         padding: 6px 10px;
       }
     }
+    .ai-studio-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background-color: var(--ds-bg-surface);
+      border-bottom: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.06));
+      font-size: 0.6875rem;
+    }
+    .ai-studio-select {
+      border: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.1));
+      border-radius: var(--ds-radius-sm);
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-primary);
+      font-size: 0.6875rem;
+      padding: 3px 6px;
+      max-width: 148px;
+      outline: none;
+    }
+    .ai-studio-toggle {
+      border: none;
+      border-radius: var(--ds-radius-sm);
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-secondary);
+      font-size: 0.6875rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .ai-studio-toggle--active {
+      background-color: var(--ds-accent-soft);
+      color: var(--ds-accent-text);
+    }
+    .ai-custom-dir-row {
+      padding: 6px 12px;
+      background-color: var(--ds-bg-surface);
+      border-bottom: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.06));
+      display: flex;
+      gap: 6px;
+    }
+    .ai-custom-dir-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      border: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.1));
+      border-radius: var(--ds-radius-sm);
+      background-color: var(--ds-bg-subtle);
+      color: var(--ds-text-primary);
+      font-size: 0.75rem;
+      padding: 5px 8px;
+      outline: none;
+    }
   `],
   template: `
     <div #bubbleRoot class="ai-popover" [style.top.px]="adjustedTop()" [style.left.px]="adjustedLeft()" role="dialog" aria-label="Inline AI Rewrite">
@@ -413,6 +468,7 @@ const LANGUAGE_OPTIONS = [
           <app-ui-model-picker
             label=""
             [compact]="true"
+            [taskRole]="'paraphraseModelId'"
             [modelId]="activeModelId()"
             (modelIdChange)="onModelChange($event)"
             ariaLabel="Rewrite AI model"
@@ -422,6 +478,71 @@ const LANGUAGE_OPTIONS = [
           </button>
         </div>
       </div>
+
+      <!-- Unified Studio Context & Register Bar -->
+      <div class="ai-studio-bar">
+        <select
+          class="ai-studio-select"
+          [ngModel]="selectedDocType()"
+          (ngModelChange)="onDocTypeChange($event)"
+          aria-label="Document register"
+        >
+          @for (dt of docTypes; track dt.id) {
+            <option [value]="dt.id">{{ dt.name }}</option>
+          }
+        </select>
+
+        <select
+          class="ai-studio-select"
+          [ngModel]="selectedStyle()"
+          (ngModelChange)="onStyleChange($event)"
+          aria-label="Rewrite style"
+        >
+          @for (s of styles; track s.id) {
+            <option [value]="s.id">{{ s.name }}</option>
+          }
+        </select>
+
+        <button
+          type="button"
+          class="ai-studio-toggle"
+          [class.ai-studio-toggle--active]="useSurroundingContext()"
+          (click)="toggleUseContext()"
+          title="Include surrounding prose before and after selection"
+        >
+          Context: {{ useSurroundingContext() ? 'ON' : 'OFF' }}
+        </button>
+
+        <button
+          type="button"
+          class="ai-studio-toggle"
+          [class.ai-studio-toggle--active]="showCustomDirection()"
+          (click)="showCustomDirection.update(v => !v)"
+        >
+          + Direction
+        </button>
+
+        @if (memoryService.isActiveForPrompt()) {
+          <span class="ai-pop-meta eloqui-mono" style="margin-left:auto;">
+            · Memory ON
+          </span>
+        }
+      </div>
+
+      @if (showCustomDirection()) {
+        <div class="ai-custom-dir-row">
+          <input
+            type="text"
+            class="ai-custom-dir-input"
+            [(ngModel)]="customDirectionText"
+            (keydown.enter)="runCustomDirection()"
+            placeholder="Custom instruction (e.g. 'sharper dialogue', 'more ominous')..."
+          />
+          <button mat-tonal-button type="button" (click)="runCustomDirection()" [disabled]="isLoading() || !customDirectionText.trim()">
+            Apply
+          </button>
+        </div>
+      }
 
       <div class="ai-pop-split">
         <!-- Left Quick-Action Rail -->
@@ -624,6 +745,14 @@ const LANGUAGE_OPTIONS = [
                       </button>
                       <button
                         type="button"
+                        class="ai-inline-action"
+                        (click)="stageVariant(v.text, $event)"
+                        title="Stage as inline track-changes diff in editor"
+                      >
+                        Stage Diff
+                      </button>
+                      <button
+                        type="button"
                         class="ai-inline-action ai-inline-action--accent"
                         (click)="applyVariant(v.text, $event)"
                       >
@@ -653,6 +782,10 @@ const LANGUAGE_OPTIONS = [
             <mat-icon fontSet="material-symbols-rounded">difference</mat-icon>
             <span>{{ showDiffHighlights() ? 'Hide Diffs' : 'Show Diffs' }}</span>
           </button>
+          <button mat-button type="button" (click)="openFullStudio.emit()" title="Open Full Paraphrase Studio">
+            <mat-icon fontSet="material-symbols-rounded">open_in_full</mat-icon>
+            <span>Full Studio</span>
+          </button>
           @if (lastUsage(); as u) {
             <span class="ai-footer-usage eloqui-mono eloqui-tabular" [title]="usageTooltip(u)">
               · {{ usageTracker.formatCompactUsage(u) }}
@@ -681,6 +814,7 @@ export class EditorAiBubbleComponent implements OnInit, AfterViewInit, OnDestroy
   modelService = inject(ModelService);
   shortcutsService = inject(ShortcutsService);
   usageTracker = inject(UsageTrackerService);
+  memoryService = inject(ManuscriptMemoryService);
 
   @ViewChild('bubbleRoot') bubbleRootEl?: ElementRef<HTMLDivElement>;
 
@@ -692,17 +826,26 @@ export class EditorAiBubbleComponent implements OnInit, AfterViewInit, OnDestroy
 
   close = output<void>();
   applyText = output<string>();
+  stageDiffText = output<string>();
   insertBelowText = output<string>();
   openCreatePrompt = output<void>();
+  openFullStudio = output<void>();
 
   readonly toneOptions = TONE_OPTIONS;
   readonly languageOptions = LANGUAGE_OPTIONS;
+  readonly docTypes = DOCUMENT_TYPES;
+  readonly styles = PARAPHRASE_STYLES;
 
   activeAction = signal<RewriteActionId>('improve');
   activeCustomPromptId = signal<string | null>(null);
   activeCustomPrompt = signal<CustomPrompt | null>(null);
   selectedTone = signal<string>('Confident');
   selectedLanguage = signal<string>('Spanish');
+  selectedDocType = signal<string>('novel_sfw');
+  selectedStyle = signal<string>('natural');
+  useSurroundingContext = signal<boolean>(true);
+  showCustomDirection = signal<boolean>(false);
+  customDirectionText = '';
 
   showToneMenu = signal(false);
   showMoreMenu = signal(false);
@@ -777,6 +920,7 @@ export class EditorAiBubbleComponent implements OnInit, AfterViewInit, OnDestroy
   });
 
   ngOnInit() {
+    this.selectedDocType.set(this.blockService.documentType() || 'novel_sfw');
     if (this.effectiveTargetText().length > 0) {
       void this.runAction('improve');
     }
@@ -804,10 +948,35 @@ export class EditorAiBubbleComponent implements OnInit, AfterViewInit, OnDestroy
   }
 
   onModelChange(newModelId: string) {
-    this.modelService.setTaskRole('paraphraseModelId', newModelId);
+    this.modelService.applyModelSelection('paraphraseModelId', newModelId);
     if (this.variants().length > 0) {
       void this.regenerate();
     }
+  }
+
+  onDocTypeChange(nextType: string) {
+    this.selectedDocType.set(nextType);
+    this.blockService.setDocumentType(nextType);
+    if (this.variants().length > 0) void this.regenerate();
+  }
+
+  onStyleChange(nextStyle: string) {
+    this.selectedStyle.set(nextStyle);
+    if (this.variants().length > 0) void this.regenerate();
+  }
+
+  toggleUseContext() {
+    this.useSurroundingContext.update(v => !v);
+    if (this.variants().length > 0) void this.regenerate();
+  }
+
+  async runCustomDirection() {
+    const dir = this.customDirectionText.trim();
+    if (!dir) return;
+    this.activeAction.set('custom');
+    this.activeCustomPromptId.set(null);
+    this.activeCustomPrompt.set(null);
+    await this.executeRewrite({ action: 'custom', customInstruction: dir, count: 4 });
   }
 
   toggleToneMenu() {
@@ -853,6 +1022,8 @@ export class EditorAiBubbleComponent implements OnInit, AfterViewInit, OnDestroy
     const custom = this.activeCustomPrompt();
     if (action === 'custom' && custom) {
       await this.runCustomPrompt(custom);
+    } else if (action === 'custom' && this.customDirectionText.trim()) {
+      await this.runCustomDirection();
     } else if (action === 'tone') {
       await this.runTone(this.selectedTone());
     } else if (action === 'translate') {
@@ -883,12 +1054,15 @@ export class EditorAiBubbleComponent implements OnInit, AfterViewInit, OnDestroy
         text: target,
         tone: opts.tone,
         targetLanguage: opts.targetLanguage,
+        documentType: this.selectedDocType(),
+        style: this.selectedStyle(),
+        useContext: this.useSurroundingContext(),
         customInstruction: opts.customInstruction,
         count: opts.count,
         contextBefore: this.contextBefore(),
         contextAfter: this.contextAfter(),
         documentTitle: this.blockService.currentDoc()?.title,
-        isUncensored: this.blockService.isUncensored()
+        isUncensored: this.blockService.isUncensored() || this.selectedDocType() === 'novel_nsfw'
       });
 
       if (!res.ok) {
@@ -915,6 +1089,12 @@ export class EditorAiBubbleComponent implements OnInit, AfterViewInit, OnDestroy
   applyVariant(text: string, event?: Event) {
     event?.stopPropagation();
     this.applyText.emit(text);
+    this.close.emit();
+  }
+
+  stageVariant(text: string, event?: Event) {
+    event?.stopPropagation();
+    this.stageDiffText.emit(text);
     this.close.emit();
   }
 

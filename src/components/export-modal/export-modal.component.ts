@@ -6,6 +6,7 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { ExportFormat, ExportScope, ExportService } from '../../services/export.service';
 import { BlockService } from '../../services/block.service';
+import { BookFrontMatter } from '../../services/storage.service';
 import { OrientationService } from '../../services/orientation.service';
 import { copyTextSafely } from '../../utils/clipboard.util';
 import {
@@ -583,6 +584,61 @@ import {
           </app-ui-container>
         </div>
 
+        <!-- 3b. Collapsible Book Front & Back Matter (EPUB · PDF · HTML) -->
+        <app-ui-container surface="elevated" padding="md" radius="lg" border="subtle">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div>
+              <div style="font-size:0.8125rem;font-weight:600;color:var(--ds-text-primary);">Book Front &amp; Back Matter</div>
+              <div style="font-size:0.6875rem;color:var(--ds-text-muted);">Author name, subtitle, dedication, epigraph &amp; author bio for full-book exports</div>
+            </div>
+            <app-ui-button variant="ghost" size="xs" (click)="showFrontMatter.set(!showFrontMatter())">
+              <span>{{ showFrontMatter() ? 'Hide' : 'Configure' }}</span>
+            </app-ui-button>
+          </div>
+
+          @if (showFrontMatter()) {
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px;">
+              <app-ui-form-field label="Author Name">
+                <app-ui-input
+                  [ngModel]="blockService.frontMatter().authorName || ''"
+                  (ngModelChange)="updateFrontMatterField('authorName', $event)"
+                  placeholder="Pen name or author"
+                ></app-ui-input>
+              </app-ui-form-field>
+              <app-ui-form-field label="Book Subtitle">
+                <app-ui-input
+                  [ngModel]="blockService.frontMatter().subtitle || ''"
+                  (ngModelChange)="updateFrontMatterField('subtitle', $event)"
+                  placeholder="A Novel / Volume I"
+                ></app-ui-input>
+              </app-ui-form-field>
+              <app-ui-form-field label="Dedication">
+                <app-ui-input
+                  [ngModel]="blockService.frontMatter().dedication || ''"
+                  (ngModelChange)="updateFrontMatterField('dedication', $event)"
+                  placeholder="For..."
+                ></app-ui-input>
+              </app-ui-form-field>
+              <app-ui-form-field label="Epigraph">
+                <app-ui-input
+                  [ngModel]="blockService.frontMatter().epigraph || ''"
+                  (ngModelChange)="updateFrontMatterField('epigraph', $event)"
+                  placeholder="Opening quote or verse"
+                ></app-ui-input>
+              </app-ui-form-field>
+            </div>
+            <div style="margin-top:10px;">
+              <app-ui-form-field label="About the Author (Back Matter)">
+                <app-ui-input
+                  [ngModel]="blockService.frontMatter().authorBio || ''"
+                  (ngModelChange)="updateFrontMatterField('authorBio', $event)"
+                  placeholder="Short author biography for end page"
+                ></app-ui-input>
+              </app-ui-form-field>
+            </div>
+          }
+        </app-ui-container>
+
         <!-- 4. Live Output Preview -->
         <app-ui-container surface="surface" padding="none" radius="lg" border="subtle">
           <div class="exp-preview-bar">
@@ -664,10 +720,15 @@ export class ExportModalComponent implements OnInit, OnDestroy {
   customTitle = '';
   includeMetadata = true;
 
+  showFrontMatter = signal<boolean>(false);
   isExporting = signal<boolean>(false);
   isCopied = signal<boolean>(false);
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
   private printFrame: HTMLIFrameElement | null = null;
+
+  updateFrontMatterField<K extends keyof BookFrontMatter>(field: K, value: string) {
+    this.blockService.updateFrontMatter({ [field]: value });
+  }
 
   previewData = computed(() => {
     return this.exportService.generatePreview({
@@ -676,7 +737,8 @@ export class ExportModalComponent implements OnInit, OnDestroy {
       respectRedactions: this.respectRedactions(),
       redactionStyle: this.redactionStyle(),
       customTitle: this.customTitle.trim() || undefined,
-      includeMetadata: this.includeMetadata
+      includeMetadata: this.includeMetadata,
+      frontMatter: this.blockService.frontMatter()
     });
   });
 
@@ -743,7 +805,8 @@ export class ExportModalComponent implements OnInit, OnDestroy {
         redactionStyle: this.redactionStyle(),
         customTitle: this.customTitle.trim() || undefined,
         includeMetadata: this.includeMetadata,
-        pageOrientation: this.pageOrientation()
+        pageOrientation: this.pageOrientation(),
+        frontMatter: this.blockService.frontMatter()
       });
       setTimeout(() => {
         this.isExporting.set(false);

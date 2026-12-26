@@ -264,6 +264,66 @@ import {
       border-radius: var(--ds-radius-md);
       background-color: var(--ds-bg-surface);
     }
+    .met-budget-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      padding: 10px 12px;
+      border-radius: var(--ds-radius-md);
+      background-color: var(--ds-bg-surface);
+      border: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.08));
+    }
+    .met-budget-presets {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .met-budget-btn {
+      padding: 4px 10px;
+      border-radius: var(--ds-radius-sm);
+      border: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.12));
+      background-color: transparent;
+      color: var(--ds-text-secondary);
+      font-size: 0.71875rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .met-budget-btn--active {
+      background-color: var(--ds-accent);
+      color: var(--ds-accent-contrast, #fff);
+      border-color: transparent;
+    }
+    .met-budget-input {
+      width: 78px;
+      padding: 4px 8px;
+      border-radius: var(--ds-radius-sm);
+      border: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.14));
+      background-color: var(--ds-bg-elevated);
+      color: var(--ds-text-primary);
+      font-size: 0.71875rem;
+    }
+    .met-budget-track {
+      width: 100%;
+      height: 5px;
+      border-radius: var(--ds-radius-sm);
+      background-color: var(--ds-bg-elevated);
+      overflow: hidden;
+    }
+    .met-budget-fill {
+      height: 100%;
+      background-color: var(--ds-accent);
+      transition: width 180ms ease;
+    }
+    .met-budget-fill--warn {
+      background-color: var(--ds-warning-text, #d97706);
+    }
+    .met-budget-fill--exceeded {
+      background-color: var(--ds-danger-text, #dc2626);
+    }
   `],
   template: `
     <app-ui-modal-shell maxWidth="4xl" bodyPadding="md" ariaLabel="Writing Metrics and Goals" (close)="close.emit()">
@@ -373,8 +433,72 @@ import {
               <app-ui-container surface="surface" padding="sm" radius="md" border="subtle">
                 <span class="met-stat-label">Total Spend</span>
                 <span class="met-stat-val eloqui-tabular">{{ formatUsd(usageTracker.totalCostUsd()) }}</span>
-                <span class="met-stat-sub">{{ usageTracker.totalCostUsd() === 0 ? 'Free / local tier' : 'Cumulative session' }}</span>
+                <span class="met-stat-sub">
+                  @if (usageTracker.sessionBudgetUsd() !== null) {
+                    of {{ formatUsd(usageTracker.sessionBudgetUsd()!) }} cap · {{ usageTracker.isBudgetExceeded() ? 'Cap reached' : usageTracker.budgetProgressPct() + '%' }}
+                  } @else {
+                    {{ usageTracker.totalCostUsd() === 0 ? 'Free / local tier' : 'Cumulative session' }}
+                  }
+                </span>
               </app-ui-container>
+            </div>
+
+            <!-- Session Spend Cap & Auto-Fallback Guardrail -->
+            <div class="met-budget-bar">
+              <div style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 240px;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span style="font-size:0.75rem;font-weight:700;color:var(--ds-text-primary);">Session Spend Cap</span>
+                  <span class="eloqui-mono eloqui-tabular" style="font-size:0.71875rem;color:var(--ds-text-muted);">
+                    {{ usageTracker.sessionBudgetUsd() === null ? 'Unlimited' : formatUsd(usageTracker.sessionBudgetUsd()!) }}
+                  </span>
+                </div>
+                <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.71875rem;color:var(--ds-text-secondary);cursor:pointer;">
+                  <input
+                    type="checkbox"
+                    [checked]="usageTracker.autoFallbackOnBudget()"
+                    (change)="usageTracker.setAutoFallbackOnBudget($any($event.target).checked)"
+                  />
+                  <span>Auto-fallback paid calls to Free when cap reached</span>
+                </label>
+              </div>
+
+              <div class="met-budget-presets">
+                <button
+                  type="button"
+                  class="met-budget-btn"
+                  [class.met-budget-btn--active]="usageTracker.sessionBudgetUsd() === null"
+                  (click)="applyBudgetPreset(null)"
+                >Unlimited</button>
+                @for (amt of budgetPresets; track amt) {
+                  <button
+                    type="button"
+                    class="met-budget-btn eloqui-mono eloqui-tabular"
+                    [class.met-budget-btn--active]="usageTracker.sessionBudgetUsd() === amt"
+                    (click)="applyBudgetPreset(amt)"
+                  >{{ '$' + amt.toFixed(2) }}</button>
+                }
+                <input
+                  type="number"
+                  min="0"
+                  step="0.25"
+                  class="met-budget-input eloqui-mono eloqui-tabular"
+                  placeholder="Custom $"
+                  [ngModel]="customBudgetInput()"
+                  (ngModelChange)="onCustomBudgetChange($event)"
+                  aria-label="Custom session spend cap USD"
+                />
+              </div>
+
+              @if (usageTracker.sessionBudgetUsd() !== null) {
+                <div class="met-budget-track">
+                  <div
+                    class="met-budget-fill"
+                    [class.met-budget-fill--warn]="usageTracker.budgetProgressPct() >= 75 && !usageTracker.isBudgetExceeded()"
+                    [class.met-budget-fill--exceeded]="usageTracker.isBudgetExceeded()"
+                    [style.width.%]="usageTracker.budgetProgressPct()"
+                  ></div>
+                </div>
+              }
             </div>
 
             @if (usageTracker.sortedModelUsage().length > 0) {
@@ -645,6 +769,28 @@ export class MetricsModalComponent {
 
   docTargetInput = this.blockService.documentTarget();
   dailyTargetInput = this.blockService.dailyTarget();
+  readonly budgetPresets = [0.25, 1.0, 5.0];
+  customBudgetInput = signal<string>(
+    this.usageTracker.sessionBudgetUsd() !== null ? String(this.usageTracker.sessionBudgetUsd()) : ''
+  );
+
+  applyBudgetPreset(amount: number | null) {
+    this.usageTracker.setSessionBudget(amount);
+    this.customBudgetInput.set(amount !== null ? String(amount) : '');
+  }
+
+  onCustomBudgetChange(raw: string | number) {
+    const str = String(raw ?? '').trim();
+    this.customBudgetInput.set(str);
+    if (!str) {
+      this.usageTracker.setSessionBudget(null);
+      return;
+    }
+    const parsed = Number(str);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      this.usageTracker.setSessionBudget(parsed);
+    }
+  }
 
   hoveredPoint = signal<{ x: number; y: number; count: number; formattedTime: string } | null>(null);
 

@@ -133,6 +133,68 @@ import {
       font-weight: 700;
       color: var(--ds-text-primary);
     }
+    .roles-routing-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+      padding-top: 8px;
+      border-top: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.08));
+    }
+    .roles-preset-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .roles-preset-btn {
+      padding: 4px 10px;
+      border-radius: var(--ds-radius-sm);
+      border: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.12));
+      background-color: var(--ds-bg-surface);
+      color: var(--ds-text-secondary);
+      font-size: 0.71875rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .roles-preset-btn:hover {
+      border-color: var(--ds-accent);
+      color: var(--ds-text-primary);
+    }
+    .roles-switch-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.71875rem;
+      color: var(--ds-text-secondary);
+    }
+    .roles-switch-group label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .model-pin-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: var(--ds-radius-sm);
+      border: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.1));
+      background-color: var(--ds-bg-surface);
+      color: var(--ds-text-muted);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .model-pin-btn--active {
+      color: #f59e0b;
+      border-color: rgba(245, 158, 11, 0.4);
+      background-color: rgba(245, 158, 11, 0.1);
+    }
 
     /* Health Banner */
     /* Compact Runtime Status Pill */
@@ -951,12 +1013,46 @@ import {
                   <app-ui-model-picker
                     [compact]="true"
                     [label]="''"
+                    [taskRole]="getTaskRoleKey(rc.key)"
                     [ariaLabel]="'Select model for ' + rc.title"
                     [modelId]="getRoleModelId(rc.key)"
                     (modelIdChange)="assignRole(rc.key, $event)"
                   ></app-ui-model-picker>
                 </div>
               }
+            </div>
+
+            <div class="roles-routing-row">
+              <div class="roles-preset-strip">
+                <span style="font-size:0.71875rem;font-weight:600;color:var(--ds-text-muted);">Quick Preset (All Roles):</span>
+                @for (preset of modelService.smartPresets; track preset.id) {
+                  <button
+                    type="button"
+                    class="roles-preset-btn"
+                    [title]="preset.description"
+                    (click)="applyPresetToAllRoles(preset.id)"
+                  >{{ preset.name }}</button>
+                }
+              </div>
+
+              <div class="roles-switch-group">
+                <label>
+                  <input
+                    type="checkbox"
+                    [checked]="modelService.syncAllTasks()"
+                    (change)="modelService.setSyncAllTasks($any($event.target).checked)"
+                  />
+                  <span>Sync across tools</span>
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    [checked]="modelService.autoFallbackEnabled()"
+                    (change)="modelService.setAutoFallbackEnabled($any($event.target).checked)"
+                  />
+                  <span>Auto-fallback on errors</span>
+                </label>
+              </div>
             </div>
           }
         </div>
@@ -1170,9 +1266,23 @@ import {
                                     {{ modelService.groupingMode() === 'creator' ? m.apiHostLabel : m.creator }} · {{ m.architecture }}
                                   </span>
                                 </div>
-                                <div class="model-spec-col">
-                                  <span class="model-sub eloqui-mono" style="margin-top:0;color:var(--ds-text-primary);font-weight:600;">{{ m.contextWindow }}</span>
-                                  <span class="model-sub eloqui-mono eloqui-tabular" [class.status-ok]="rate.isFree">{{ rate.shortLabel }}</span>
+                                <div style="display:flex;align-items:flex-start;gap:8px;flex-shrink:0;">
+                                  <div class="model-spec-col">
+                                    <span class="model-sub eloqui-mono" style="margin-top:0;color:var(--ds-text-primary);font-weight:600;">{{ m.contextWindow }}</span>
+                                    <span class="model-sub eloqui-mono eloqui-tabular" [class.status-ok]="rate.isFree">{{ rate.shortLabel }}</span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    class="model-pin-btn"
+                                    [class.model-pin-btn--active]="modelService.isModelPinned(m.id)"
+                                    (click)="modelService.togglePinModel(m.id)"
+                                    [title]="modelService.isModelPinned(m.id) ? 'Unpin favorite model' : 'Pin favorite model'"
+                                    [attr.aria-label]="modelService.isModelPinned(m.id) ? 'Unpin model' : 'Pin model'"
+                                  >
+                                    <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">
+                                      {{ modelService.isModelPinned(m.id) ? 'star' : 'star_outline' }}
+                                    </mat-icon>
+                                  </button>
                                 </div>
                               </div>
                               <p class="model-desc">{{ m.description }}</p>
@@ -1365,9 +1475,23 @@ import {
                           <h4 class="model-title">{{ m.name }}</h4>
                           <span class="model-sub">{{ m.creator }} · {{ m.architecture }} · Zero Key</span>
                         </div>
-                        <div class="model-spec-col">
-                          <span class="model-sub eloqui-mono" style="margin-top:0;color:var(--ds-text-primary);font-weight:600;">{{ m.contextWindow }}</span>
-                          <span class="model-sub eloqui-mono status-ok">{{ rate.label }}</span>
+                        <div style="display:flex;align-items:flex-start;gap:8px;flex-shrink:0;">
+                          <div class="model-spec-col">
+                            <span class="model-sub eloqui-mono" style="margin-top:0;color:var(--ds-text-primary);font-weight:600;">{{ m.contextWindow }}</span>
+                            <span class="model-sub eloqui-mono status-ok">{{ rate.label }}</span>
+                          </div>
+                          <button
+                            type="button"
+                            class="model-pin-btn"
+                            [class.model-pin-btn--active]="modelService.isModelPinned(m.id)"
+                            (click)="modelService.togglePinModel(m.id)"
+                            [title]="modelService.isModelPinned(m.id) ? 'Unpin favorite model' : 'Pin favorite model'"
+                            [attr.aria-label]="modelService.isModelPinned(m.id) ? 'Unpin model' : 'Pin model'"
+                          >
+                            <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">
+                              {{ modelService.isModelPinned(m.id) ? 'star' : 'star_outline' }}
+                            </mat-icon>
+                          </button>
                         </div>
                       </div>
                       <p class="model-desc">{{ m.description }}</p>
@@ -2128,6 +2252,16 @@ export class ModelsModalComponent implements OnInit {
     void this.modelService.ensureProviderSynced(host);
   }
 
+  getTaskRoleKey(key: 'grammar' | 'drafting' | 'paraphrase' | 'chat'): keyof TaskModelConfig {
+    const map: Record<typeof key, keyof TaskModelConfig> = {
+      grammar: 'grammarModelId',
+      drafting: 'draftingModelId',
+      paraphrase: 'paraphraseModelId',
+      chat: 'chatModelId'
+    };
+    return map[key];
+  }
+
   getRoleModelId(key: 'grammar' | 'drafting' | 'paraphrase' | 'chat'): string {
     const roles = this.modelService.taskRoles();
     if (key === 'grammar') return roles.grammarModelId;
@@ -2137,13 +2271,13 @@ export class ModelsModalComponent implements OnInit {
   }
 
   assignRole(role: 'grammar' | 'drafting' | 'paraphrase' | 'chat', modelId: string) {
-    const map: Record<typeof role, keyof TaskModelConfig> = {
-      grammar: 'grammarModelId',
-      drafting: 'draftingModelId',
-      paraphrase: 'paraphraseModelId',
-      chat: 'chatModelId'
-    };
-    this.modelService.setTaskRole(map[role], modelId || DEFAULT_FREE_MODEL_ID);
+    this.modelService.applyModelSelection(this.getTaskRoleKey(role), modelId || DEFAULT_FREE_MODEL_ID);
+  }
+
+  applyPresetToAllRoles(presetId: string) {
+    for (const rc of this.roleCards) {
+      this.modelService.setTaskRole(this.getTaskRoleKey(rc.key), presetId);
+    }
   }
 
   getSuite(modelId: string): ModelDiagnosticSuiteResult | undefined {

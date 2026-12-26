@@ -154,6 +154,27 @@
 
                   <button
                     type="button"
+                    class="editor-fab-item"
+                    [class.editor-fab-item--active]="showReferencePane()"
+                    (click)="toggleReferencePane()"
+                    (mousedown)="$event.preventDefault()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">chrome_reader_mode</mat-icon>
+                    <span>Ref Pane{{ openCommentCount() > 0 ? ' (' + openCommentCount() + ')' : '' }}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="editor-fab-item"
+                    (click)="splitActiveChapterAtCursor()"
+                    (mousedown)="$event.preventDefault()"
+                  >
+                    <mat-icon fontSet="material-symbols-rounded">content_cut</mat-icon>
+                    <span>Split Ch.</span>
+                  </button>
+
+                  <button
+                    type="button"
                     class="editor-fab-item editor-fab-item--tonal"
                     (click)="openParaphraseModal(); closeEditorFabMenu()"
                     (mousedown)="$event.preventDefault()"
@@ -330,6 +351,29 @@
           >
             <mat-icon fontSet="material-symbols-rounded">find_replace</mat-icon>
             <span>Find</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="toggleReferencePane()"
+            (mousedown)="$event.preventDefault()"
+            class="ds-focus-ring editor-chip-btn"
+            [class.editor-chip-btn--active]="showReferencePane()"
+            title="Side-by-Side Reference Pane (Chapters, Memory & Revision Notes)"
+          >
+            <mat-icon fontSet="material-symbols-rounded">chrome_reader_mode</mat-icon>
+            <span>Ref Pane</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="splitActiveChapterAtCursor()"
+            (mousedown)="$event.preventDefault()"
+            class="ds-focus-ring editor-chip-btn"
+            title="Split Active Chapter at Cursor"
+          >
+            <mat-icon fontSet="material-symbols-rounded">content_cut</mat-icon>
+            <span>Split Ch.</span>
           </button>
 
           <button
@@ -606,7 +650,71 @@
               <span class="editor-meta-dot">·</span>
               <span class="editor-mature-note">18+</span>
             }
+
+            <span class="editor-meta-dot">·</span>
+            <button
+              type="button"
+              class="sprint-quiet-trigger eloqui-mono eloqui-tabular"
+              [class.sprint-quiet-trigger--active]="sprintRunning() || showSprintControls()"
+              (click)="toggleSprintControls()"
+              title="Subtle Focus Sprint Timer"
+            >
+              <mat-icon fontSet="material-symbols-rounded">timer</mat-icon>
+              <span>
+                @if (sprintRunning()) {
+                  {{ sprintFormattedTime() }} · +{{ sprintWordsGained() }}w
+                } @else {
+                  Sprint
+                }
+              </span>
+            </button>
+
+            @if (openCommentCount() > 0) {
+              <span class="editor-meta-dot">·</span>
+              <button
+                type="button"
+                class="sprint-quiet-trigger eloqui-mono eloqui-tabular"
+                (click)="toggleReferencePane('comments')"
+                title="View chapter revision notes"
+              >
+                <mat-icon fontSet="material-symbols-rounded">comment</mat-icon>
+                <span>{{ openCommentCount() }} todo</span>
+              </button>
+            }
           </div>
+
+          @if (showSprintControls()) {
+            <div class="sprint-inline-bar" role="region" aria-label="Writing sprint timer">
+              <div class="sprint-presets">
+                @for (m of [15, 25, 50]; track m) {
+                  <button
+                    type="button"
+                    class="sprint-preset-btn eloqui-mono"
+                    [class.sprint-preset-btn--active]="sprintMinutes() === m"
+                    (click)="setSprintPreset(m)"
+                  >{{ m }}m</button>
+                }
+              </div>
+              <span class="sprint-clock eloqui-mono eloqui-tabular">{{ sprintFormattedTime() }}</span>
+              <span class="sprint-progress eloqui-mono eloqui-tabular">
+                +{{ sprintWordsGained() }}/{{ sprintWordGoal() }}w
+              </span>
+              <input
+                type="number"
+                min="50"
+                step="50"
+                class="sprint-goal-input eloqui-mono"
+                [ngModel]="sprintWordGoal()"
+                (ngModelChange)="sprintWordGoal.set(+$event || 300)"
+                aria-label="Sprint word goal"
+                title="Sprint word count target"
+              />
+              <button type="button" class="sprint-ctrl-btn sprint-ctrl-btn--primary" (click)="toggleSprintRun()">
+                {{ sprintRunning() ? 'Pause' : 'Start' }}
+              </button>
+              <button type="button" class="sprint-ctrl-btn" (click)="resetSprint()">Reset</button>
+            </div>
+          }
         </header>
 
         <!-- Active Chapter Canvas -->
@@ -647,6 +755,24 @@
             [innerHTML]="redactedSafeContent()"
           ></div>
         } @else if (typingAnalytics.editorViewMode() === 'wysiwyg') {
+          <!-- Pending Track-Changes Review Bar -->
+          @if (pendingRevisions().length > 0) {
+            <div class="tc-review-bar" role="region" aria-label="Pending track changes">
+              <span class="tc-review-count eloqui-mono eloqui-tabular">
+                {{ pendingRevisions().length }} pending revision{{ pendingRevisions().length === 1 ? '' : 's' }}
+              </span>
+              <span class="tc-review-hint">Click any highlight in the draft to inspect</span>
+              <div class="tc-review-actions">
+                <button type="button" class="tc-btn tc-btn--reject" (click)="rejectAllTrackedChanges()">
+                  Reject All
+                </button>
+                <button type="button" class="tc-btn tc-btn--accept" (click)="acceptAllTrackedChanges()">
+                  Accept All
+                </button>
+              </div>
+            </div>
+          }
+
           <!-- Typora-Inspired Live WYSIWYM Surface + Non-Destructive Prose Underline Overlay -->
           <div class="prose-surface-wrap" #proseSurfaceWrap>
             <div
@@ -870,6 +996,187 @@
           </button>
         </div>
       </div>
+
+      <!-- On-Demand Side-by-Side Reference Pane (Chapters · Memory & Beats · Margin Notes) -->
+      @if (showReferencePane()) {
+        <aside class="reference-pane" [class.reference-pane--mobile]="isCompactMobile()" aria-label="Reference Pane">
+          <div class="reference-pane-head">
+            <div class="reference-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                class="reference-tab-btn"
+                [class.reference-tab-btn--active]="referenceTab() === 'chapters'"
+                (click)="referenceTab.set('chapters')"
+              >Chapters</button>
+              <button
+                type="button"
+                role="tab"
+                class="reference-tab-btn"
+                [class.reference-tab-btn--active]="referenceTab() === 'memory'"
+                (click)="referenceTab.set('memory')"
+              >Memory</button>
+              <button
+                type="button"
+                role="tab"
+                class="reference-tab-btn"
+                [class.reference-tab-btn--active]="referenceTab() === 'comments'"
+                (click)="referenceTab.set('comments')"
+              >
+                Notes
+                @if (openCommentCount() > 0) {
+                  <span class="eloqui-mono">({{ openCommentCount() }})</span>
+                }
+              </button>
+            </div>
+            <button type="button" class="outline-close-btn" (click)="showReferencePane.set(false)" aria-label="Close Reference Pane">
+              <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+            </button>
+          </div>
+
+          <div class="reference-pane-body custom-scrollbar">
+            @if (referenceTab() === 'chapters') {
+              <label class="ref-field-label" for="refChapterSelect">Compare / Read Chapter</label>
+              <select
+                id="refChapterSelect"
+                class="ref-select"
+                [ngModel]="referenceChapter()?.id || ''"
+                (ngModelChange)="referenceChapterId.set($event)"
+              >
+                @for (ch of blockService.chapters(); track ch.id; let idx = $index) {
+                  <option [value]="ch.id">Ch {{ idx + 1 }}: {{ ch.title || 'Untitled' }}</option>
+                }
+              </select>
+
+              @if (referenceChapter(); as refCh) {
+                <div class="ref-meta-strip eloqui-mono">
+                  <span>{{ (refCh.status || 'draft') | uppercase }}</span>
+                  <span>·</span>
+                  <span>{{ blockService.getChapterWordCount(refCh) | number }}w</span>
+                </div>
+                @if (refCh.synopsis) {
+                  <div class="ref-box">
+                    <span class="ref-box-lbl">Synopsis</span>
+                    <p>{{ refCh.synopsis }}</p>
+                  </div>
+                }
+                <div
+                  class="ref-prose-view eloqui-wysiwym-surface"
+                  [innerHTML]="referenceChapterSafeHtml()"
+                ></div>
+              }
+            } @else if (referenceTab() === 'memory') {
+              <div class="ref-section">
+                <label class="ref-field-label">Active Chapter Synopsis</label>
+                <textarea
+                  rows="2"
+                  class="ref-textarea"
+                  [ngModel]="blockService.activeChapter()?.synopsis || ''"
+                  (ngModelChange)="saveActiveChapterSynopsis($event)"
+                  placeholder="One-line summary of this chapter…"
+                ></textarea>
+
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
+                  <label class="ref-field-label" style="margin:0;">Scene Beats (1 per line)</label>
+                  <button
+                    type="button"
+                    class="ref-mini-action"
+                    [disabled]="expandingRefBeats() || !activeChapterBeatsText().trim()"
+                    (click)="expandActiveBeatsToDraft()"
+                  >
+                    {{ expandingRefBeats() ? 'Drafting…' : 'Expand Beats → Draft' }}
+                  </button>
+                </div>
+                <textarea
+                  rows="4"
+                  class="ref-textarea"
+                  [ngModel]="activeChapterBeatsText()"
+                  (ngModelChange)="saveActiveChapterBeats($event)"
+                  placeholder="- Character enters archive&#10;- Confronts mentor"
+                ></textarea>
+              </div>
+
+              <div class="ref-divider"></div>
+
+              <div class="ref-section">
+                <div class="ref-field-label">Manuscript Memory — Characters</div>
+                <div class="ref-quick-add">
+                  <input
+                    type="text"
+                    class="ref-input"
+                    placeholder="Character name…"
+                    [ngModel]="quickCharName()"
+                    (ngModelChange)="quickCharName.set($event)"
+                  />
+                  <input
+                    type="text"
+                    class="ref-input"
+                    placeholder="Role / traits…"
+                    [ngModel]="quickCharRole()"
+                    (ngModelChange)="quickCharRole.set($event)"
+                  />
+                  <button type="button" class="ref-mini-action" (click)="addQuickMemoryCharacter()">Add</button>
+                </div>
+                @for (char of manuscriptMemory.memory().characters; track char.id) {
+                  <div class="ref-mem-item">
+                    <strong>{{ char.name }}</strong>
+                    @if (char.role) {
+                      <span> · {{ char.role }}</span>
+                    }
+                    @if (char.traits) {
+                      <div class="ref-mem-sub">{{ char.traits }}</div>
+                    }
+                  </div>
+                } @empty {
+                  <p class="ref-empty">No characters saved yet. Add one above or extract from AI Hub.</p>
+                }
+
+                @if (manuscriptMemory.memory().toneAndVoice || manuscriptMemory.memory().continuityNotes) {
+                  <div class="ref-box" style="margin-top:8px;">
+                    @if (manuscriptMemory.memory().toneAndVoice) {
+                      <div><span class="ref-box-lbl">Voice:</span> {{ manuscriptMemory.memory().toneAndVoice }}</div>
+                    }
+                    @if (manuscriptMemory.memory().continuityNotes) {
+                      <div style="margin-top:4px;"><span class="ref-box-lbl">Continuity:</span> {{ manuscriptMemory.memory().continuityNotes }}</div>
+                    }
+                  </div>
+                }
+              </div>
+            } @else {
+              <div class="ref-section">
+                <label class="ref-field-label">Add Revision Note / TODO</label>
+                <div class="ref-quick-add">
+                  <textarea
+                    rows="2"
+                    class="ref-textarea"
+                    placeholder="Select text for an inline note, or add a chapter TODO here…"
+                    [ngModel]="newCommentNote()"
+                    (ngModelChange)="newCommentNote.set($event)"
+                  ></textarea>
+                  <button type="button" class="ref-mini-action" (click)="addStandaloneComment()">Add TODO</button>
+                </div>
+
+                @for (cm of activeChapterComments(); track cm.id) {
+                  <article class="ref-comment-card" [class.ref-comment-card--resolved]="cm.resolved">
+                    <div class="ref-comment-quote">“{{ cm.anchorText }}”</div>
+                    <p class="ref-comment-body">{{ cm.note }}</p>
+                    <div class="ref-comment-actions">
+                      <button type="button" class="ref-link-btn" (click)="toggleResolveMarginComment(cm.id)">
+                        {{ cm.resolved ? 'Reopen' : 'Resolve' }}
+                      </button>
+                      <button type="button" class="ref-link-btn ref-link-btn--danger" (click)="deleteMarginComment(cm.id)">
+                        Delete
+                      </button>
+                    </div>
+                  </article>
+                } @empty {
+                  <p class="ref-empty">No revision notes on this chapter yet. Highlight prose and click Comment, or add a TODO above.</p>
+                }
+              </div>
+            }
+          </div>
+        </aside>
+      }
     </div>
   }
 </div>
@@ -933,6 +1240,14 @@
       <button type="button" class="mobile-opt-btn" (click)="openDocSearchModal()">
         <mat-icon fontSet="material-symbols-rounded">manage_search</mat-icon>
         <span>Search All Ch.</span>
+      </button>
+      <button type="button" class="mobile-opt-btn" [class.mobile-opt-btn--on]="showReferencePane()" (click)="toggleReferencePane()">
+        <mat-icon fontSet="material-symbols-rounded">chrome_reader_mode</mat-icon>
+        <span>Reference Pane</span>
+      </button>
+      <button type="button" class="mobile-opt-btn" (click)="splitActiveChapterAtCursor()">
+        <mat-icon fontSet="material-symbols-rounded">content_cut</mat-icon>
+        <span>Split Chapter</span>
       </button>
       <button type="button" class="mobile-opt-btn" (click)="openParaphraseModal(); showMobileMoreMenu.set(false)">
         <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
@@ -1026,12 +1341,43 @@
     <button type="button" class="fsb-btn" (click)="exec('formatBlock', 'blockquote')" title="Quote"><mat-icon fontSet="material-symbols-rounded">format_quote</mat-icon></button>
     <span class="fsb-sep"></span>
     <span class="fsb-wc eloqui-mono">{{ selectionWordCount() }}w</span>
+    <button type="button" class="fsb-btn" (click)="openCommentComposer()" title="Add Margin Comment / TODO">
+      <mat-icon fontSet="material-symbols-rounded">add_comment</mat-icon>
+    </button>
     <button type="button" class="fsb-btn fsb-btn--accent" (click)="openAiBubble()" title="AI Assist">
       <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
     </button>
     <button type="button" class="fsb-btn fsb-btn--accent" (click)="openParaphraseModal()" title="Paraphrase">
       <mat-icon fontSet="material-symbols-rounded">edit_note</mat-icon>
     </button>
+  </div>
+}
+
+<!-- Inline Margin Comment Composer -->
+@if (showCommentComposer()) {
+  <div class="sheet-scrim" (click)="showCommentComposer.set(false)"></div>
+  <div class="editor-modal-card" [class.editor-bottom-sheet]="isCompactMobile()" role="dialog" aria-label="Add revision note">
+    @if (isCompactMobile()) {
+      <div class="sheet-handle"></div>
+    }
+    <div class="sheet-head">
+      <strong>Add Revision Note</strong>
+      <button type="button" class="outline-close-btn" (click)="showCommentComposer.set(false)">
+        <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+      </button>
+    </div>
+    <div class="ref-comment-quote" style="margin-bottom:8px;">“{{ commentAnchorQuote() }}”</div>
+    <textarea
+      rows="3"
+      class="med-textarea"
+      placeholder="Write your revision note or TODO…"
+      [ngModel]="commentDraft()"
+      (ngModelChange)="commentDraft.set($event)"
+    ></textarea>
+    <div class="med-actions" style="justify-content:flex-end;">
+      <button type="button" class="editor-find-action" (click)="showCommentComposer.set(false)">Cancel</button>
+      <button type="button" class="editor-find-action editor-find-action--accent" (click)="saveCommentFromComposer()">Save Note</button>
+    </div>
   </div>
 }
 
@@ -1263,8 +1609,41 @@
       <button mat-button type="button" (click)="ignoreProseRule(active.issue)">Ignore</button>
       <button mat-button type="button" (click)="dismissSuggestion(active.issue)">Dismiss</button>
       @if (active.issue.canAutoApply) {
+        <button mat-button type="button" (click)="stageSuggestionAsTrackedChange(active.issue, active.occurrenceIndex)">Stage Diff</button>
         <button mat-flat-button color="primary" type="button" (click)="applyPopoverFix()">Apply Fix</button>
       }
+    </div>
+  </div>
+}
+
+<!-- Click-to-Accept/Reject Track-Changes Inline Popover -->
+@if (activeTrackedPopover(); as tc) {
+  <div class="prose-fix-scrim" (click)="closeTrackedPopover()" aria-hidden="true"></div>
+  <div
+    class="prose-fix-popover tc-popover"
+    [class.editor-bottom-sheet]="isCompactMobile()"
+    [style.top.px]="isCompactMobile() ? null : tc.top"
+    [style.left.px]="isCompactMobile() ? null : tc.left"
+    role="dialog"
+    aria-label="Staged revision"
+    (click)="$event.stopPropagation()"
+  >
+    @if (isCompactMobile()) {
+      <div class="sheet-handle"></div>
+    }
+    <div class="prose-fix-head">
+      <span class="prose-review-item-type">Staged Track Change</span>
+      <button type="button" class="outline-close-btn" (click)="closeTrackedPopover()" aria-label="Close revision popover">
+        <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+      </button>
+    </div>
+    <div class="prose-review-diff" style="display:flex;flex-direction:column;gap:4px;">
+      <span class="prose-review-old">- {{ tc.original }}</span>
+      <span class="prose-review-new">+ {{ tc.proposed }}</span>
+    </div>
+    <div class="prose-fix-actions">
+      <button mat-button type="button" (click)="rejectTrackedChange(tc.id)">Reject</button>
+      <button mat-flat-button color="primary" type="button" (click)="acceptTrackedChange(tc.id)">Accept Change</button>
     </div>
   </div>
 }
@@ -1320,6 +1699,19 @@
         type="button"
         role="tab"
         class="prose-primary-tab"
+        [class.prose-primary-tab--active]="proseDrawerTab() === 'continuity'"
+        [attr.aria-selected]="proseDrawerTab() === 'continuity'"
+        (click)="switchProseDrawerTab('continuity')"
+      >
+        Continuity
+        @if (continuityIssues().length > 0) {
+          <span class="eloqui-tabular prose-tab-count">{{ continuityIssues().length }}</span>
+        }
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="prose-primary-tab"
         [class.prose-primary-tab--active]="proseDrawerTab() === 'readability'"
         [attr.aria-selected]="proseDrawerTab() === 'readability'"
         (click)="switchProseDrawerTab('readability')"
@@ -1354,6 +1746,7 @@
         <app-ui-model-picker
           label="Model"
           [compact]="true"
+          [taskRole]="'grammarModelId'"
           [modelId]="modelService.taskRoles().grammarModelId"
           (modelIdChange)="onProseReviewModelChange($event)"
           ariaLabel="Prose Review AI model"
@@ -1416,6 +1809,7 @@
               @if (lastReviewUndoHtml()) {
                 <button type="button" (click)="undoLastReviewFix()" class="prose-review-link">Undo fix</button>
               }
+              <button type="button" (click)="stageAllSuggestions()" class="prose-review-link" style="font-weight:600;">Stage All</button>
               <button type="button" (click)="applyAllSuggestions()" class="prose-review-accept-all">Accept All</button>
             </div>
           </div>
@@ -1457,6 +1851,7 @@
                 <button mat-button type="button" (click)="ignoreProseRule(s)">Ignore</button>
                 <button mat-button type="button" (click)="dismissSuggestion(s)">Dismiss</button>
                 @if (s.canAutoApply) {
+                  <button mat-button type="button" (click)="stageSuggestionAsTrackedChange(s, 0)">Stage Diff</button>
                   <button mat-flat-button color="primary" type="button" (click)="acceptSuggestion(s)">Apply</button>
                 }
               </div>
@@ -1481,6 +1876,91 @@
               <button type="button" (click)="undoLastReviewFix()" class="prose-review-link">Undo last fix</button>
             }
           </div>
+        }
+      </div>
+    } @else if (proseDrawerTab() === 'continuity') {
+      <div class="prose-review-controls">
+        <div class="prose-scope-switch" role="group" aria-label="Continuity Audit Scope">
+          <button
+            type="button"
+            class="prose-scope-btn"
+            [class.prose-scope-btn--active]="continuityScope() === 'document'"
+            (click)="continuityScope.set('document')"
+          >Full Book</button>
+          <button
+            type="button"
+            class="prose-scope-btn"
+            [class.prose-scope-btn--active]="continuityScope() === 'chapter'"
+            (click)="continuityScope.set('chapter')"
+          >Active Ch.</button>
+        </div>
+        <button
+          mat-flat-button
+          color="primary"
+          type="button"
+          class="prose-review-scan-btn"
+          (click)="runContinuityAudit()"
+          [disabled]="isAuditingContinuity()"
+        >
+          {{ isAuditingContinuity() ? 'Auditing…' : 'Audit Continuity' }}
+        </button>
+      </div>
+
+      <div class="prose-review-body custom-scrollbar">
+        @if (continuityError()) {
+          <div class="m3-callout m3-callout--warning">
+            <mat-icon fontSet="material-symbols-rounded">info</mat-icon>
+            <span>{{ continuityError() }}</span>
+          </div>
+        }
+
+        @if (!continuityRan()) {
+          <div class="prose-review-empty">
+            <mat-icon fontSet="material-symbols-rounded" style="color: var(--ds-text-muted);">fact_check</mat-icon>
+            <strong>Manuscript Continuity &amp; Voice Audit</strong>
+            <p style="font-size:0.75rem;color:var(--ds-text-muted);margin:4px 0 0;">
+              Checks character spelling drift, voice shifts, timeline contradictions, and Manuscript Memory rules across chapters.
+            </p>
+          </div>
+        } @else if (isAuditingContinuity()) {
+          <div class="prose-review-empty">
+            <mat-spinner [diameter]="24" strokeWidth="3"></mat-spinner>
+            <p>Checking continuity &amp; character names…</p>
+          </div>
+        } @else if (continuityIssues().length === 0) {
+          <div class="prose-review-empty">
+            <mat-icon fontSet="material-symbols-rounded" style="color: var(--ds-success-text);">check_circle</mat-icon>
+            <strong>Zero continuity or name contradictions found</strong>
+          </div>
+        } @else {
+          @for (ci of continuityIssues(); track ci.id) {
+            <div class="prose-review-item">
+              <div class="prose-review-item-head">
+                <span class="prose-review-item-type" [class.prose-type--critical]="ci.severity === 'critical'">
+                  {{ ci.category.replace('_', ' ') }} · {{ ci.source }} · {{ ci.chapterTitle }}
+                </span>
+                <span class="prose-review-item-exp">{{ ci.explanation }}</span>
+              </div>
+              @if (ci.quote || ci.suggestedFix) {
+                <div class="prose-review-diff">
+                  @if (ci.quote) {
+                    <span class="prose-review-old">{{ ci.quote }}</span>
+                  }
+                  @if (ci.suggestedFix) {
+                    <span class="prose-review-new">→ {{ ci.suggestedFix }}</span>
+                  }
+                </div>
+              }
+              <div class="prose-review-item-actions">
+                @if (ci.chapterId) {
+                  <button mat-button type="button" (click)="openContinuityChapter(ci)">Open Ch.</button>
+                }
+                @if (ci.suggestedFix && ci.quote) {
+                  <button mat-flat-button color="primary" type="button" (click)="stageContinuityIssueFix(ci)">Stage Diff</button>
+                }
+              </div>
+            </div>
+          }
         }
       </div>
     } @else if (proseDrawerTab() === 'readability') {
@@ -2030,8 +2510,10 @@
     [left]="aiBubbleLeft()"
     (close)="closeAiBubble()"
     (applyText)="applyAiText($event)"
+    (stageDiffText)="stageTrackedChange($event)"
     (insertBelowText)="insertBelowAiText($event)"
     (openCreatePrompt)="openCreatePromptModal()"
+    (openFullStudio)="handoffBubbleToStudio()"
   ></app-editor-ai-bubble>
 }
 
@@ -2045,5 +2527,6 @@
     [initialDocumentType]="blockService.documentType()"
     (close)="closeParaphraseModal()"
     (replace)="applyParaphraseReplacement($event)"
+    (stageChange)="stageTrackedChange($event)"
   ></app-paraphrase-modal>
 }

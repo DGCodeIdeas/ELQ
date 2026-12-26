@@ -235,6 +235,7 @@ import { computeWordDiff, WordDiffToken } from '../../utils/word-diff.util';
         <div modal-header-actions style="display: flex; align-items: center; gap: 8px;">
           <app-ui-model-picker
             label="Model"
+            [taskRole]="'paraphraseModelId'"
             [modelId]="modelService.taskRoles().paraphraseModelId"
             (modelIdChange)="onModelChange($event)"
             ariaLabel="Paraphrase AI model"
@@ -363,14 +364,26 @@ import { computeWordDiff, WordDiffToken } from '../../utils/word-diff.util';
             />
           }
 
-          <div class="pm-action-bar">
-            <div style="display: flex; align-items: center; gap: 8px;">
+          <div class="pm-action-bar" style="flex-wrap: wrap; gap: 8px;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
               <button
                 matButton="tonal"
                 type="button"
                 (click)="showDiffMode.set(!showDiffMode())"
               >
                 Diff: {{ showDiffMode() ? 'ON' : 'OFF' }}
+              </button>
+              <button mat-button type="button" (click)="runQuickPreset('concise', 'Improve clarity and tighten rhythm')" [disabled]="isLoading() || !editableText().trim()">
+                Improve
+              </button>
+              <button mat-button type="button" (click)="runQuickPreset('vivid', 'Make prose naturally human, expressive, and sensory')" [disabled]="isLoading() || !editableText().trim()">
+                Humanize
+              </button>
+              <button mat-button type="button" (click)="runQuickPreset('concise', 'Make noticeably shorter and punchier while keeping essential meaning')" [disabled]="isLoading() || !editableText().trim()">
+                Shorter
+              </button>
+              <button mat-button type="button" (click)="runQuickPreset('natural', 'Fix grammar, spelling, and awkward syntax with minimal voice changes')" [disabled]="isLoading() || !editableText().trim()">
+                Fix Grammar
               </button>
             </div>
 
@@ -489,6 +502,9 @@ import { computeWordDiff, WordDiffToken } from '../../utils/word-diff.util';
                     <button matButton="tonal" type="button" (click)="onInsertBelow(alt.text)">
                       Insert Below
                     </button>
+                    <button matButton="tonal" type="button" (click)="onStageDiff(alt.text)">
+                      Stage Diff
+                    </button>
                   </div>
 
                   <button mat-flat-button color="primary" type="button" (click)="onReplace(alt.text)">
@@ -523,6 +539,7 @@ export class ParaphraseModalComponent implements OnInit, OnChanges {
 
   @Output() close = new EventEmitter<void>();
   @Output() replace = new EventEmitter<string>();
+  @Output() stageChange = new EventEmitter<string>();
   @Output() insertBelow = new EventEmitter<string>();
   @Output() undo = new EventEmitter<void>();
 
@@ -650,9 +667,19 @@ export class ParaphraseModalComponent implements OnInit, OnChanges {
   }
 
   onModelChange(newModelId: string) {
-    this.modelService.setTaskRole('paraphraseModelId', newModelId);
+    this.modelService.applyModelSelection('paraphraseModelId', newModelId);
     if (this.editableText().trim()) {
       this.generateAlternatives();
+    }
+  }
+
+  runQuickPreset(styleId: string, direction: string) {
+    this.currentStyle.set(styleId);
+    this.customInstruction.set(direction);
+    this.showCustomGuidance.set(true);
+    this.showDiffMode.set(true);
+    if (this.editableText().trim()) {
+      void this.generateAlternatives();
     }
   }
 
@@ -723,6 +750,11 @@ export class ParaphraseModalComponent implements OnInit, OnChanges {
 
   onInsertBelow(newText: string) {
     this.insertBelow.emit(newText);
+  }
+
+  onStageDiff(newText: string) {
+    this.stageChange.emit(newText);
+    this.close.emit();
   }
 
   onUndo() {

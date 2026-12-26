@@ -12,11 +12,34 @@ export interface Block {
   content: string;
 }
 
+export type ChapterStatus = 'outline' | 'draft' | 'revised' | 'final';
+
+export interface MarginComment {
+  id: string;
+  anchorText: string;
+  note: string;
+  resolved?: boolean;
+  createdAt: number;
+}
+
+export interface BookFrontMatter {
+  subtitle?: string;
+  authorName?: string;
+  dedication?: string;
+  epigraph?: string;
+  authorBio?: string;
+}
+
 export interface Chapter {
   id: string;
   title: string;
   content: string; // HTML or Markdown content for this specific chapter
   lastModified: number;
+  status?: ChapterStatus;
+  synopsis?: string;
+  beats?: string[];
+  wordTarget?: number;
+  comments?: MarginComment[];
 }
 
 export interface ChatMessage {
@@ -51,6 +74,29 @@ export interface CensorshipConfig {
   customBlacklist: string[];
 }
 
+export interface MemoryCharacter {
+  id: string;
+  name: string;
+  role: string;
+  traits: string;
+}
+
+export interface MemoryLoreEntry {
+  id: string;
+  term: string;
+  details: string;
+}
+
+export interface ManuscriptMemory {
+  enabled: boolean;
+  toneAndVoice: string;
+  styleRules: string;
+  continuityNotes: string;
+  characters: MemoryCharacter[];
+  worldAndLore: MemoryLoreEntry[];
+  updatedAt?: number;
+}
+
 export interface Document {
   id: string;
   title: string;
@@ -62,6 +108,8 @@ export interface Document {
   isUncensored?: boolean;
   censorshipConfig?: CensorshipConfig;
   documentType?: string;
+  manuscriptMemory?: ManuscriptMemory;
+  frontMatter?: BookFrontMatter;
 }
 
 interface StoredVaultRecord extends Document {

@@ -542,6 +542,19 @@
   white-space: nowrap;
 }
 
+.drawer-item--dragover {
+  background-color: var(--ds-accent-soft);
+  box-shadow: inset 0 -2px 0 var(--ds-accent);
+}
+
+.drawer-item-status {
+  font-size: 0.625rem;
+  font-weight: 700;
+  color: var(--ds-text-muted);
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+
 .drawer-item-del {
   width: 28px;
   height: 28px;

@@ -19,8 +19,10 @@ import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
 import { BlockService } from '../../services/block.service';
-import { AiService, Suggestion } from '../../services/ai.service';
+import { AiService, ContinuityAuditIssue, Suggestion } from '../../services/ai.service';
 import { AuthService } from '../../services/auth.service';
+import { ManuscriptMemoryService } from '../../services/manuscript-memory.service';
+import { Chapter, MarginComment } from '../../services/storage.service';
 import { FontService } from '../../services/font.service';
 import { OfflineService } from '../../services/offline.service';
 import { VaultContextService } from '../../services/vault-context.service';
@@ -60,6 +62,15 @@ import {
   replaceTextNodesInHtml,
   searchAcrossChapters
 } from '../../utils/chapter-search.util';
+import {
+  buildTrackedChangeElement,
+  buildTrackedChangeHtml,
+  createTrackedChangeId,
+  extractTrackedChanges,
+  resolveSingleTrackedChangeInHtml,
+  stripTrackedChangeMarkup,
+  TrackedChangeUnit
+} from '../../utils/tracked-changes.util';
 
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -97,7 +108,7 @@ export interface ProseUnderlineRect {
   occurrenceIndex: number;
 }
 
-export type ProseDrawerTab = 'suggestions' | 'readability' | 'rules' | 'reference';
+export type ProseDrawerTab = 'suggestions' | 'continuity' | 'readability' | 'rules' | 'reference';
 
 @Component({
   selector: 'app-editor',
@@ -135,6 +146,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
   proseReference = inject(ProseReferenceService);
   readabilityService = inject(ReadabilityService);
   shortcutsService = inject(ShortcutsService);
+  manuscriptMemory = inject(ManuscriptMemoryService);
   private vaultContext = inject(VaultContextService);
   sanitizer = inject(DomSanitizer);
   cdr = inject(ChangeDetectorRef);
@@ -287,6 +299,68 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
   aiBubbleLeft = signal<number>(100);
   savedSelectedText = '';
   private savedRange: Range | null = null;
+
+  // Inline Track-Changes State
+  pendingRevisions = computed<TrackedChangeUnit[]>(() => extractTrackedChanges(this.editorContent()));
+  activeTrackedPopover = signal<{ id: string; original: string; proposed: string; top: number; left: number } | null>(null);
+
+  // Side-by-Side Reference Pane State (Chapters · Memory & Beats · Margin Comments)
+  showReferencePane = signal<boolean>(false);
+  referenceTab = signal<'chapters' | 'memory' | 'comments'>('chapters');
+  referenceChapterId = signal<string | null>(null);
+  expandingRefBeats = signal<boolean>(false);
+  quickCharName = signal<string>('');
+  quickCharRole = signal<string>('');
+  readonly referenceChapter = computed<Chapter | null>(() => {
+    const chapters = this.blockService.chapters();
+    const picked = this.referenceChapterId();
+    if (picked) {
+      const found = chapters.find(c => c.id === picked);
+      if (found) return found;
+    }
+    const activeId = this.blockService.activeChapterId();
+    return chapters.find(c => c.id !== activeId) || chapters[0] || null;
+  });
+  readonly referenceChapterSafeHtml = computed<SafeHtml>(() => {
+    const ch = this.referenceChapter();
+    if (!ch) return '';
+    return this.sanitizer.bypassSecurityTrustHtml(stripTrackedChangeMarkup(ch.content || '', 'accept'));
+  });
+
+  // Inline Margin Comments & Revision TODOs
+  showCommentComposer = signal<boolean>(false);
+  commentDraft = signal<string>('');
+  commentAnchorQuote = signal<string>('');
+  newCommentNote = signal<string>('');
+  readonly activeChapterComments = computed<MarginComment[]>(() => this.blockService.activeChapter()?.comments || []);
+  readonly openCommentCount = computed<number>(() => this.activeChapterComments().filter(c => !c.resolved).length);
+
+  // Subtle Focus Sprint Timer (Default Collapsed)
+  showSprintControls = signal<boolean>(false);
+  sprintMinutes = signal<number>(15);
+  sprintWordGoal = signal<number>(300);
+  sprintSecondsLeft = signal<number>(15 * 60);
+  sprintRunning = signal<boolean>(false);
+  sprintBaselineWords = signal<number | null>(null);
+  private sprintInterval: any = null;
+  readonly sprintWordsGained = computed<number>(() => {
+    const base = this.sprintBaselineWords();
+    if (base === null) return 0;
+    return Math.max(0, this.typingAnalytics.wordCount() - base);
+  });
+  readonly sprintFormattedTime = computed<string>(() => {
+    const total = Math.max(0, this.sprintSecondsLeft());
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  });
+
+  // Cross-Chapter Continuity Audit State
+  continuityScope = signal<'chapter' | 'document'>('document');
+  continuityIssues = signal<ContinuityAuditIssue[]>([]);
+  isAuditingContinuity = signal<boolean>(false);
+  continuityRan = signal<boolean>(false);
+  continuityError = signal<string | null>(null);
 
   // Prose Review State
   isScanning = signal(false);
@@ -621,6 +695,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.noticeTimer) clearTimeout(this.noticeTimer);
     if (this.touchTimer) clearTimeout(this.touchTimer);
     if (this.liveProseTimer) clearTimeout(this.liveProseTimer);
+    if (this.sprintInterval) clearInterval(this.sprintInterval);
     if (this.underlineRafId !== null && typeof cancelAnimationFrame !== 'undefined') {
       cancelAnimationFrame(this.underlineRafId);
     }
@@ -879,6 +954,36 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
   onWysiwymClick(e: MouseEvent) {
     const target = e.target as HTMLElement | null;
     if (!target) return;
+
+    // 0. Click on staged inline Track Changes unit (.eloqui-tc-unit)
+    const tcUnit = target.closest('.eloqui-tc-unit') as HTMLElement | null;
+    if (tcUnit && this.wysiwymEl?.nativeElement.contains(tcUnit)) {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = tcUnit.getAttribute('data-eloqui-tc-id') || '';
+      const original = tcUnit.querySelector('.eloqui-tc-del')?.textContent || '';
+      const proposed = tcUnit.querySelector('.eloqui-tc-ins')?.textContent || '';
+      const rect = tcUnit.getBoundingClientRect();
+      const winW = typeof window !== 'undefined' ? window.innerWidth : 1024;
+      this.activeTrackedPopover.set({
+        id,
+        original,
+        proposed,
+        top: Math.max(70, rect.bottom + 8),
+        left: Math.min(Math.max(12, rect.left), Math.max(12, winW - 360))
+      });
+      this.cdr.markForCheck();
+      return;
+    }
+
+    // 0b. Click on inline margin comment anchor (.eloqui-comment-ref)
+    const commentRef = target.closest('.eloqui-comment-ref') as HTMLElement | null;
+    if (commentRef && this.wysiwymEl?.nativeElement.contains(commentRef)) {
+      this.showReferencePane.set(true);
+      this.referenceTab.set('comments');
+      this.cdr.markForCheck();
+      return;
+    }
 
     // 1. Toggle task checklist checkbox
     const li = target.closest('ul.eloqui-checklist > li') as HTMLElement | null;
@@ -2540,6 +2645,8 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     this.aiIssuesCache = [];
     this.showRedactedPreview.set(false);
     this.extremeActionNotice.set(null);
+    this.showCommentComposer.set(false);
+    this.activeTrackedPopover.set(null);
   }
 
   private applyCustomScopedCss(css: string) {
@@ -2572,6 +2679,8 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
   onWindowKeyDown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       if (this.showDocSearchModal()) { this.closeDocSearchModal(); return; }
+      if (this.showCommentComposer()) { this.showCommentComposer.set(false); return; }
+      if (this.activeTrackedPopover()) { this.activeTrackedPopover.set(null); return; }
       if (this.activeUnderlineIssue()) { this.activeUnderlineIssue.set(null); return; }
       if (this.mediaEditor()) { this.mediaEditor.set(null); return; }
       if (this.showExportInspector()) { this.showExportInspector.set(false); return; }
@@ -3008,7 +3117,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   onProseReviewModelChange(newModelId: string) {
-    this.modelService.setTaskRole('grammarModelId', newModelId);
+    this.modelService.applyModelSelection('grammarModelId', newModelId);
     const plainText = this.typingAnalytics.extractPlainText(this.blockService.activeChapterContent()).trim();
     if (plainText.length >= 5) void this.runDeepProseReview();
   }
@@ -3246,6 +3355,354 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     this.showNotice(`Applied ${appliedCount} fix${appliedCount === 1 ? '' : 'es'}.`);
   }
 
+  stageSuggestionAsTrackedChange(s: ProseIssue, occurrenceIndex = 0) {
+    if (!s.canAutoApply) return;
+    const current = this.editorContent();
+    const id = createTrackedChangeId();
+    const placeholder = `__ELOQUI_REVIEW_TC_${id}__`;
+    const res = this.replaceOccurrenceInTextNodes(current, s.original, placeholder, occurrenceIndex);
+    if (!res.replaced) {
+      this.showNotice('Could not locate exact phrase in editor to stage diff.');
+      return;
+    }
+    const nextHtml = res.html.replace(placeholder, buildTrackedChangeHtml(id, s.original, s.suggestion));
+    this.lastReviewUndoHtml.set(current);
+    this.typingAnalytics.suppressSpeedBurst(400);
+    this.commitHtmlImmediate(nextHtml);
+    this.applyHtmlToDom(nextHtml, false);
+    this.aiIssuesCache = this.aiIssuesCache.filter(i => i.id !== s.id);
+    this.scanResults.update(list => list.filter(i => i.id !== s.id));
+    this.activeUnderlineIssue.set(null);
+    this.scheduleUnderlineRectRefresh();
+    this.showNotice('Staged fix as inline Track Change.');
+  }
+
+  stageAllSuggestions() {
+    const applicable = this.scanResults().filter(s => s.canAutoApply);
+    if (applicable.length === 0) return;
+    let content = this.editorContent();
+    this.lastReviewUndoHtml.set(content);
+    let stagedCount = 0;
+    for (const s of applicable) {
+      const id = createTrackedChangeId();
+      const placeholder = `__ELOQUI_REVIEW_TC_${id}__`;
+      const res = this.replaceOccurrenceInTextNodes(content, s.original, placeholder, 0);
+      if (res.replaced) {
+        content = res.html.replace(placeholder, buildTrackedChangeHtml(id, s.original, s.suggestion));
+        stagedCount++;
+      }
+    }
+    if (stagedCount === 0) {
+      this.showNotice('No auto-applicable suggestions matched the active draft.');
+      return;
+    }
+    this.typingAnalytics.suppressSpeedBurst(400);
+    this.commitHtmlImmediate(content);
+    this.applyHtmlToDom(content, false);
+    this.aiIssuesCache = this.aiIssuesCache.filter(s => !s.canAutoApply);
+    this.scanResults.update(list => list.filter(s => !s.canAutoApply));
+    this.activeUnderlineIssue.set(null);
+    this.scheduleUnderlineRectRefresh();
+    this.showNotice(`Staged ${stagedCount} revision${stagedCount === 1 ? '' : 's'} as inline Track Changes.`);
+  }
+
+  async runContinuityAudit() {
+    if (this.isAuditingContinuity()) return;
+    this.isAuditingContinuity.set(true);
+    this.continuityError.set(null);
+    this.continuityRan.set(true);
+    try {
+      const scope = this.continuityScope();
+      const chapters = scope === 'chapter'
+        ? (() => {
+            const ch = this.blockService.activeChapter();
+            return ch ? [{ id: ch.id, title: ch.title || 'Active Chapter', text: this.editorContent() || ch.content || '' }] : [];
+          })()
+        : this.blockService.chapters().map(c => ({
+            id: c.id,
+            title: c.title || 'Untitled Chapter',
+            text: c.id === this.blockService.activeChapterId() ? (this.editorContent() || c.content || '') : (c.content || '')
+          }));
+      const issues = await this.aiService.auditManuscriptContinuity(
+        chapters,
+        scope === 'chapter' ? (this.blockService.activeChapterTitle() || 'Active Chapter') : (this.blockService.docTitle() || 'Full Manuscript')
+      );
+      this.continuityIssues.set(issues);
+    } catch (err: any) {
+      this.continuityError.set(err?.message || 'Continuity audit failed. Check your AI model connection.');
+    } finally {
+      this.isAuditingContinuity.set(false);
+    }
+  }
+
+  stageContinuityIssueFix(issue: ContinuityAuditIssue) {
+    if (!issue.suggestedFix || !issue.quote) return;
+    const activeId = this.blockService.activeChapterId();
+    if (issue.chapterId && issue.chapterId !== activeId) {
+      this.blockService.selectChapter(issue.chapterId);
+      setTimeout(() => {
+        this.stageTrackedChange(issue.suggestedFix!, issue.quote);
+      }, 120);
+      return;
+    }
+    this.stageTrackedChange(issue.suggestedFix, issue.quote);
+    this.continuityIssues.update(list => list.filter(i => i.id !== issue.id));
+  }
+
+  openContinuityChapter(issue: ContinuityAuditIssue) {
+    if (!issue.chapterId) return;
+    if (this.blockService.activeChapterId() !== issue.chapterId) {
+      this.blockService.selectChapter(issue.chapterId);
+    }
+    if (issue.quote) {
+      this.showFindBar.set(true);
+      this.findQuery.set(issue.quote);
+      setTimeout(() => this.refreshFindMatches(), 120);
+    }
+  }
+
+  // --- Side-by-Side Reference Pane, Beats, Margin Comments, Split Chapter & Sprint ---
+
+  toggleReferencePane(tab?: 'chapters' | 'memory' | 'comments') {
+    this.showMobileMoreMenu.set(false);
+    this.showEditorFabMenu.set(false);
+    if (tab) {
+      this.referenceTab.set(tab);
+      this.showReferencePane.set(true);
+    } else {
+      this.showReferencePane.update(v => !v);
+    }
+    if (this.showReferencePane() && !this.referenceChapterId()) {
+      const activeId = this.blockService.activeChapterId();
+      const other = this.blockService.chapters().find(c => c.id !== activeId);
+      if (other) this.referenceChapterId.set(other.id);
+    }
+  }
+
+  activeChapterBeatsText(): string {
+    const beats = this.blockService.activeChapter()?.beats;
+    return Array.isArray(beats) ? beats.join('\n') : '';
+  }
+
+  saveActiveChapterSynopsis(val: string) {
+    const ch = this.blockService.activeChapter();
+    if (ch) this.blockService.updateChapterMeta(ch.id, { synopsis: val });
+  }
+
+  saveActiveChapterBeats(raw: string) {
+    const ch = this.blockService.activeChapter();
+    if (!ch) return;
+    const beats = String(raw || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    this.blockService.updateChapterMeta(ch.id, { beats });
+  }
+
+  async expandActiveBeatsToDraft() {
+    const ch = this.blockService.activeChapter();
+    if (!ch || this.expandingRefBeats()) return;
+    const beatsText = this.activeChapterBeatsText().trim();
+    if (!beatsText) {
+      this.showNotice('Add scene beats first before expanding into a draft.');
+      return;
+    }
+    this.expandingRefBeats.set(true);
+    try {
+      const plain = this.typingAnalytics.extractPlainText(this.editorContent());
+      const md = await this.aiService.expandSceneBeatsToDraft({
+        chapterTitle: ch.title,
+        beatsText,
+        synopsis: ch.synopsis,
+        existingProse: plain,
+        documentType: this.blockService.documentType()
+      });
+      const newHtml = this.markdownCodec.markdownToHtml(md);
+      const updated = plain.trim().length > 0 ? `${this.editorContent()}${newHtml}` : newHtml;
+      this.typingAnalytics.suppressSpeedBurst(1200);
+      this.commitHtmlImmediate(updated);
+      this.applyHtmlToDom(updated, false);
+      if ((ch.status || 'outline') === 'outline') {
+        this.blockService.updateChapterMeta(ch.id, { status: 'draft' });
+      }
+      this.showNotice('Expanded scene beats into chapter draft.');
+    } catch (err: any) {
+      this.showNotice(err?.message || 'Could not expand scene beats.');
+    } finally {
+      this.expandingRefBeats.set(false);
+    }
+  }
+
+  addQuickMemoryCharacter() {
+    const name = this.quickCharName().trim();
+    if (!name) return;
+    this.manuscriptMemory.upsertCharacter({
+      name,
+      role: this.quickCharRole().trim(),
+      traits: ''
+    });
+    this.quickCharName.set('');
+    this.quickCharRole.set('');
+    this.showNotice(`Saved "${name}" to Manuscript Memory.`);
+  }
+
+  openCommentComposer() {
+    this.showSelectionBar.set(false);
+    const quote = (this.savedSelectedText || this.selectedText() || '').trim();
+    this.commentAnchorQuote.set(quote || 'Chapter revision note');
+    this.commentDraft.set('');
+    this.showCommentComposer.set(true);
+  }
+
+  saveCommentFromComposer() {
+    const note = this.commentDraft().trim();
+    const ch = this.blockService.activeChapter();
+    if (!note || !ch) return;
+    const quote = this.commentAnchorQuote().trim();
+    const comment = this.blockService.addChapterComment(ch.id, quote, note);
+
+    if (comment && typeof document !== 'undefined' && this.savedRange && this.wysiwymEl?.nativeElement.contains(this.savedRange.commonAncestorContainer)) {
+      try {
+        const rangeText = this.savedRange.toString().trim();
+        if (rangeText.length > 0) {
+          const span = document.createElement('span');
+          span.className = 'eloqui-comment-ref';
+          span.setAttribute('data-comment-id', comment.id);
+          span.title = note;
+          const contents = this.savedRange.extractContents();
+          span.appendChild(contents);
+          this.savedRange.insertNode(span);
+          this.syncWysiwymImmediate();
+        }
+      } catch {}
+    }
+
+    this.commentDraft.set('');
+    this.showCommentComposer.set(false);
+    this.showReferencePane.set(true);
+    this.referenceTab.set('comments');
+    this.showNotice('Added revision note.');
+  }
+
+  addStandaloneComment() {
+    const note = this.newCommentNote().trim();
+    const ch = this.blockService.activeChapter();
+    if (!note || !ch) return;
+    const quote = this.selectedText().trim() || 'General chapter note';
+    this.blockService.addChapterComment(ch.id, quote, note);
+    this.newCommentNote.set('');
+    this.showNotice('Added revision TODO.');
+  }
+
+  toggleResolveMarginComment(commentId: string) {
+    const ch = this.blockService.activeChapter();
+    if (ch) this.blockService.toggleResolveComment(ch.id, commentId);
+  }
+
+  deleteMarginComment(commentId: string) {
+    const ch = this.blockService.activeChapter();
+    if (!ch) return;
+    this.blockService.removeChapterComment(ch.id, commentId);
+    const root = this.wysiwymEl?.nativeElement;
+    if (root) {
+      const spans = root.querySelectorAll(`.eloqui-comment-ref[data-comment-id="${CSS.escape(commentId)}"]`);
+      if (spans.length > 0) {
+        spans.forEach(sp => {
+          const frag = document.createDocumentFragment();
+          while (sp.firstChild) frag.appendChild(sp.firstChild);
+          sp.replaceWith(frag);
+        });
+        this.syncWysiwymImmediate();
+      }
+    }
+  }
+
+  splitActiveChapterAtCursor() {
+    this.showEditorFabMenu.set(false);
+    this.showMobileMoreMenu.set(false);
+    const ch = this.blockService.activeChapter();
+    const root = this.wysiwymEl?.nativeElement;
+    if (!ch || !root) return;
+
+    const children = Array.from(root.children);
+    if (children.length < 2) {
+      this.showNotice('Write at least two paragraphs and place your cursor where you want to split.');
+      return;
+    }
+
+    let splitIdx = Math.floor(children.length / 2);
+    const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+    if (sel && sel.rangeCount > 0 && root.contains(sel.anchorNode)) {
+      let node: Node | null = sel.anchorNode;
+      while (node && node.parentNode !== root) {
+        node = node.parentNode;
+      }
+      if (node && node instanceof Element) {
+        const idx = children.indexOf(node);
+        if (idx > 0) splitIdx = idx;
+        else if (idx === 0) splitIdx = 1;
+      }
+    }
+
+    const beforeHtml = children.slice(0, splitIdx).map(el => el.outerHTML).join('');
+    const afterHtml = children.slice(splitIdx).map(el => el.outerHTML).join('');
+    if (!beforeHtml.trim() || !afterHtml.trim()) {
+      this.showNotice('Move cursor into a middle paragraph to split chapter cleanly.');
+      return;
+    }
+    this.blockService.splitChapter(ch.id, beforeHtml, afterHtml, `${ch.title || 'Chapter'} (Part 2)`);
+    this.showNotice('Split chapter into two chapters.');
+  }
+
+  toggleSprintControls() {
+    this.showSprintControls.update(v => !v);
+  }
+
+  setSprintPreset(minutes: number) {
+    this.sprintMinutes.set(minutes);
+    if (!this.sprintRunning()) {
+      this.sprintSecondsLeft.set(minutes * 60);
+    }
+  }
+
+  toggleSprintRun() {
+    if (this.sprintRunning()) {
+      this.sprintRunning.set(false);
+      if (this.sprintInterval) {
+        clearInterval(this.sprintInterval);
+        this.sprintInterval = null;
+      }
+      return;
+    }
+    if (this.sprintBaselineWords() === null) {
+      this.sprintBaselineWords.set(this.typingAnalytics.wordCount());
+    }
+    if (this.sprintSecondsLeft() <= 0) {
+      this.sprintSecondsLeft.set(this.sprintMinutes() * 60);
+    }
+    this.sprintRunning.set(true);
+    this.sprintInterval = setInterval(() => {
+      const next = this.sprintSecondsLeft() - 1;
+      if (next <= 0) {
+        this.sprintSecondsLeft.set(0);
+        this.sprintRunning.set(false);
+        clearInterval(this.sprintInterval);
+        this.sprintInterval = null;
+        this.showNotice(`Sprint complete! +${this.sprintWordsGained()} words drafted.`);
+      } else {
+        this.sprintSecondsLeft.set(next);
+      }
+      this.cdr.markForCheck();
+    }, 1000);
+  }
+
+  resetSprint() {
+    this.sprintRunning.set(false);
+    if (this.sprintInterval) {
+      clearInterval(this.sprintInterval);
+      this.sprintInterval = null;
+    }
+    this.sprintSecondsLeft.set(this.sprintMinutes() * 60);
+    this.sprintBaselineWords.set(this.typingAnalytics.wordCount());
+  }
+
   // --- Inline Typing Shortcut Expander ---
 
   private tryExpandShortcutInWysiwym(triggerKey: string): boolean {
@@ -3392,6 +3849,114 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
   applyAiText(newText: string) {
     this.applyParaphraseReplacement(newText);
+  }
+
+  handoffBubbleToStudio() {
+    this.showAiBubble.set(false);
+    this.openParaphraseModal();
+  }
+
+  stageTrackedChange(proposedText: string, originalFallback?: string) {
+    const nextProposal = String(proposedText || '').trim();
+    if (!nextProposal) return;
+
+    this.isTyping = true;
+    this.typingAnalytics.suppressSpeedBurst(600);
+    this.showSelectionBar.set(false);
+    this.activeTrackedPopover.set(null);
+
+    const id = createTrackedChangeId();
+    const doc = typeof document !== 'undefined' ? document : null;
+    let staged = false;
+
+    if (doc && this.savedRange && this.wysiwymEl?.nativeElement.contains(this.savedRange.commonAncestorContainer)) {
+      const rangeText = this.savedRange.toString() || originalFallback || this.savedSelectedText;
+      if (rangeText.trim().length > 0) {
+        const unitEl = buildTrackedChangeElement(doc, id, rangeText, nextProposal);
+        this.savedRange.deleteContents();
+        this.savedRange.insertNode(unitEl);
+        this.savedRange.setStartAfter(unitEl);
+        this.savedRange.collapse(true);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(this.savedRange);
+        this.syncWysiwymImmediate();
+        staged = true;
+      }
+    }
+
+    const searchTarget = originalFallback || this.savedSelectedText || this.selectedText();
+    if (!staged && searchTarget.trim().length > 0) {
+      const placeholder = `__ELOQUI_TC_${id}__`;
+      const res = replaceTextNodesInHtml(
+        this.editorContent(),
+        searchTarget,
+        placeholder,
+        { caseSensitive: true, wholeWord: false },
+        true
+      );
+      if (res.count > 0) {
+        const html = res.html.replace(placeholder, buildTrackedChangeHtml(id, searchTarget, nextProposal));
+        this.commitHtmlImmediate(html);
+        this.applyHtmlToDom(html, false);
+        staged = true;
+      }
+    }
+
+    if (!staged) {
+      this.applyParaphraseReplacement(nextProposal);
+      return;
+    }
+
+    this.savedSelectedText = nextProposal;
+    this.selectedText.set(nextProposal);
+    this.showNotice('Staged revision — click inline highlight to Accept or Reject');
+    this.scheduleUnderlineRectRefresh();
+    this.cdr.markForCheck();
+  }
+
+  closeTrackedPopover() {
+    this.activeTrackedPopover.set(null);
+  }
+
+  acceptTrackedChange(id: string) {
+    const nextHtml = resolveSingleTrackedChangeInHtml(this.editorContent(), id, 'accept');
+    this.activeTrackedPopover.set(null);
+    this.commitHtmlImmediate(nextHtml);
+    this.applyHtmlToDom(nextHtml, false);
+    this.scheduleUnderlineRectRefresh();
+    this.showNotice('Accepted revision');
+  }
+
+  rejectTrackedChange(id: string) {
+    const nextHtml = resolveSingleTrackedChangeInHtml(this.editorContent(), id, 'reject');
+    this.activeTrackedPopover.set(null);
+    this.commitHtmlImmediate(nextHtml);
+    this.applyHtmlToDom(nextHtml, false);
+    this.scheduleUnderlineRectRefresh();
+    this.showNotice('Rejected revision');
+  }
+
+  acceptAllTrackedChanges() {
+    const count = this.pendingRevisions().length;
+    if (count === 0) return;
+    const nextHtml = stripTrackedChangeMarkup(this.editorContent(), 'accept');
+    this.activeTrackedPopover.set(null);
+    this.commitHtmlImmediate(nextHtml);
+    this.applyHtmlToDom(nextHtml, false);
+    this.scheduleUnderlineRectRefresh();
+    this.showNotice(`Accepted ${count} revision${count === 1 ? '' : 's'}`);
+  }
+
+  rejectAllTrackedChanges() {
+    const count = this.pendingRevisions().length;
+    if (count === 0) return;
+    const nextHtml = stripTrackedChangeMarkup(this.editorContent(), 'reject');
+    this.activeTrackedPopover.set(null);
+    this.commitHtmlImmediate(nextHtml);
+    this.applyHtmlToDom(nextHtml, false);
+    this.scheduleUnderlineRectRefresh();
+    this.showNotice(`Rejected ${count} revision${count === 1 ? '' : 's'}`);
   }
 
   insertBelowAiText(newText: string) {

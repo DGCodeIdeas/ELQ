@@ -2,8 +2,9 @@ import { Injectable, inject } from '@angular/core';
 import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
 import { BlockService } from './block.service';
-import { Document, Chapter } from './storage.service';
+import { BookFrontMatter, Document, Chapter } from './storage.service';
 import { stripLeadingDuplicateChapterTitle } from '../utils/chapter-title.util';
+import { stripTrackedChangeMarkup } from '../utils/tracked-changes.util';
 
 export type ExportFormat = 'pdf' | 'markdown' | 'txt' | 'html' | 'epub';
 export type ExportScope = 'document' | 'chapter';
@@ -16,6 +17,7 @@ export interface ExportOptions {
   customTitle?: string;
   includeMetadata?: boolean;
   pageOrientation?: 'portrait' | 'landscape';
+  frontMatter?: BookFrontMatter;
 }
 
 export interface ExportPreview {
@@ -49,22 +51,23 @@ export class ExportService {
     const shouldRedact = options.respectRedactions;
     let totalRedacted = 0;
 
+    const fm = options.scope === 'document' ? (options.frontMatter || this.blockService.frontMatter()) : undefined;
     let textPreview = '';
 
     if (options.format === 'markdown') {
-      textPreview = this.generateMarkdown(chaptersToExport, docTitle, shouldRedact, style, options.includeMetadata ?? true);
+      textPreview = this.generateMarkdown(chaptersToExport, docTitle, shouldRedact, style, options.includeMetadata ?? true, fm);
       totalRedacted = this.countRedactedOccurrences(chaptersToExport, shouldRedact);
     } else if (options.format === 'txt') {
-      textPreview = this.generatePlainText(chaptersToExport, docTitle, shouldRedact, style, options.includeMetadata ?? true);
+      textPreview = this.generatePlainText(chaptersToExport, docTitle, shouldRedact, style, options.includeMetadata ?? true, fm);
       totalRedacted = this.countRedactedOccurrences(chaptersToExport, shouldRedact);
     } else if (options.format === 'html') {
-      textPreview = this.generateHtml(chaptersToExport, docTitle, shouldRedact, style, options.includeMetadata ?? true);
+      textPreview = this.generateHtml(chaptersToExport, docTitle, shouldRedact, style, options.includeMetadata ?? true, fm);
       totalRedacted = this.countRedactedOccurrences(chaptersToExport, shouldRedact);
     } else if (options.format === 'pdf') {
-      textPreview = this.generatePlainText(chaptersToExport, docTitle, shouldRedact, style, options.includeMetadata ?? true);
+      textPreview = this.generatePlainText(chaptersToExport, docTitle, shouldRedact, style, options.includeMetadata ?? true, fm);
       totalRedacted = this.countRedactedOccurrences(chaptersToExport, shouldRedact);
     } else if (options.format === 'epub') {
-      textPreview = this.generatePlainText(chaptersToExport, docTitle, shouldRedact, style, options.includeMetadata ?? true);
+      textPreview = this.generatePlainText(chaptersToExport, docTitle, shouldRedact, style, options.includeMetadata ?? true, fm);
       totalRedacted = this.countRedactedOccurrences(chaptersToExport, shouldRedact);
     }
 
@@ -98,6 +101,7 @@ export class ExportService {
     const style = options.redactionStyle || this.blockService.redactionStyle();
     const shouldRedact = options.respectRedactions;
     const filename = this.generateFilename(docTitle, options.format, options.scope, activeChapter?.title);
+    const fm = options.scope === 'document' ? (options.frontMatter || this.blockService.frontMatter()) : undefined;
 
     switch (options.format) {
       case 'pdf':
@@ -108,20 +112,21 @@ export class ExportService {
           style,
           filename,
           options.includeMetadata ?? true,
-          options.pageOrientation || 'portrait'
+          options.pageOrientation || 'portrait',
+          fm
         );
         break;
       case 'markdown':
-        this.exportMarkdown(chaptersToExport, docTitle, shouldRedact, style, filename, options.includeMetadata ?? true);
+        this.exportMarkdown(chaptersToExport, docTitle, shouldRedact, style, filename, options.includeMetadata ?? true, fm);
         break;
       case 'txt':
-        this.exportPlainText(chaptersToExport, docTitle, shouldRedact, style, filename, options.includeMetadata ?? true);
+        this.exportPlainText(chaptersToExport, docTitle, shouldRedact, style, filename, options.includeMetadata ?? true, fm);
         break;
       case 'html':
-        this.exportHtml(chaptersToExport, docTitle, shouldRedact, style, filename, options.includeMetadata ?? true);
+        this.exportHtml(chaptersToExport, docTitle, shouldRedact, style, filename, options.includeMetadata ?? true, fm);
         break;
       case 'epub':
-        await this.exportEpub(chaptersToExport, docTitle, shouldRedact, style, filename);
+        await this.exportEpub(chaptersToExport, docTitle, shouldRedact, style, filename, fm);
         break;
     }
   }
@@ -135,7 +140,8 @@ export class ExportService {
     style: string,
     filename: string,
     includeMetadata: boolean,
-    pageOrientation: 'portrait' | 'landscape' = 'portrait'
+    pageOrientation: 'portrait' | 'landscape' = 'portrait',
+    frontMatter?: BookFrontMatter
   ): Promise<void> {
     const pdf = new jsPDF({
       orientation: pageOrientation,
@@ -176,7 +182,24 @@ export class ExportService {
     pdf.setTextColor(20, 20, 20);
     const titleLines = pdf.splitTextToSize(docTitle, printableWidth);
     pdf.text(titleLines, margin, currentY + 16);
-    currentY += (titleLines.length * 28) + 12;
+    currentY += (titleLines.length * 28) + 8;
+
+    if (frontMatter?.subtitle?.trim()) {
+      pdf.setFont('times', 'italic');
+      pdf.setFontSize(13);
+      pdf.setTextColor(85, 85, 85);
+      const subLines = pdf.splitTextToSize(frontMatter.subtitle.trim(), printableWidth);
+      pdf.text(subLines, margin, currentY + 4);
+      currentY += (subLines.length * 18) + 6;
+    }
+
+    if (frontMatter?.authorName?.trim()) {
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(11);
+      pdf.setTextColor(50, 50, 50);
+      pdf.text(`By ${frontMatter.authorName.trim()}`, margin, currentY + 4);
+      currentY += 20;
+    }
 
     if (includeMetadata) {
       pdf.setFont('helvetica', 'normal');
@@ -192,6 +215,25 @@ export class ExportService {
       pdf.setLineWidth(0.75);
       pdf.line(margin, currentY, pageWidth - margin, currentY);
       currentY += 24;
+    }
+
+    if (frontMatter?.dedication?.trim() || frontMatter?.epigraph?.trim()) {
+      if (frontMatter.dedication?.trim()) {
+        pdf.setFont('times', 'italic');
+        pdf.setFontSize(11);
+        pdf.setTextColor(70, 70, 70);
+        const dedLines = pdf.splitTextToSize(frontMatter.dedication.trim(), printableWidth);
+        pdf.text(dedLines, margin, currentY);
+        currentY += (dedLines.length * 16) + 14;
+      }
+      if (frontMatter.epigraph?.trim()) {
+        pdf.setFont('times', 'italic');
+        pdf.setFontSize(10.5);
+        pdf.setTextColor(80, 80, 80);
+        const epiLines = pdf.splitTextToSize(frontMatter.epigraph.trim(), printableWidth - 36);
+        pdf.text(epiLines, margin + 18, currentY);
+        currentY += (epiLines.length * 15) + 18;
+      }
     }
 
     // Chapters Content
@@ -225,7 +267,7 @@ export class ExportService {
       currentY += 10;
 
       // Chapter Body Text
-      const cleanedHtml = stripLeadingDuplicateChapterTitle(chapter.content || '', chTitle);
+      const cleanedHtml = stripLeadingDuplicateChapterTitle(stripTrackedChangeMarkup(chapter.content || '', 'reject'), chTitle);
       const rawText = this.htmlToFormattedText(cleanedHtml);
       const paragraphs = rawText.split('\n\n').filter(p => p.trim().length > 0);
 
@@ -256,6 +298,24 @@ export class ExportService {
       }
     }
 
+    if (frontMatter?.authorBio?.trim()) {
+      pdf.addPage();
+      currentY = margin + 20;
+      pdf.setFont('times', 'bold');
+      pdf.setFontSize(15);
+      pdf.setTextColor(30, 30, 30);
+      pdf.text('About the Author', margin, currentY);
+      currentY += 22;
+      pdf.setFont('times', 'normal');
+      pdf.setFontSize(11);
+      pdf.setTextColor(40, 40, 40);
+      const bioLines = pdf.splitTextToSize(frontMatter.authorBio.trim(), printableWidth);
+      for (const line of bioLines) {
+        pdf.text(line, margin, currentY);
+        currentY += 16;
+      }
+    }
+
     // Add page numbers to all pages
     const totalPages = (pdf as any).internal.getNumberOfPages();
     for (let i = 1; i <= totalPages; i++) {
@@ -274,9 +334,10 @@ export class ExportService {
     shouldRedact: boolean,
     style: string,
     filename: string,
-    includeMetadata: boolean
+    includeMetadata: boolean,
+    frontMatter?: BookFrontMatter
   ): void {
-    const markdown = this.generateMarkdown(chapters, docTitle, shouldRedact, style, includeMetadata);
+    const markdown = this.generateMarkdown(chapters, docTitle, shouldRedact, style, includeMetadata, frontMatter);
     this.downloadFile(markdown, filename, 'text/markdown');
   }
 
@@ -285,27 +346,41 @@ export class ExportService {
     docTitle: string,
     shouldRedact: boolean,
     style: string,
-    includeMetadata: boolean
+    includeMetadata: boolean,
+    frontMatter?: BookFrontMatter
   ): string {
     const parts: string[] = [];
 
     if (includeMetadata) {
       parts.push(`# ${docTitle}\n`);
+      if (frontMatter?.subtitle?.trim()) parts.push(`*${frontMatter.subtitle.trim()}*\n`);
+      if (frontMatter?.authorName?.trim()) parts.push(`**By ${frontMatter.authorName.trim()}**\n`);
       const nowStr = new Date().toISOString().split('T')[0];
       const modeStr = shouldRedact ? `Redacted (${style})` : 'Unredacted';
       parts.push(`*Generated on ${nowStr} • Mode: ${modeStr}*\n\n---\n`);
+    }
+
+    if (frontMatter?.dedication?.trim()) {
+      parts.push(`> *${frontMatter.dedication.trim()}*\n`);
+    }
+    if (frontMatter?.epigraph?.trim()) {
+      parts.push(`> ${frontMatter.epigraph.trim()}\n\n---\n`);
     }
 
     chapters.forEach((chapter, idx) => {
       const title = chapter.title || `Chapter ${idx + 1}`;
       parts.push(`## ${title}\n`);
 
-      const cleanedHtml = stripLeadingDuplicateChapterTitle(chapter.content || '', title);
+      const cleanedHtml = stripLeadingDuplicateChapterTitle(stripTrackedChangeMarkup(chapter.content || '', 'reject'), title);
       const mdContent = this.htmlToMarkdown(cleanedHtml);
       const finalContent = shouldRedact ? this.redactMarkdownText(mdContent, style) : mdContent;
       parts.push(finalContent.trim());
       parts.push('\n\n---\n\n');
     });
+
+    if (frontMatter?.authorBio?.trim()) {
+      parts.push(`## About the Author\n\n${frontMatter.authorBio.trim()}\n`);
+    }
 
     return parts.join('\n').trim();
   }
@@ -318,9 +393,10 @@ export class ExportService {
     shouldRedact: boolean,
     style: string,
     filename: string,
-    includeMetadata: boolean
+    includeMetadata: boolean,
+    frontMatter?: BookFrontMatter
   ): void {
-    const txt = this.generatePlainText(chapters, docTitle, shouldRedact, style, includeMetadata);
+    const txt = this.generatePlainText(chapters, docTitle, shouldRedact, style, includeMetadata, frontMatter);
     this.downloadFile(txt, filename, 'text/plain');
   }
 
@@ -329,12 +405,15 @@ export class ExportService {
     docTitle: string,
     shouldRedact: boolean,
     style: string,
-    includeMetadata: boolean
+    includeMetadata: boolean,
+    frontMatter?: BookFrontMatter
   ): string {
     const parts: string[] = [];
 
     if (includeMetadata) {
       parts.push(docTitle.toUpperCase());
+      if (frontMatter?.subtitle?.trim()) parts.push(frontMatter.subtitle.trim());
+      if (frontMatter?.authorName?.trim()) parts.push(`By ${frontMatter.authorName.trim()}`);
       parts.push('='.repeat(Math.max(docTitle.length, 30)));
       const nowStr = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
       const redactionNote = shouldRedact ? `[Applied Redactions: ${style}]` : '[Uncensored / Full Text]';
@@ -342,16 +421,27 @@ export class ExportService {
       parts.push('-'.repeat(Math.max(docTitle.length, 30)) + '\n');
     }
 
+    if (frontMatter?.dedication?.trim()) {
+      parts.push(`Dedication: ${frontMatter.dedication.trim()}\n`);
+    }
+    if (frontMatter?.epigraph?.trim()) {
+      parts.push(`${frontMatter.epigraph.trim()}\n`);
+    }
+
     chapters.forEach((chapter, idx) => {
       const title = chapter.title || `Chapter ${idx + 1}`;
       parts.push(`\n[ CHAPTER: ${title} ]\n`);
 
-      const cleanedHtml = stripLeadingDuplicateChapterTitle(chapter.content || '', title);
+      const cleanedHtml = stripLeadingDuplicateChapterTitle(stripTrackedChangeMarkup(chapter.content || '', 'reject'), title);
       const raw = this.htmlToFormattedText(cleanedHtml);
       const finalContent = shouldRedact ? this.redactPlainText(raw, style) : raw;
       parts.push(finalContent.trim());
       parts.push('\n\n' + '='.repeat(40) + '\n');
     });
+
+    if (frontMatter?.authorBio?.trim()) {
+      parts.push(`\n[ ABOUT THE AUTHOR ]\n\n${frontMatter.authorBio.trim()}`);
+    }
 
     return parts.join('\n').trim();
   }
@@ -364,9 +454,10 @@ export class ExportService {
     shouldRedact: boolean,
     style: string,
     filename: string,
-    includeMetadata: boolean
+    includeMetadata: boolean,
+    frontMatter?: BookFrontMatter
   ): void {
-    const html = this.generateHtml(chapters, docTitle, shouldRedact, style, includeMetadata);
+    const html = this.generateHtml(chapters, docTitle, shouldRedact, style, includeMetadata, frontMatter);
     this.downloadFile(html, filename, 'text/html');
   }
 
@@ -375,11 +466,12 @@ export class ExportService {
     docTitle: string,
     shouldRedact: boolean,
     style: string,
-    includeMetadata: boolean
+    includeMetadata: boolean,
+    frontMatter?: BookFrontMatter
   ): string {
     const renderedChapters = chapters.map((c, i) => {
       const title = c.title || `Chapter ${i + 1}`;
-      let content = stripLeadingDuplicateChapterTitle(c.content || '', title);
+      let content = stripLeadingDuplicateChapterTitle(stripTrackedChangeMarkup(c.content || '', 'reject'), title);
       if (shouldRedact) {
         content = this.redactHtmlContent(content, style);
       }
@@ -482,11 +574,24 @@ export class ExportService {
   ${includeMetadata ? `
   <header>
     <h1>${this.escapeXml(docTitle)}</h1>
+    ${frontMatter?.subtitle?.trim() ? `<p class="meta" style="font-size:1.05rem;font-style:italic;margin:4px 0;">${this.escapeXml(frontMatter.subtitle.trim())}</p>` : ''}
+    ${frontMatter?.authorName?.trim() ? `<p class="meta" style="font-weight:600;color:#222;margin:4px 0;">By ${this.escapeXml(frontMatter.authorName.trim())}</p>` : ''}
     <div class="meta">Exported from Eloqui • ${chapters.length} Chapter(s) • ${shouldRedact ? `Redacted (${style})` : 'Unredacted'}</div>
   </header>` : ''}
+  ${(frontMatter?.dedication?.trim() || frontMatter?.epigraph?.trim()) ? `
+  <section style="margin:24px 0 36px;padding:16px 0;border-bottom:1px solid #ddd;">
+    ${frontMatter.dedication?.trim() ? `<p style="font-style:italic;text-indent:0;">${this.escapeXml(frontMatter.dedication.trim())}</p>` : ''}
+    ${frontMatter.epigraph?.trim() ? `<blockquote style="font-style:italic;color:#444;margin:12px 0 0 18px;">${this.escapeXml(frontMatter.epigraph.trim())}</blockquote>` : ''}
+  </section>` : ''}
   <main>
     ${renderedChapters}
   </main>
+  ${frontMatter?.authorBio?.trim() ? `
+  <hr class="chapter-divider" />
+  <section class="chapter">
+    <h2>About the Author</h2>
+    <p style="text-indent:0;">${this.escapeXml(frontMatter.authorBio.trim())}</p>
+  </section>` : ''}
 </body>
 </html>`;
   }
@@ -498,7 +603,8 @@ export class ExportService {
     docTitle: string,
     shouldRedact: boolean,
     style: string,
-    filename: string
+    filename: string,
+    frontMatter?: BookFrontMatter
   ): Promise<void> {
     const zip = new JSZip();
     const docId = 'eloqui_' + Math.random().toString(36).substring(2, 9);
@@ -513,6 +619,7 @@ export class ExportService {
 
     let manifest = '';
     let spine = '';
+    let navOrder = 1;
     let tocNcx = `<?xml version="1.0" encoding="UTF-8"?>
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
   <head>
@@ -524,10 +631,51 @@ export class ExportService {
   <docTitle><text>${this.escapeXml(docTitle)}</text></docTitle>
   <navMap>`;
 
+    const hasTitleExtras = Boolean(
+      frontMatter?.subtitle?.trim() ||
+      frontMatter?.authorName?.trim() ||
+      frontMatter?.dedication?.trim() ||
+      frontMatter?.epigraph?.trim()
+    );
+
+    if (hasTitleExtras) {
+      const titleXhtml = `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <title>${this.escapeXml(docTitle)}</title>
+  <style>
+    body { font-family: serif; line-height: 1.6; margin: 3em 2em; text-align: center; }
+    h1 { margin-bottom: 0.4em; }
+    .sub { font-style: italic; color: #555; margin-bottom: 1em; }
+    .author { font-weight: bold; margin-bottom: 2.5em; }
+    .ded { font-style: italic; margin: 2em auto; max-width: 28em; }
+    .epi { font-style: italic; color: #444; margin: 1.5em auto; max-width: 30em; }
+  </style>
+</head>
+<body>
+  <h1>${this.escapeXml(docTitle)}</h1>
+  ${frontMatter?.subtitle?.trim() ? `<p class="sub">${this.escapeXml(frontMatter.subtitle.trim())}</p>` : ''}
+  ${frontMatter?.authorName?.trim() ? `<p class="author">By ${this.escapeXml(frontMatter.authorName.trim())}</p>` : ''}
+  ${frontMatter?.dedication?.trim() ? `<p class="ded">${this.escapeXml(frontMatter.dedication.trim())}</p>` : ''}
+  ${frontMatter?.epigraph?.trim() ? `<p class="epi">${this.escapeXml(frontMatter.epigraph.trim())}</p>` : ''}
+</body>
+</html>`;
+      zip.file('OEBPS/titlepage.xhtml', titleXhtml);
+      manifest += `<item id="titlepage" href="titlepage.xhtml" media-type="application/xhtml+xml"/>\n`;
+      spine += `<itemref idref="titlepage"/>\n`;
+      tocNcx += `
+    <navPoint id="navPoint-${navOrder}" playOrder="${navOrder}">
+      <navLabel><text>Title Page</text></navLabel>
+      <content src="titlepage.xhtml"/>
+    </navPoint>`;
+      navOrder++;
+    }
+
     chapters.forEach((chapter, i) => {
       const chFilename = `chapter${i+1}.xhtml`;
       const title = chapter.title || `Chapter ${i + 1}`;
-      let content = stripLeadingDuplicateChapterTitle(chapter.content || '', title);
+      let content = stripLeadingDuplicateChapterTitle(stripTrackedChangeMarkup(chapter.content || '', 'reject'), title);
       if (shouldRedact) {
         content = this.redactHtmlContent(content, style);
       }
@@ -555,19 +703,48 @@ export class ExportService {
       manifest += `<item id="ch${i+1}" href="${chFilename}" media-type="application/xhtml+xml"/>\n`;
       spine += `<itemref idref="ch${i+1}"/>\n`;
       tocNcx += `
-    <navPoint id="navPoint-${i+1}" playOrder="${i+1}">
+    <navPoint id="navPoint-${navOrder}" playOrder="${navOrder}">
       <navLabel><text>${this.escapeXml(title)}</text></navLabel>
       <content src="${chFilename}"/>
     </navPoint>`;
+      navOrder++;
     });
+
+    if (frontMatter?.authorBio?.trim()) {
+      const bioXhtml = `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <title>About the Author</title>
+  <style>body { font-family: serif; line-height: 1.6; margin: 2em; } h1 { text-align: center; margin-bottom: 1.5em; }</style>
+</head>
+<body>
+  <h1>About the Author</h1>
+  <p>${this.escapeXml(frontMatter.authorBio.trim())}</p>
+</body>
+</html>`;
+      zip.file('OEBPS/aboutauthor.xhtml', bioXhtml);
+      manifest += `<item id="aboutauthor" href="aboutauthor.xhtml" media-type="application/xhtml+xml"/>\n`;
+      spine += `<itemref idref="aboutauthor"/>\n`;
+      tocNcx += `
+    <navPoint id="navPoint-${navOrder}" playOrder="${navOrder}">
+      <navLabel><text>About the Author</text></navLabel>
+      <content src="aboutauthor.xhtml"/>
+    </navPoint>`;
+      navOrder++;
+    }
 
     tocNcx += `\n  </navMap>\n</ncx>`;
     zip.file("OEBPS/toc.ncx", tocNcx);
 
+    const creatorTag = frontMatter?.authorName?.trim()
+      ? `\n    <dc:creator>${this.escapeXml(frontMatter.authorName.trim())}</dc:creator>`
+      : '';
+
     const opf = `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" unique-identifier="BookId" version="2.0">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:title>${this.escapeXml(docTitle)}</dc:title>
+    <dc:title>${this.escapeXml(docTitle)}</dc:title>${creatorTag}
     <dc:language>en</dc:language>
     <dc:identifier id="BookId">${docId}</dc:identifier>
   </metadata>

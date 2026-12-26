@@ -1,5 +1,19 @@
 import { Injectable, signal, computed, effect, inject } from '@angular/core';
-import { StorageService, Document, Chapter, ChatMessage, ChatSession, WordCountHistoryPoint, WritingGoals, Block, CensorshipConfig } from './storage.service';
+import {
+  StorageService,
+  Document,
+  Chapter,
+  ChapterStatus,
+  MarginComment,
+  BookFrontMatter,
+  ChatMessage,
+  ChatSession,
+  WordCountHistoryPoint,
+  WritingGoals,
+  Block,
+  CensorshipConfig,
+  ManuscriptMemory
+} from './storage.service';
 import { RagService } from './rag.service';
 import { ReadabilityService, ReadabilityMetrics, AudienceMatchResult } from './readability.service';
 import { HistoryService, DocumentSnapshot } from './history.service';
@@ -12,6 +26,7 @@ import { CryptoService } from './crypto.service';
 import { PrivacyService } from './privacy.service';
 import { ModelService } from './model.service';
 import { AiService } from './ai.service';
+import { ManuscriptMemoryService } from './manuscript-memory.service';
 import { stripLeadingDuplicateChapterTitle } from '../utils/chapter-title.util';
 import JSZip from 'jszip';
 
@@ -100,6 +115,7 @@ export class BlockService {
   private privacy = inject(PrivacyService);
   private modelService = inject(ModelService);
   private aiService = inject(AiService);
+  manuscriptMemoryService = inject(ManuscriptMemoryService);
   storageProvider = inject(StorageProviderService);
   remoteStorage = inject(RemoteStorageService);
   ragService = inject(RagService);
@@ -152,6 +168,7 @@ export class BlockService {
   readonly activeChapterTitle = computed(() => this.activeChapter()?.title || 'Untitled');
   
   readonly docTitle = computed(() => this.currentDoc()?.title || 'Untitled');
+  readonly frontMatter = computed<BookFrontMatter>(() => this.currentDoc()?.frontMatter || {});
   
   // Stats (Aggregated across all chapters, memory-efficient)
   readonly wordCount = computed(() => {
@@ -295,6 +312,19 @@ export class BlockService {
 
   constructor() {
     this.authService.registerTransitionHandler((event) => this.handleAccountTransition(event));
+    this.manuscriptMemoryService.registerPersistHandler((docId, nextMemory) => {
+      this.updateManuscriptMemory(docId, nextMemory);
+    });
+
+    effect(() => {
+      const doc = this.currentDoc();
+      const targetId = doc?.id || null;
+      const incomingUpdatedAt = doc?.manuscriptMemory?.updatedAt;
+      const currentMem = this.manuscriptMemoryService.memory();
+      if (targetId !== this.manuscriptMemoryService.activeDocId() || incomingUpdatedAt !== currentMem.updatedAt) {
+        this.manuscriptMemoryService.setSnapshot(targetId, doc?.manuscriptMemory || null);
+      }
+    });
 
     // Cloud Sync trigger when Firebase Auth completes sign-in or provider switches to Firebase
     effect(() => {
@@ -900,6 +930,17 @@ export class BlockService {
     this.currentDoc.update(doc => doc ? { ...doc, title: newTitle, lastModified: Date.now() } : null);
   }
 
+  updateManuscriptMemory(docId: string, memory: ManuscriptMemory) {
+    this.currentDoc.update(doc => {
+      if (!doc || doc.id !== docId) return doc;
+      return {
+        ...doc,
+        manuscriptMemory: memory,
+        lastModified: Date.now()
+      };
+    });
+  }
+
   // --- Censorship & Redaction Methods ---
 
   detectSensitiveTerms(text: string): { count: number; terms: string[] } {
@@ -1332,11 +1373,171 @@ export class BlockService {
   updateActiveChapterTitle(title: string) {
       const id = this.activeChapterId();
       if (!id) return;
+      this.updateChapterTitle(id, title);
+  }
+
+  updateChapterTitle(chapterId: string, title: string) {
+      if (!chapterId) return;
       this.currentDoc.update(doc => {
           if (!doc) return null;
-          const newChapters = doc.chapters.map(c => c.id === id ? { ...c, title } : c);
-          return { ...doc, chapters: newChapters };
+          const newChapters = doc.chapters.map(c => c.id === chapterId ? { ...c, title, lastModified: Date.now() } : c);
+          return { ...doc, chapters: newChapters, lastModified: Date.now() };
       });
+  }
+
+  getChapterWordCount(chapter: Chapter | null | undefined): number {
+    if (!chapter?.content) return 0;
+    const clean = chapter.content.replace(/<[^>]*>/g, ' ').trim();
+    if (!clean) return 0;
+    return clean.split(/\s+/).filter(Boolean).length;
+  }
+
+  reorderChapters(fromIndex: number, toIndex: number) {
+    this.currentDoc.update(doc => {
+      if (!doc || !doc.chapters || doc.chapters.length < 2) return doc;
+      if (fromIndex < 0 || toIndex < 0 || fromIndex >= doc.chapters.length || toIndex >= doc.chapters.length || fromIndex === toIndex) {
+        return doc;
+      }
+      const next = [...doc.chapters];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return { ...doc, chapters: next, lastModified: Date.now() };
+    });
+  }
+
+  splitChapter(chapterId: string, beforeHtml: string, afterHtml: string, newTitle?: string): Chapter | null {
+    const doc = this.currentDoc();
+    if (!doc) return null;
+    const idx = doc.chapters.findIndex(c => c.id === chapterId);
+    if (idx === -1) return null;
+
+    const cleanBefore = beforeHtml?.trim() ? beforeHtml : '<p></p>';
+    const cleanAfter = afterHtml?.trim() ? afterHtml : '<p></p>';
+    const source = doc.chapters[idx];
+    const nextChapter: Chapter = {
+      id: crypto.randomUUID(),
+      title: newTitle?.trim() || `${source.title || 'Chapter'} (Part 2)`,
+      content: cleanAfter,
+      lastModified: Date.now(),
+      status: source.status || 'draft'
+    };
+
+    this.currentDoc.update(d => {
+      if (!d) return null;
+      const chapters = [...d.chapters];
+      chapters[idx] = { ...chapters[idx], content: cleanBefore, lastModified: Date.now() };
+      chapters.splice(idx + 1, 0, nextChapter);
+      return { ...d, chapters, lastModified: Date.now() };
+    });
+    this.activeChapterId.set(nextChapter.id);
+    return nextChapter;
+  }
+
+  mergeChapterWithNext(chapterId: string): boolean {
+    const doc = this.currentDoc();
+    if (!doc) return false;
+    const idx = doc.chapters.findIndex(c => c.id === chapterId);
+    if (idx === -1 || idx >= doc.chapters.length - 1) return false;
+
+    const first = doc.chapters[idx];
+    const second = doc.chapters[idx + 1];
+    const mergedContent = [first.content || '', '<hr />', second.content || ''].filter(Boolean).join('');
+    const mergedSynopsis = [first.synopsis || '', second.synopsis || ''].filter(Boolean).join(' ').trim();
+    const mergedBeats = [...(first.beats || []), ...(second.beats || [])];
+    const mergedComments = [...(first.comments || []), ...(second.comments || [])];
+
+    const updatedFirst: Chapter = {
+      ...first,
+      content: mergedContent,
+      synopsis: mergedSynopsis || undefined,
+      beats: mergedBeats.length > 0 ? mergedBeats : undefined,
+      comments: mergedComments.length > 0 ? mergedComments : undefined,
+      lastModified: Date.now()
+    };
+
+    this.currentDoc.update(d => {
+      if (!d) return null;
+      const chapters = [...d.chapters];
+      chapters.splice(idx, 2, updatedFirst);
+      return { ...d, chapters, lastModified: Date.now() };
+    });
+    this.activeChapterId.set(updatedFirst.id);
+    return true;
+  }
+
+  updateChapterMeta(
+    chapterId: string,
+    patch: Partial<Pick<Chapter, 'title' | 'status' | 'synopsis' | 'beats' | 'wordTarget'>>
+  ) {
+    this.currentDoc.update(doc => {
+      if (!doc) return null;
+      const chapters = doc.chapters.map(c =>
+        c.id === chapterId ? { ...c, ...patch, lastModified: Date.now() } : c
+      );
+      return { ...doc, chapters, lastModified: Date.now() };
+    });
+  }
+
+  addChapterComment(chapterId: string, anchorText: string, note: string): MarginComment | null {
+    const cleanNote = note.trim();
+    if (!cleanNote) return null;
+    const comment: MarginComment = {
+      id: `cmt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      anchorText: anchorText.trim().slice(0, 140),
+      note: cleanNote,
+      resolved: false,
+      createdAt: Date.now()
+    };
+    this.currentDoc.update(doc => {
+      if (!doc) return null;
+      const chapters = doc.chapters.map(c =>
+        c.id === chapterId
+          ? { ...c, comments: [comment, ...(c.comments || [])], lastModified: Date.now() }
+          : c
+      );
+      return { ...doc, chapters, lastModified: Date.now() };
+    });
+    return comment;
+  }
+
+  toggleResolveComment(chapterId: string, commentId: string) {
+    this.currentDoc.update(doc => {
+      if (!doc) return null;
+      const chapters = doc.chapters.map(c => {
+        if (c.id !== chapterId) return c;
+        return {
+          ...c,
+          comments: (c.comments || []).map(cm =>
+            cm.id === commentId ? { ...cm, resolved: !cm.resolved } : cm
+          ),
+          lastModified: Date.now()
+        };
+      });
+      return { ...doc, chapters, lastModified: Date.now() };
+    });
+  }
+
+  removeChapterComment(chapterId: string, commentId: string) {
+    this.currentDoc.update(doc => {
+      if (!doc) return null;
+      const chapters = doc.chapters.map(c => {
+        if (c.id !== chapterId) return c;
+        return {
+          ...c,
+          comments: (c.comments || []).filter(cm => cm.id !== commentId),
+          lastModified: Date.now()
+        };
+      });
+      return { ...doc, chapters, lastModified: Date.now() };
+    });
+  }
+
+  updateFrontMatter(patch: Partial<BookFrontMatter>) {
+    this.currentDoc.update(doc => {
+      if (!doc) return null;
+      const next: BookFrontMatter = { ...(doc.frontMatter || {}), ...patch };
+      return { ...doc, frontMatter: next, lastModified: Date.now() };
+    });
   }
 
   // --- Chat ---

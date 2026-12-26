@@ -1,8 +1,10 @@
-import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, EventEmitter, OnDestroy, Output, ViewChild, computed, inject, input } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, EventEmitter, InjectionToken, OnDestroy, Output, ViewChild, computed, inject, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { DesignSystemService } from '../../services/design-system.service';
+
+export const WORKSPACE_HUB_EMBEDDED = new InjectionToken<boolean>('WORKSPACE_HUB_EMBEDDED');
 
 export type UiModalHeaderTone = 'default' | 'elevated' | 'subtle' | 'accent';
 export type UiModalMaxWidth = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '4xl' | '5xl';
@@ -101,45 +103,64 @@ export type UiModalBodyPadding = 'none' | 'sm' | 'md' | 'lg';
         height: 44px;
       }
     }
+    .m3-ui-mh-embedded-bar {
+      display: none;
+    }
+    .m3-ui-mh-embedded-bar:has(> *) {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 10px 22px 0;
+      flex-wrap: wrap;
+    }
   `],
   template: `
-    <div [class]="headerClasses()">
-      <div class="m3-ui-mh-left">
-        <div class="m3-ui-mh-icon">
-          <ng-content select="[modal-icon]"></ng-content>
-        </div>
-        <div class="m3-ui-mh-text">
-          @if (eyebrow()) {
-            <span class="m3-ui-mh-eyebrow">{{ eyebrow() }}</span>
-          }
-          @if (title()) {
-            <h2 class="m3-ui-mh-title">{{ title() }}</h2>
-          }
-          @if (subtitle()) {
-            <p class="m3-ui-mh-subtitle">{{ subtitle() }}</p>
-          }
-          <ng-content></ng-content>
-        </div>
-      </div>
-
-      <div class="m3-ui-mh-actions">
+    @if (isEmbedded) {
+      <div class="m3-ui-mh-embedded-bar">
         <ng-content select="[modal-header-actions]"></ng-content>
-        @if (showClose()) {
-          <button
-            mat-icon-button
-            type="button"
-            (click)="close.emit()"
-            title="Close modal (Esc)"
-            aria-label="Close modal"
-          >
-            <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
-          </button>
-        }
       </div>
-    </div>
+    } @else {
+      <div [class]="headerClasses()">
+        <div class="m3-ui-mh-left">
+          <div class="m3-ui-mh-icon">
+            <ng-content select="[modal-icon]"></ng-content>
+          </div>
+          <div class="m3-ui-mh-text">
+            @if (eyebrow()) {
+              <span class="m3-ui-mh-eyebrow">{{ eyebrow() }}</span>
+            }
+            @if (title()) {
+              <h2 class="m3-ui-mh-title">{{ title() }}</h2>
+            }
+            @if (subtitle()) {
+              <p class="m3-ui-mh-subtitle">{{ subtitle() }}</p>
+            }
+            <ng-content></ng-content>
+          </div>
+        </div>
+
+        <div class="m3-ui-mh-actions">
+          <ng-content select="[modal-header-actions]"></ng-content>
+          @if (showClose()) {
+            <button
+              mat-icon-button
+              type="button"
+              (click)="close.emit()"
+              title="Close modal (Esc)"
+              aria-label="Close modal"
+            >
+              <mat-icon fontSet="material-symbols-rounded">close</mat-icon>
+            </button>
+          }
+        </div>
+      </div>
+    }
   `
 })
 export class ModalHeaderComponent {
+  readonly isEmbedded = inject(WORKSPACE_HUB_EMBEDDED, { optional: true }) ?? false;
+
   title = input<string>('');
   subtitle = input<string>('');
   eyebrow = input<string>('');
@@ -191,6 +212,11 @@ export class ModalHeaderComponent {
       justify-content: flex-end;
       flex-wrap: wrap;
     }
+    .m3-ui-mf--embedded {
+      background-color: transparent;
+      border-top: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.08));
+      padding: 12px 22px;
+    }
     @media (max-width: 640px) {
       .m3-ui-mf {
         flex-direction: column;
@@ -224,11 +250,13 @@ export class ModalHeaderComponent {
   `
 })
 export class ModalFooterComponent {
+  readonly isEmbedded = inject(WORKSPACE_HUB_EMBEDDED, { optional: true }) ?? false;
+
   align = input<'between' | 'end' | 'start'>('between');
   tone = input<'elevated' | 'surface' | 'subtle'>('elevated');
 
   readonly footerClasses = computed(
-    () => `m3-ui-mf m3-ui-mf--${this.align()} m3-ui-mf--${this.tone()}`
+    () => `m3-ui-mf m3-ui-mf--${this.align()} m3-ui-mf--${this.tone()}${this.isEmbedded ? ' m3-ui-mf--embedded' : ''}`
   );
 }
 
@@ -378,39 +406,58 @@ export class ModalFooterComponent {
       from { opacity: 0; }
       to { opacity: 1; }
     }
+    .m3-ui-ms-embedded {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      width: 100%;
+    }
   `],
   template: `
-    <div
-      #modalRoot
-      [class]="rootClasses()"
-      [style.zIndex]="resolvedZIndex()"
-      role="dialog"
-      aria-modal="true"
-      [attr.aria-label]="ariaLabel() || null"
-    >
-      <div class="m3-ui-ms-backdrop" (click)="onBackdropClick()"></div>
-
-      <div [class]="dialogClasses()">
-        <div
-          [class]="handleClasses()"
-          (click)="close.emit()"
-          title="Dismiss sheet"
-          aria-label="Dismiss sheet"
-        ></div>
-
+    @if (isEmbedded) {
+      <div class="m3-ui-ms-embedded">
         <ng-content select="app-ui-modal-header, [modal-header]"></ng-content>
 
-        <div [class]="bodyClasses()">
+        <div [class]="embeddedBodyClasses()">
           <ng-content></ng-content>
         </div>
 
         <ng-content select="app-ui-modal-footer, [modal-footer]"></ng-content>
       </div>
-    </div>
+    } @else {
+      <div
+        #modalRoot
+        [class]="rootClasses()"
+        [style.zIndex]="resolvedZIndex()"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="ariaLabel() || null"
+      >
+        <div class="m3-ui-ms-backdrop" (click)="onBackdropClick()"></div>
+
+        <div [class]="dialogClasses()">
+          <div
+            [class]="handleClasses()"
+            (click)="close.emit()"
+            title="Dismiss sheet"
+            aria-label="Dismiss sheet"
+          ></div>
+
+          <ng-content select="app-ui-modal-header, [modal-header]"></ng-content>
+
+          <div [class]="bodyClasses()">
+            <ng-content></ng-content>
+          </div>
+
+          <ng-content select="app-ui-modal-footer, [modal-footer]"></ng-content>
+        </div>
+      </div>
+    }
   `
 })
 export class ModalShellComponent implements AfterViewInit, OnDestroy {
   designSystemService = inject(DesignSystemService, { optional: true });
+  readonly isEmbedded = inject(WORKSPACE_HUB_EMBEDDED, { optional: true }) ?? false;
 
   @ViewChild('modalRoot') modalRootEl?: ElementRef<HTMLDivElement>;
 
@@ -448,7 +495,14 @@ export class ModalShellComponent implements AfterViewInit, OnDestroy {
       .join(' ')
   );
 
+  readonly embeddedBodyClasses = computed(() =>
+    [`m3-ui-ms-pad-${this.bodyPadding()}`, this.bodyClass()]
+      .filter(Boolean)
+      .join(' ')
+  );
+
   ngAfterViewInit() {
+    if (this.isEmbedded) return;
     if (typeof document !== 'undefined' && this.modalRootEl?.nativeElement) {
       const el = this.modalRootEl.nativeElement;
       if (el.parentElement !== document.body) {
@@ -458,6 +512,7 @@ export class ModalShellComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    if (this.isEmbedded) return;
     if (this.modalRootEl?.nativeElement?.parentElement === document.body) {
       this.modalRootEl.nativeElement.remove();
     }
@@ -470,6 +525,7 @@ export class ModalShellComponent implements AfterViewInit, OnDestroy {
   }
 
   onEscape(event: Event) {
+    if (this.isEmbedded) return;
     if (this.closeOnEscape()) {
       event.stopPropagation();
       this.close.emit();

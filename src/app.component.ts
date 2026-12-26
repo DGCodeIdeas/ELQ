@@ -17,23 +17,18 @@ import { PrivacyService } from './services/privacy.service';
 import { ThemeService } from './services/theme.service';
 import { DesignSystemService } from './services/design-system.service';
 import { EditorComponent } from './components/editor/editor.component';
+import { OutlineBoardComponent } from './components/outline-board/outline-board.component';
 import { ChatComponent } from './components/chat/chat.component';
-import { MetricsModalComponent } from './components/metrics-modal/metrics-modal.component';
-import { ModelsModalComponent } from './components/models-modal/models-modal.component';
-import { ByokModalComponent } from './components/byok-modal/byok-modal.component';
-import { PrivacyModalComponent } from './components/privacy-modal/privacy-modal.component';
-import { AuthModalComponent } from './components/auth-modal/auth-modal.component';
-import { ExportModalComponent } from './components/export-modal/export-modal.component';
-import { BackupModalComponent } from './components/backup-modal/backup-modal.component';
-import { FontPickerModalComponent } from './components/font-picker-modal/font-picker-modal.component';
-import { OfflineModalComponent } from './components/offline-modal/offline-modal.component';
-import { VersionHistoryModalComponent } from './components/version-history-modal/version-history-modal.component';
-import { DesignSystemModalComponent } from './components/design-system-modal/design-system-modal.component';
 import { DeleteChaptersModalComponent } from './components/delete-chapters-modal/delete-chapters-modal.component';
 import { PwaOverlayComponent } from './components/pwa-overlay/pwa-overlay.component';
 import { VaultConsentModalComponent } from './components/vault-consent-modal/vault-consent-modal.component';
-import { ToolsBottomSheetComponent } from './components/tools-bottom-sheet/tools-bottom-sheet.component';
-import { ShortcutsModalComponent, ShortcutsModalTab } from './components/shortcuts-modal/shortcuts-modal.component';
+import { ToolsBottomSheetComponent, ToolsSheetModalId } from './components/tools-bottom-sheet/tools-bottom-sheet.component';
+import { ShortcutsModalTab } from './components/shortcuts-modal/shortcuts-modal.component';
+import {
+  WorkspaceHubModalComponent,
+  WorkspaceHubRequest,
+  resolveHubForLegacyModal
+} from './components/workspace-hub-modal/workspace-hub-modal.component';
 import {
   ButtonComponent
 } from './components/ui';
@@ -67,23 +62,13 @@ declare global {
     MatDividerModule,
     MatTooltipModule,
     EditorComponent,
+    OutlineBoardComponent,
     ChatComponent,
-    MetricsModalComponent,
-    ModelsModalComponent,
-    ByokModalComponent,
-    PrivacyModalComponent,
-    AuthModalComponent,
-    ExportModalComponent,
-    BackupModalComponent,
-    FontPickerModalComponent,
-    OfflineModalComponent,
-    VersionHistoryModalComponent,
-    DesignSystemModalComponent,
+    WorkspaceHubModalComponent,
     DeleteChaptersModalComponent,
     PwaOverlayComponent,
     VaultConsentModalComponent,
     ToolsBottomSheetComponent,
-    ShortcutsModalComponent,
     ButtonComponent
   ],
   templateUrl: './app.component.html',
@@ -124,6 +109,9 @@ export class AppComponent implements OnInit, OnDestroy {
   isDraggingFile = signal(false);
   private fileDragDepth = 0;
   importStatusMessage = signal<string | null>(null);
+  showOutlineBoard = signal(false);
+  draggedChapterIndex = signal<number | null>(null);
+  dragOverChapterIndex = signal<number | null>(null);
 
   // Inline Top Bar Document Title Editing State
   isEditingDocTitle = signal(false);
@@ -171,33 +159,18 @@ export class AppComponent implements OnInit, OnDestroy {
 
   // Modal & Bottom Sheet Control Signals
   showToolsSheet = signal(false);
-  showMetricsModal = signal(false);
-  showModelsModal = signal(false);
-  showByokModal = signal(false);
-  showPrivacyModal = signal(false);
-  showAuthModal = signal(false);
-  showExportModal = signal(false);
-  showBackupModal = signal(false);
-  showFontModal = signal(false);
-  showOfflineModal = signal(false);
-  showHistoryModal = signal(false);
-  showDesignSystemModal = signal(false);
-  showShortcutsModal = signal(false);
-  shortcutsModalTab = signal<ShortcutsModalTab>('shortcuts');
-  shortcutsOpenCreateOnInit = signal(false);
+  activeWorkspaceHub = signal<WorkspaceHubRequest | null>(null);
 
   openShortcutsModal(tab: ShortcutsModalTab = 'shortcuts', openCreate = false) {
     this.showMobileMenu.set(false);
     this.showToolsSheet.set(false);
-    this.shortcutsModalTab.set(tab);
-    this.shortcutsOpenCreateOnInit.set(openCreate);
-    this.showShortcutsModal.set(true);
+    this.activeWorkspaceHub.set(resolveHubForLegacyModal('shortcuts', tab, openCreate));
   }
 
   selectedTextForChat = signal('');
 
   openProseReviewFromMetrics() {
-    this.showMetricsModal.set(false);
+    this.activeWorkspaceHub.set(null);
     this.editorComponent?.openProseReview('readability');
   }
 
@@ -208,6 +181,10 @@ export class AppComponent implements OnInit, OnDestroy {
 
   replaceSelectionFromChat(newText: string) {
     this.editorComponent?.applyParaphraseReplacement(newText);
+  }
+
+  stageSelectionDiffFromChat(newText: string) {
+    this.editorComponent?.stageTrackedChange(newText);
   }
 
   // Chapter Selection & Deletion State
@@ -433,21 +410,10 @@ export class AppComponent implements OnInit, OnDestroy {
     this.showToast(`Orientation: ${label}`);
   }
 
-  openModal(modal: 'metrics' | 'models' | 'byok' | 'privacy' | 'auth' | 'export' | 'backup' | 'font' | 'offline' | 'history' | 'design-system' | 'shortcuts') {
+  openModal(modal: ToolsSheetModalId) {
     this.showMobileMenu.set(false);
     this.showToolsSheet.set(false);
-    if (modal === 'metrics') this.showMetricsModal.set(true);
-    if (modal === 'models') this.showModelsModal.set(true);
-    if (modal === 'byok') this.showByokModal.set(true);
-    if (modal === 'privacy') this.showPrivacyModal.set(true);
-    if (modal === 'auth') this.showAuthModal.set(true);
-    if (modal === 'export') this.showExportModal.set(true);
-    if (modal === 'backup') this.showBackupModal.set(true);
-    if (modal === 'font') this.showFontModal.set(true);
-    if (modal === 'offline') this.showOfflineModal.set(true);
-    if (modal === 'history') this.showHistoryModal.set(true);
-    if (modal === 'design-system') this.showDesignSystemModal.set(true);
-    if (modal === 'shortcuts') this.openShortcutsModal('shortcuts', false);
+    this.activeWorkspaceHub.set(resolveHubForLegacyModal(modal));
   }
 
   undo() {
@@ -500,28 +466,8 @@ export class AppComponent implements OnInit, OnDestroy {
         this.chaptersPendingDelete.set(null);
         return;
       }
-      if (this.showDesignSystemModal()) {
-        this.showDesignSystemModal.set(false);
-        return;
-      }
-      if (this.showFontModal()) {
-        this.showFontModal.set(false);
-        return;
-      }
-      if (this.showOfflineModal()) {
-        this.showOfflineModal.set(false);
-        return;
-      }
-      if (this.showHistoryModal()) {
-        this.showHistoryModal.set(false);
-        return;
-      }
-      if (this.showBackupModal()) {
-        this.showBackupModal.set(false);
-        return;
-      }
-      if (this.showExportModal()) {
-        this.showExportModal.set(false);
+      if (this.activeWorkspaceHub()) {
+        this.activeWorkspaceHub.set(null);
         return;
       }
       if (this.isChapterSelectMode()) {
@@ -538,10 +484,6 @@ export class AppComponent implements OnInit, OnDestroy {
       }
       if (this.showMobileChat()) {
         this.showMobileChat.set(false);
-        return;
-      }
-      if (this.showShortcutsModal()) {
-        this.showShortcutsModal.set(false);
         return;
       }
       if (this.isFocusMode()) {
@@ -589,6 +531,10 @@ export class AppComponent implements OnInit, OnDestroy {
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'd' || event.key === 'D')) {
       event.preventDefault();
       this.themeService.toggleTheme();
+    }
+    if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'l' || event.key === 'L')) {
+      event.preventDefault();
+      this.toggleOutlineBoard();
     }
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'y' || event.key === 'Y')) {
       event.preventDefault();
@@ -707,8 +653,75 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   selectChapter(id: string) {
+    this.showOutlineBoard.set(false);
     this.blockService.selectChapter(id);
     this.showMobileMenu.set(false);
+  }
+
+  toggleOutlineBoard() {
+    this.showOutlineBoard.update(v => !v);
+    if (!this.isDesktopLeftMode()) {
+      this.showMobileMenu.set(false);
+    }
+  }
+
+  openChapterFromBoard(chapterId: string) {
+    this.blockService.selectChapter(chapterId);
+    this.showOutlineBoard.set(false);
+  }
+
+  openDocSearchFromApp() {
+    this.showOutlineBoard.set(false);
+    this.showMobileMenu.set(false);
+    setTimeout(() => {
+      this.editorComponent?.openDocSearchModal();
+    }, 0);
+  }
+
+  chapterStatusShort(ch: Chapter): string {
+    switch (ch.status) {
+      case 'outline': return 'O';
+      case 'draft': return 'D';
+      case 'revised': return 'R';
+      case 'final': return 'F';
+      default: return '';
+    }
+  }
+
+  onChapterDragStart(index: number, event: DragEvent) {
+    if (this.isChapterSelectMode()) return;
+    this.draggedChapterIndex.set(index);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(index));
+    }
+  }
+
+  onChapterDragOver(index: number, event: DragEvent) {
+    if (this.draggedChapterIndex() === null) return;
+    event.preventDefault();
+    this.dragOverChapterIndex.set(index);
+  }
+
+  onChapterDragLeave(index: number) {
+    if (this.dragOverChapterIndex() === index) {
+      this.dragOverChapterIndex.set(null);
+    }
+  }
+
+  onChapterDrop(toIndex: number, event: DragEvent) {
+    event.preventDefault();
+    const from = this.draggedChapterIndex();
+    this.draggedChapterIndex.set(null);
+    this.dragOverChapterIndex.set(null);
+    if (from !== null && from !== toIndex) {
+      this.blockService.reorderChapters(from, toIndex);
+    }
+  }
+
+  onChapterDragEnd() {
+    this.draggedChapterIndex.set(null);
+    this.dragOverChapterIndex.set(null);
   }
 
   createNewDoc() {

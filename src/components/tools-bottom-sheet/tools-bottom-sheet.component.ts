@@ -17,6 +17,10 @@ import {
 } from '../ui';
 
 export type ToolsSheetModalId =
+  | 'ai-hub'
+  | 'appearance'
+  | 'document'
+  | 'safety'
   | 'metrics'
   | 'models'
   | 'byok'
@@ -481,37 +485,79 @@ export type ToolsSheetModalId =
             </div>
           </div>
 
-          <!-- Workspace & Tool Launchers -->
+          <!-- Workspace & Tool Hubs -->
           <div>
-            <div class="m3-sheet-section-label">Workspace & Preferences</div>
+            <div class="m3-sheet-section-label">Workspace Hubs</div>
 
             <div class="m3-sheet-actions-grid">
               <button
                 type="button"
-                (click)="triggerModal('design-system')"
+                (click)="triggerModal('ai-hub')"
                 class="ds-focus-ring m3-sheet-action-btn m3-sheet-action-btn--featured"
+              >
+                <span class="m3-sheet-action-left">
+                  <span class="m3-sheet-action-icon">
+                    <mat-icon fontSet="material-symbols-rounded">hub</mat-icon>
+                  </span>
+                  <span class="m3-sheet-action-label">AI Studio, Keys &amp; Spend</span>
+                </span>
+                <span class="m3-sheet-action-meta">Models · BYOK</span>
+              </button>
+
+              <button
+                type="button"
+                (click)="triggerModal('appearance')"
+                class="ds-focus-ring m3-sheet-action-btn"
               >
                 <span class="m3-sheet-action-left">
                   <span class="m3-sheet-action-icon">
                     <mat-icon fontSet="material-symbols-rounded">palette</mat-icon>
                   </span>
-                  <span class="m3-sheet-action-label">Material 3 Theme & Tokens</span>
+                  <span class="m3-sheet-action-label">Appearance &amp; Prompts</span>
                 </span>
-                <span class="m3-sheet-action-meta">⇧⌘Y</span>
+                <span class="m3-sheet-action-meta">Theme · Fonts</span>
               </button>
 
               <button
                 type="button"
-                (click)="triggerModal('shortcuts')"
+                (click)="triggerModal('document')"
                 class="ds-focus-ring m3-sheet-action-btn"
               >
                 <span class="m3-sheet-action-left">
                   <span class="m3-sheet-action-icon">
-                    <mat-icon fontSet="material-symbols-rounded">bolt</mat-icon>
+                    <mat-icon fontSet="material-symbols-rounded">library_books</mat-icon>
                   </span>
-                  <span class="m3-sheet-action-label">Shortcuts & AI Prompts</span>
+                  <span class="m3-sheet-action-label">Export, History &amp; Backup</span>
                 </span>
-                <span class="m3-sheet-action-meta">Unlimited</span>
+                <span class="m3-sheet-action-meta">⌘E · Sync</span>
+              </button>
+
+              <button
+                type="button"
+                (click)="triggerModal('safety')"
+                class="ds-focus-ring m3-sheet-action-btn"
+              >
+                <span class="m3-sheet-action-left">
+                  <span class="m3-sheet-action-icon">
+                    <mat-icon fontSet="material-symbols-rounded">shield</mat-icon>
+                  </span>
+                  <span class="m3-sheet-action-label">Privacy, Offline &amp; Account</span>
+                </span>
+                <span class="m3-sheet-action-meta">{{ offlineService.isOffline() ? 'Offline' : '0-Log' }}</span>
+              </button>
+
+              <button
+                type="button"
+                (click)="triggerModal('metrics')"
+                class="ds-focus-ring m3-sheet-action-btn"
+              >
+                <span class="m3-sheet-action-left">
+                  <span class="m3-sheet-action-icon">
+                    <mat-icon fontSet="material-symbols-rounded">analytics</mat-icon>
+                  </span>
+                  <span class="m3-sheet-action-label">Writing Goals &amp; Ledger</span>
+                </span>
+                <span class="m3-sheet-action-meta">{{ blockService.wordCount() | number }}w</span>
               </button>
 
               <button
@@ -530,156 +576,6 @@ export type ToolsSheetModalId =
                   </span>
                 </span>
                 <span class="m3-sheet-action-meta">{{ themeService.isDark() ? 'Dark' : 'Light' }}</span>
-              </button>
-
-              <button
-                type="button"
-                (click)="triggerModal('models')"
-                class="ds-focus-ring m3-sheet-action-btn"
-              >
-                <span class="m3-sheet-action-left">
-                  <span class="m3-sheet-action-icon">
-                    <mat-icon fontSet="material-symbols-rounded">smart_toy</mat-icon>
-                  </span>
-                  <span class="m3-sheet-action-label">Language Models</span>
-                </span>
-                <span class="m3-sheet-action-meta">Model Hub</span>
-              </button>
-
-              <button
-                type="button"
-                (click)="triggerModal('byok')"
-                class="ds-focus-ring m3-sheet-action-btn"
-              >
-                <span class="m3-sheet-action-left">
-                  <span class="m3-sheet-action-icon">
-                    <mat-icon fontSet="material-symbols-rounded">key</mat-icon>
-                  </span>
-                  <span class="m3-sheet-action-label">BYOK & AES-256 Vault</span>
-                </span>
-                <span class="m3-sheet-action-meta">Encrypted</span>
-              </button>
-
-              <button
-                type="button"
-                (click)="triggerModal('privacy')"
-                class="ds-focus-ring m3-sheet-action-btn"
-              >
-                <span class="m3-sheet-action-left">
-                  <span class="m3-sheet-action-icon">
-                    <mat-icon fontSet="material-symbols-rounded">shield</mat-icon>
-                  </span>
-                  <span class="m3-sheet-action-label">Privacy & Audit Logs</span>
-                </span>
-                <span class="m3-sheet-action-meta">0-Log</span>
-              </button>
-
-              <button
-                type="button"
-                (click)="triggerModal('metrics')"
-                class="ds-focus-ring m3-sheet-action-btn"
-              >
-                <span class="m3-sheet-action-left">
-                  <span class="m3-sheet-action-icon">
-                    <mat-icon fontSet="material-symbols-rounded">analytics</mat-icon>
-                  </span>
-                  <span class="m3-sheet-action-label">Writing Goals & Readability</span>
-                </span>
-                <span class="m3-sheet-action-meta">{{ blockService.wordCount() | number }}w</span>
-              </button>
-
-              <button
-                type="button"
-                (click)="triggerModal('history')"
-                class="ds-focus-ring m3-sheet-action-btn"
-              >
-                <span class="m3-sheet-action-left">
-                  <span class="m3-sheet-action-icon">
-                    <mat-icon fontSet="material-symbols-rounded">history</mat-icon>
-                  </span>
-                  <span class="m3-sheet-action-label">Version History</span>
-                </span>
-                <span class="m3-sheet-action-meta">Snapshots</span>
-              </button>
-
-              <button
-                type="button"
-                (click)="triggerModal('backup')"
-                class="ds-focus-ring m3-sheet-action-btn"
-              >
-                <span class="m3-sheet-action-left">
-                  <span class="m3-sheet-action-icon">
-                    <mat-icon fontSet="material-symbols-rounded">cloud_upload</mat-icon>
-                  </span>
-                  <span class="m3-sheet-action-label">Backup Hub & Remotes</span>
-                </span>
-                <span class="m3-sheet-action-meta">Sync</span>
-              </button>
-
-              <button
-                type="button"
-                (click)="triggerModal('font')"
-                class="ds-focus-ring m3-sheet-action-btn"
-              >
-                <span class="m3-sheet-action-left">
-                  <span class="m3-sheet-action-icon">
-                    <mat-icon fontSet="material-symbols-rounded">text_fields</mat-icon>
-                  </span>
-                  <span class="m3-sheet-action-label">Typography & Font Studio</span>
-                </span>
-                <span class="m3-sheet-action-meta">{{ fontService.activeBodyFont().name }}</span>
-              </button>
-
-              <button
-                type="button"
-                (click)="triggerModal('offline')"
-                class="ds-focus-ring m3-sheet-action-btn"
-              >
-                <span class="m3-sheet-action-left">
-                  <span class="m3-sheet-action-icon">
-                    <mat-icon fontSet="material-symbols-rounded">offline_bolt</mat-icon>
-                  </span>
-                  <span class="m3-sheet-action-label">Offline Mode & PWA</span>
-                </span>
-                <span class="m3-sheet-action-meta">{{ offlineService.isOffline() ? 'Offline' : 'Online' }}</span>
-              </button>
-
-              <button
-                type="button"
-                (click)="triggerModal('export')"
-                class="ds-focus-ring m3-sheet-action-btn"
-              >
-                <span class="m3-sheet-action-left">
-                  <span class="m3-sheet-action-icon">
-                    <mat-icon fontSet="material-symbols-rounded">download</mat-icon>
-                  </span>
-                  <span class="m3-sheet-action-label">Export Manuscript</span>
-                </span>
-                <span class="m3-sheet-action-meta">⌘E</span>
-              </button>
-
-              <button
-                type="button"
-                (click)="triggerModal('auth')"
-                class="ds-focus-ring m3-sheet-action-btn"
-              >
-                <span class="m3-sheet-action-left">
-                  <span class="m3-sheet-action-icon">
-                    <mat-icon fontSet="material-symbols-rounded">manage_accounts</mat-icon>
-                  </span>
-                  <span class="m3-sheet-action-label">{{ authService.currentUser().name }} · Vault & Account</span>
-                </span>
-                <span class="m3-sheet-action-meta">
-                  @if (storageProvider.isLocalOnly()) {
-                    Local
-                  } @else if (storageProvider.isBackupRemoteProvider()) {
-                    Remote
-                  } @else if (authService.isCloudAuthenticated()) {
-                    Synced
-                  } @else {
-                    Sign in
-                  }
-                </span>
               </button>
             </div>
           </div>

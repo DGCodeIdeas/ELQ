@@ -13,6 +13,7 @@ import { ModelService } from '../../services/model.service';
 import { UsageTrackerService, ModelUsageSnapshot, formatTokenCount, formatCostUsd } from '../../services/usage-tracker.service';
 import { ProseAnalyzerService } from '../../services/prose-analyzer.service';
 import { ShortcutsService, CustomPrompt } from '../../services/shortcuts.service';
+import { ManuscriptMemoryService } from '../../services/manuscript-memory.service';
 import { copyTextSafely } from '../../utils/clipboard.util';
 import { ModelPickerComponent } from '../ui';
 import { marked } from 'marked';
@@ -638,6 +639,136 @@ import { marked } from 'marked';
     .chat-msg-actions {
       flex-wrap: wrap;
     }
+    .mem-panel {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 12px 14px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .mem-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      border-radius: var(--ds-radius-lg);
+      background-color: var(--ds-bg-elevated);
+      border: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.08));
+    }
+    .mem-toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78125rem;
+      font-weight: 600;
+      color: var(--ds-text-primary);
+      cursor: pointer;
+    }
+    .mem-meta {
+      font-size: 0.6875rem;
+      color: var(--ds-text-muted);
+    }
+    .mem-card {
+      padding: 11px 12px;
+      border-radius: var(--ds-radius-lg);
+      background-color: var(--ds-bg-elevated);
+      border: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.08));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .mem-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .mem-card-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--ds-text-primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .mem-card-title mat-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+      color: var(--ds-accent-text);
+    }
+    .mem-field-label {
+      font-size: 0.6875rem;
+      font-weight: 600;
+      color: var(--ds-text-secondary);
+      margin-bottom: 2px;
+    }
+    .mem-input, .mem-textarea {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 7px 9px;
+      border-radius: var(--ds-radius-sm);
+      border: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.1));
+      background-color: var(--ds-bg-surface);
+      color: var(--ds-text-primary);
+      font-size: 0.75rem;
+      line-height: 1.45;
+      outline: none;
+      font-family: inherit;
+    }
+    .mem-input:focus, .mem-textarea:focus {
+      border-color: var(--ds-accent);
+    }
+    .mem-list-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: var(--ds-radius-sm);
+      background-color: var(--ds-bg-subtle);
+    }
+    .mem-list-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--ds-text-primary);
+    }
+    .mem-list-sub {
+      font-size: 0.6875rem;
+      color: var(--ds-text-secondary);
+      margin-top: 2px;
+      line-height: 1.4;
+    }
+    .mem-icon-del {
+      border: none;
+      background: transparent;
+      color: var(--ds-text-muted);
+      cursor: pointer;
+      padding: 2px;
+      border-radius: var(--ds-radius-sm);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .mem-icon-del:hover {
+      color: var(--ds-danger-text, #e11d48);
+      background-color: var(--ds-bg-surface);
+    }
+    .mem-add-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--ds-border-subtle, rgba(0, 0, 0, 0.08));
+    }
+    .mem-add-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
     @media (max-width: 640px) {
       .chat-rewrite-btn,
       .chat-lang-select,
@@ -685,6 +816,7 @@ import { marked } from 'marked';
             <app-ui-model-picker
               label="Model"
               [compact]="true"
+              [taskRole]="'chatModelId'"
               [modelId]="modelService.taskRoles().chatModelId"
               (modelIdChange)="onChatModelChange($event)"
               ariaLabel="Chat assistant model"
@@ -699,6 +831,12 @@ import { marked } from 'marked';
               [class.chat-tab--active]="mode() === 'assist'"
             >
               <span>Content Studio</span>
+            </button>
+            <button type="button" (click)="setMode('memory')" class="chat-tab" [class.chat-tab--active]="mode() === 'memory'">
+              <span>Memory</span>
+              @if (memoryService.entryCount() > 0) {
+                <span class="eloqui-mono" style="opacity:0.78;">· {{ memoryService.entryCount() }}</span>
+              }
             </button>
             <button type="button" (click)="setMode('chapter')" class="chat-tab" [class.chat-tab--active]="mode() === 'chapter'">
               Chapter
@@ -774,8 +912,186 @@ import { marked } from 'marked';
           </div>
         }
 
-        <!-- VIEW 1: CONTENT STUDIO PANEL -->
-        @if (mode() === 'assist') {
+        <!-- VIEW 1B: MANUSCRIPT MEMORY PANEL -->
+        @if (mode() === 'memory') {
+          <div class="mem-panel custom-scrollbar">
+            <div class="mem-top-bar">
+              <div>
+                <label class="mem-toggle-row">
+                  <input
+                    type="checkbox"
+                    [checked]="memoryService.memory().enabled"
+                    (change)="memoryService.toggleEnabled()"
+                  />
+                  <span>Auto-inject Memory into AI</span>
+                </label>
+                <div class="mem-meta eloqui-mono eloqui-tabular" style="margin-top:2px;">
+                  @if (memoryService.isActiveForPrompt()) {
+                    Active · {{ memoryService.entryCount() }} entries · ~{{ memoryService.promptCharacterCount() }} chars
+                  } @else if (!memoryService.memory().enabled) {
+                    Paused for this manuscript
+                  } @else {
+                    Empty · Add notes or extract from chapter
+                  }
+                </div>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button
+                  mat-flat-button
+                  color="primary"
+                  type="button"
+                  (click)="extractMemoryFromChapter()"
+                  [disabled]="isExtractingMemory()"
+                  style="white-space:nowrap;"
+                >
+                  <mat-icon fontSet="material-symbols-rounded">auto_awesome</mat-icon>
+                  <span>{{ isExtractingMemory() ? 'Extracting…' : 'Extract from Chapter' }}</span>
+                </button>
+              </div>
+            </div>
+
+            @if (memoryStatusMessage()) {
+              <div class="chat-context-hint" style="text-align:left;padding:6px 10px;">
+                {{ memoryStatusMessage() }}
+              </div>
+            }
+
+            <!-- Tone, Voice & Style Rules -->
+            <div class="mem-card">
+              <div class="mem-card-title">
+                <mat-icon fontSet="material-symbols-rounded">record_voice_over</mat-icon>
+                <span>Tone, Voice & Style Rules</span>
+              </div>
+              <div>
+                <div class="mem-field-label">Narrative Voice & Tone</div>
+                <textarea
+                  rows="2"
+                  class="mem-textarea"
+                  placeholder="e.g. Close third-person, past tense, understated noir tension, wry internal monologue..."
+                  [ngModel]="memoryService.memory().toneAndVoice"
+                  (ngModelChange)="memoryService.updateMemory({ toneAndVoice: $event })"
+                ></textarea>
+              </div>
+              <div>
+                <div class="mem-field-label">Style Guardrails</div>
+                <textarea
+                  rows="2"
+                  class="mem-textarea"
+                  placeholder="e.g. Avoid melodrama, prefer sensory verbs, keep dialogue crisp and unhurried..."
+                  [ngModel]="memoryService.memory().styleRules"
+                  (ngModelChange)="memoryService.updateMemory({ styleRules: $event })"
+                ></textarea>
+              </div>
+            </div>
+
+            <!-- Characters -->
+            <div class="mem-card">
+              <div class="mem-card-head">
+                <div class="mem-card-title">
+                  <mat-icon fontSet="material-symbols-rounded">group</mat-icon>
+                  <span>Characters ({{ memoryService.memory().characters.length }})</span>
+                </div>
+              </div>
+
+              @for (ch of memoryService.memory().characters; track ch.id) {
+                <div class="mem-list-item">
+                  <div style="min-width:0;flex:1 1 auto;">
+                    <div class="mem-list-title">
+                      {{ ch.name }}
+                      @if (ch.role) {
+                        <span style="font-weight:400;color:var(--ds-text-muted);"> · {{ ch.role }}</span>
+                      }
+                    </div>
+                    @if (ch.traits) {
+                      <div class="mem-list-sub">{{ ch.traits }}</div>
+                    }
+                  </div>
+                  <button type="button" class="mem-icon-del" (click)="memoryService.removeCharacter(ch.id)" title="Remove character" aria-label="Remove character">
+                    <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">close</mat-icon>
+                  </button>
+                </div>
+              }
+
+              <div class="mem-add-grid">
+                <div class="mem-add-row">
+                  <input type="text" class="mem-input" placeholder="Character name" [(ngModel)]="newCharName" />
+                  <input type="text" class="mem-input" placeholder="Role (optional)" [(ngModel)]="newCharRole" />
+                </div>
+                <div class="mem-add-row">
+                  <input
+                    type="text"
+                    class="mem-input"
+                    placeholder="Speech habits, traits, motivation..."
+                    [(ngModel)]="newCharTraits"
+                    (keydown.enter)="addCharacterEntry()"
+                  />
+                  <button mat-tonal-button type="button" (click)="addCharacterEntry()" [disabled]="!newCharName.trim()" style="white-space:nowrap;">
+                    Add
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- World & Lore -->
+            <div class="mem-card">
+              <div class="mem-card-title">
+                <mat-icon fontSet="material-symbols-rounded">public</mat-icon>
+                <span>World, Locations & Lore ({{ memoryService.memory().worldAndLore.length }})</span>
+              </div>
+
+              @for (item of memoryService.memory().worldAndLore; track item.id) {
+                <div class="mem-list-item">
+                  <div style="min-width:0;flex:1 1 auto;">
+                    <div class="mem-list-title">{{ item.term }}</div>
+                    @if (item.details) {
+                      <div class="mem-list-sub">{{ item.details }}</div>
+                    }
+                  </div>
+                  <button type="button" class="mem-icon-del" (click)="memoryService.removeLore(item.id)" title="Remove lore entry" aria-label="Remove lore entry">
+                    <mat-icon fontSet="material-symbols-rounded" style="font-size:15px;width:15px;height:15px;">close</mat-icon>
+                  </button>
+                </div>
+              }
+
+              <div class="mem-add-grid">
+                <input type="text" class="mem-input" placeholder="Term, place, faction, or object" [(ngModel)]="newLoreTerm" />
+                <div class="mem-add-row">
+                  <input
+                    type="text"
+                    class="mem-input"
+                    placeholder="Canonical fact or spelling rule..."
+                    [(ngModel)]="newLoreDetails"
+                    (keydown.enter)="addLoreEntry()"
+                  />
+                  <button mat-tonal-button type="button" (click)="addLoreEntry()" [disabled]="!newLoreTerm.trim()" style="white-space:nowrap;">
+                    Add
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Continuity Notes -->
+            <div class="mem-card">
+              <div class="mem-card-head">
+                <div class="mem-card-title">
+                  <mat-icon fontSet="material-symbols-rounded">timeline</mat-icon>
+                  <span>Continuity & Plot Threads</span>
+                </div>
+                @if (memoryService.hasContent()) {
+                  <button type="button" class="chat-custom-link" (click)="memoryService.clearAll()">Clear All</button>
+                }
+              </div>
+              <textarea
+                rows="3"
+                class="mem-textarea"
+                placeholder="Track time of day, injuries, promises, objects held, or details that must remain consistent across chapters..."
+                [ngModel]="memoryService.memory().continuityNotes"
+                (ngModelChange)="memoryService.updateMemory({ continuityNotes: $event })"
+              ></textarea>
+            </div>
+          </div>
+        } @else if (mode() === 'assist') {
           <div class="chat-studio-scroll custom-scrollbar">
             @if (studioError()) {
               <div class="chat-error-banner" role="alert">{{ studioError() }}</div>
@@ -803,9 +1119,16 @@ import { marked } from 'marked';
                       <span class="chat-studio-usage eloqui-mono eloqui-tabular">{{ usageTracker.formatCompactUsage(u) }}</span>
                     }
                   </div>
-                  <button mat-flat-button color="primary" type="button" (click)="applyCorrectedChapter()">
-                    Apply to Chapter
-                  </button>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    @if (hasSelection()) {
+                      <button mat-stroked-button type="button" (click)="stageDiffWithMessage(proofreadResult(), -1)">
+                        Stage Diff
+                      </button>
+                    }
+                    <button mat-flat-button color="primary" type="button" (click)="applyCorrectedChapter()">
+                      Apply to Chapter
+                    </button>
+                  </div>
                 </div>
               }
             </div>
@@ -843,9 +1166,16 @@ import { marked } from 'marked';
                       <span class="chat-studio-usage eloqui-mono eloqui-tabular">{{ usageTracker.formatCompactUsage(u) }}</span>
                     }
                   </div>
-                  <button mat-flat-button color="primary" type="button" (click)="applyStyledChapter()">
-                    Apply to Chapter
-                  </button>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    @if (hasSelection()) {
+                      <button mat-stroked-button type="button" (click)="stageDiffWithMessage(stylePolishResult(), -2)">
+                        Stage Diff
+                      </button>
+                    }
+                    <button mat-flat-button color="primary" type="button" (click)="applyStyledChapter()">
+                      Apply to Chapter
+                    </button>
+                  </div>
                 </div>
               }
             </div>
@@ -1018,6 +1348,14 @@ import { marked } from 'marked';
                         >
                           {{ actionFeedback()?.index === $index && actionFeedback()?.type === 'replace' ? '✓ Replaced' : 'Replace selection' }}
                         </button>
+                        <button
+                          type="button"
+                          (click)="stageDiffWithMessage(msg.text, $index)"
+                          class="chat-msg-action-btn"
+                          title="Stage as inline track-changes diff in editor"
+                        >
+                          {{ actionFeedback()?.index === $index && actionFeedback()?.type === 'stage' ? '✓ Staged' : 'Stage Diff' }}
+                        </button>
                       }
                       <button type="button" (click)="insertText(msg.text, $index)" class="chat-msg-action-btn">
                         {{ actionFeedback()?.index === $index && actionFeedback()?.type === 'insert' ? '✓ Inserted' : 'Insert' }}
@@ -1109,6 +1447,7 @@ export class ChatComponent implements AfterViewChecked {
   usageTracker = inject(UsageTrackerService);
   proseAnalyzer = inject(ProseAnalyzerService);
   shortcutsService = inject(ShortcutsService);
+  memoryService = inject(ManuscriptMemoryService);
   private vaultContext = inject(VaultContextService);
 
   @Input() set selectedText(val: string) {
@@ -1116,12 +1455,13 @@ export class ChatComponent implements AfterViewChecked {
   }
 
   onChatModelChange(newModelId: string) {
-    this.modelService.setTaskRole('chatModelId', newModelId);
+    this.modelService.applyModelSelection('chatModelId', newModelId);
   }
 
   @Output() closeChat = new EventEmitter<void>();
   @Output() openProseReview = new EventEmitter<void>();
   @Output() replaceSelection = new EventEmitter<string>();
+  @Output() stageSelectionDiff = new EventEmitter<string>();
   @Output() openCustomPrompts = new EventEmitter<void>();
 
   @ViewChild('scrollContainer') scrollContainer!: ElementRef;
@@ -1166,10 +1506,19 @@ export class ChatComponent implements AfterViewChecked {
 
   input = signal('');
   isLoading = signal(false);
-  mode = signal<'chapter' | 'book' | 'assist' | 'dictionary' | 'search' | 'uncensored'>('chapter');
+  mode = signal<'chapter' | 'book' | 'assist' | 'memory' | 'dictionary' | 'search' | 'uncensored'>('chapter');
   showHistory = signal(false);
 
-  actionFeedback = signal<{ index: number; type: 'copy' | 'insert' | 'replace' } | null>(null);
+  actionFeedback = signal<{ index: number; type: 'copy' | 'insert' | 'replace' | 'stage' } | null>(null);
+
+  // Manuscript Memory form state
+  newCharName = '';
+  newCharRole = '';
+  newCharTraits = '';
+  newLoreTerm = '';
+  newLoreDetails = '';
+  isExtractingMemory = signal(false);
+  memoryStatusMessage = signal('');
 
   isStudioLoading = signal(false);
   studioError = signal<string>('');
@@ -1284,8 +1633,50 @@ export class ChatComponent implements AfterViewChecked {
     this.blockService.deleteChatSession(id);
   }
 
-  setMode(m: 'chapter' | 'book' | 'assist' | 'dictionary' | 'search' | 'uncensored') {
+  setMode(m: 'chapter' | 'book' | 'assist' | 'memory' | 'dictionary' | 'search' | 'uncensored') {
     this.mode.set(m);
+  }
+
+  addCharacterEntry() {
+    if (!this.newCharName.trim()) return;
+    this.memoryService.upsertCharacter({
+      name: this.newCharName,
+      role: this.newCharRole,
+      traits: this.newCharTraits
+    });
+    this.newCharName = '';
+    this.newCharRole = '';
+    this.newCharTraits = '';
+  }
+
+  addLoreEntry() {
+    if (!this.newLoreTerm.trim()) return;
+    this.memoryService.upsertLore({
+      term: this.newLoreTerm,
+      details: this.newLoreDetails
+    });
+    this.newLoreTerm = '';
+    this.newLoreDetails = '';
+  }
+
+  async extractMemoryFromChapter() {
+    if (this.isExtractingMemory()) return;
+    this.isExtractingMemory.set(true);
+    this.memoryStatusMessage.set('');
+    try {
+      const extracted = await this.aiService.extractManuscriptMemoryFromChapter(
+        this.blockService.activeChapterContent(),
+        this.blockService.currentDoc()?.title
+      );
+      const { addedCharacters, addedLore } = this.memoryService.mergeExtracted(extracted);
+      this.memoryStatusMessage.set(
+        `Extracted +${addedCharacters} character(s) and +${addedLore} lore entry(ies) from "${this.blockService.activeChapterTitle()}".`
+      );
+    } catch (err: any) {
+      this.memoryStatusMessage.set(err?.message || 'Unable to extract memory from active chapter.');
+    } finally {
+      this.isExtractingMemory.set(false);
+    }
   }
 
   setInput(text: string) {
@@ -1639,6 +2030,12 @@ export class ChatComponent implements AfterViewChecked {
   replaceWithMessage(text: string, index: number) {
     this.replaceSelection.emit(text);
     this.actionFeedback.set({ index, type: 'replace' });
+    setTimeout(() => this.actionFeedback.set(null), 2000);
+  }
+
+  stageDiffWithMessage(text: string, index: number) {
+    this.stageSelectionDiff.emit(text);
+    this.actionFeedback.set({ index, type: 'stage' });
     setTimeout(() => this.actionFeedback.set(null), 2000);
   }
 

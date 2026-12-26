@@ -1,7 +1,8 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { PrivacyService } from './privacy.service';
-import { ModelService } from './model.service';
-import { UsageTrackerService, type AiTaskCategory, type ModelUsageSnapshot } from './usage-tracker.service';
+import { ModelService, isSmartPresetId } from './model.service';
+import { UsageTrackerService, isFreeModelHint, isLocalModelHint, type AiTaskCategory, type ModelUsageSnapshot } from './usage-tracker.service';
+import { ManuscriptMemoryService } from './manuscript-memory.service';
 import { ParaphraseRequest, ParaphraseResponse } from './paraphrase.types';
 import { HtmlResponseKind, isCustomArenaBaseUrl, parseApiResponseText, resolveBrowserCorsTarget } from '../utils/ai-http.util';
 
@@ -15,6 +16,89 @@ export interface Suggestion {
 
 export type AiMode = 'fast' | 'think' | 'search' | 'dictionary' | 'uncensored' | 'unfiltered' | 'shorten' | 'expand' | 'formal' | 'casual' | 'simplify' | 'continue' | 'active_voice' | 'vivid' | 'alternatives';
 
+export interface ContinuityAuditIssue {
+  id: string;
+  category: 'character_name' | 'continuity' | 'voice' | 'timeline';
+  severity: 'critical' | 'suggestion';
+  source: 'local' | 'ai';
+  chapterId: string;
+  chapterTitle: string;
+  quote: string;
+  explanation: string;
+  suggestedFix?: string;
+}
+
+function levenshteinDist(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const tmp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = tmp;
+    }
+  }
+  return dp[n];
+}
+
+export function runLocalConsistencyScan(
+  chapters: Array<{ id: string; title: string; text: string }>,
+  canonicalNames: string[]
+): ContinuityAuditIssue[] {
+  const normalizedCanon = Array.from(
+    new Set(
+      canonicalNames
+        .flatMap(n => String(n || '').trim().split(/\s+/))
+        .map(w => w.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ'-]/g, ''))
+        .filter(w => w.length >= 4)
+    )
+  );
+  if (normalizedCanon.length === 0) return [];
+
+  const issues: ContinuityAuditIssue[] = [];
+  const seen = new Set<string>();
+
+  for (const ch of chapters) {
+    const plain = String(ch.text || '').replace(/<[^>]*>/g, ' ');
+    const tokens = plain.match(/\b[A-Z][a-zÀ-ÖØ-öø-ÿ'-]{3,}\b/g) || [];
+    for (const token of tokens) {
+      const lowerTok = token.toLowerCase();
+      if (normalizedCanon.some(c => c.toLowerCase() === lowerTok)) continue;
+      for (const canon of normalizedCanon) {
+        const lowerCanon = canon.toLowerCase();
+        if (Math.abs(lowerTok.length - lowerCanon.length) > 1) continue;
+        if (levenshteinDist(lowerTok, lowerCanon) === 1) {
+          const dedupKey = `${ch.id}::${lowerTok}->${lowerCanon}`;
+          if (seen.has(dedupKey)) break;
+          seen.add(dedupKey);
+          issues.push({
+            id: `local-name-${issues.length}-${Date.now()}`,
+            category: 'character_name',
+            severity: 'critical',
+            source: 'local',
+            chapterId: ch.id,
+            chapterTitle: ch.title || 'Untitled Chapter',
+            quote: token,
+            explanation: `Possible name drift "${token}" vs. canonical "${canon}" in Manuscript Memory.`,
+            suggestedFix: canon
+          });
+          break;
+        }
+      }
+      if (issues.length >= 12) break;
+    }
+    if (issues.length >= 12) break;
+  }
+
+  return issues;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -22,6 +106,7 @@ export class AiService {
   private privacy = inject(PrivacyService);
   private modelService = inject(ModelService);
   private usageTracker = inject(UsageTrackerService);
+  private manuscriptMemory = inject(ManuscriptMemoryService);
 
   proseScore = signal<number | null>(null);
   lastReviewUsage = signal<ModelUsageSnapshot | null>(null);
@@ -365,17 +450,26 @@ export class AiService {
     throw new Error(lastErrorMessage || `${operationLabel} returned invalid or empty JSON (HTTP ${lastStatus || 502}).`);
   }
 
-  private resolveModelPayload(taskRole: 'generation' | 'chat' | 'review' | 'paraphrase') {
-    const roles = this.modelService.taskRoles();
-    const roleKeyMap: Record<'generation' | 'chat' | 'review' | 'paraphrase', keyof typeof roles> = {
-      generation: 'draftingModelId',
-      chat: 'chatModelId',
-      review: 'grammarModelId',
-      paraphrase: 'paraphraseModelId'
-    };
-    const modelId = roles[roleKeyMap[taskRole]] || 'pollinations-openai-fast';
-    const customModel = this.modelService.customModels().find(m => m.id === modelId);
+  private isFallbackRecoverableError(err: any): boolean {
+    const msg = String(err?.message || '').toLowerCase();
+    return (
+      msg.includes('429') ||
+      msg.includes('402') ||
+      msg.includes('502') ||
+      msg.includes('503') ||
+      msg.includes('504') ||
+      msg.includes('rate limit') ||
+      msg.includes('quota') ||
+      msg.includes('cooldown') ||
+      msg.includes('empty response') ||
+      msg.includes('timed out') ||
+      msg.includes('timeout') ||
+      msg.includes('network error')
+    );
+  }
 
+  private buildPayloadForModelId(modelId: string) {
+    const customModel = this.modelService.customModels().find(m => m.id === modelId);
     const customKey = customModel?.apiKey || this.modelService.resolveVaultKeyForModel(modelId);
     const customBaseUrl = this.modelService.resolveVaultEndpointForModel(modelId);
 
@@ -392,6 +486,75 @@ export class AiService {
         temperature: customModel.temperature,
         systemPrompt: customModel.systemPrompt
       } : undefined
+    };
+  }
+
+  private async postJsonWithSmartFallback<T>(
+    url: string,
+    bodyBuilder: (modelPayload: ReturnType<AiService['resolveModelPayload']>) => any,
+    primaryPayload: ReturnType<AiService['resolveModelPayload']>,
+    operationLabel: string
+  ): Promise<{ data: T; usedPayload: ReturnType<AiService['resolveModelPayload']> }> {
+    try {
+      const data = await this.postJsonApi<T>(url, bodyBuilder(primaryPayload), operationLabel);
+      return { data, usedPayload: primaryPayload };
+    } catch (err: any) {
+      const canFallback =
+        this.modelService.autoFallbackEnabled() &&
+        this.isFallbackRecoverableError(err) &&
+        !isLocalModelHint(primaryPayload.modelId, primaryPayload.customModel?.endpointUrl, primaryPayload.customModel?.providerType);
+      if (!canFallback) {
+        throw err;
+      }
+      const candidates = this.modelService.getFallbackModelChain(primaryPayload.modelId);
+      for (const candidateId of candidates) {
+        const nextPayload = { ...this.buildPayloadForModelId(candidateId), rawSelectionId: primaryPayload.rawSelectionId };
+        try {
+          const data = await this.postJsonApi<T>(url, bodyBuilder(nextPayload), operationLabel);
+          this.privacy.logEvent({
+            category: 'ai_inference',
+            action: 'Auto-Fallback Routed',
+            details: `${primaryPayload.modelId} failed (${err?.message || 'transient error'}); succeeded via ${candidateId}.`,
+            userEmail: 'current_user',
+            status: 'processed'
+          });
+          return { data, usedPayload: nextPayload };
+        } catch {}
+      }
+      throw err;
+    }
+  }
+
+  private resolveModelPayload(taskRole: 'generation' | 'chat' | 'review' | 'paraphrase') {
+    const roles = this.modelService.taskRoles();
+    const roleKeyMap: Record<'generation' | 'chat' | 'review' | 'paraphrase', keyof typeof roles> = {
+      generation: 'draftingModelId',
+      chat: 'chatModelId',
+      review: 'grammarModelId',
+      paraphrase: 'paraphraseModelId'
+    };
+    const roleKey = roleKeyMap[taskRole];
+    const rawSelectionId = roles[roleKey] || 'pollinations-openai-fast';
+
+    let modelId = isSmartPresetId(rawSelectionId)
+      ? this.modelService.resolveEffectiveModelId(rawSelectionId, roleKey)
+      : rawSelectionId;
+
+    // Enforce soft session spend cap if enabled & current model is paid
+    if (this.usageTracker.isBudgetExceeded() && this.usageTracker.autoFallbackOnBudget()) {
+      const curated = this.modelService.allModels.find(m => m.id === modelId);
+      const customModel = this.modelService.customModels().find(m => m.id === modelId);
+      const isFree =
+        isLocalModelHint(modelId, customModel?.endpointUrl, customModel?.providerType) ||
+        isFreeModelHint(modelId, curated?.tier, curated?.pricingPromptPer1M, curated?.pricingCompletionPer1M);
+      if (!isFree) {
+        modelId = this.modelService.resolveEffectiveModelId('auto:free', roleKey, { forceFree: true });
+      }
+    }
+
+    return {
+      ...this.buildPayloadForModelId(modelId),
+      rawSelectionId
     };
   }
 
@@ -517,27 +680,41 @@ export class AiService {
     return results;
   }
 
+  private withManuscriptMemoryContext(context?: string, maxMemoryChars = 1500): string {
+    const memoryBlock = this.manuscriptMemory.formatForPrompt(maxMemoryChars);
+    const trimmedContext = String(context || '').trim();
+    if (!memoryBlock) return trimmedContext;
+    if (!trimmedContext) return memoryBlock;
+    return `${memoryBlock}\n\n${trimmedContext}`;
+  }
+
   // --- Text Generation & Inline Transformations ---
   async generateText(prompt: string, context: string, mode: AiMode = 'fast', isDocUncensored: boolean = false): Promise<string> {
     const taskRole = mode === 'search' || mode === 'dictionary' ? 'chat' : 'generation';
-    const modelPayload = this.resolveModelPayload(taskRole);
-    const data = await this.postJsonApi<{ text?: string; modelUsed?: string; provider?: string; usage?: any }>('/api/ai/generate', {
-      prompt,
-      context,
-      mode,
-      isDocUncensored,
-      modelId: modelPayload.modelId,
-      customKey: modelPayload.customKey,
-      customBaseUrl: modelPayload.customBaseUrl,
-      customModel: modelPayload.customModel
-    }, 'AI generation');
+    const primaryPayload = this.resolveModelPayload(taskRole);
+    const contextWithMemory = this.withManuscriptMemoryContext(context);
+    const { data, usedPayload } = await this.postJsonWithSmartFallback<{ text?: string; modelUsed?: string; provider?: string; usage?: any }>(
+      '/api/ai/generate',
+      (p) => ({
+        prompt,
+        context: contextWithMemory,
+        mode,
+        isDocUncensored,
+        modelId: p.modelId,
+        customKey: p.customKey,
+        customBaseUrl: p.customBaseUrl,
+        customModel: p.customModel
+      }),
+      primaryPayload,
+      'AI generation'
+    );
     const outText = data.text || '';
     const snap = this.recordTaskUsage({
-      modelId: modelPayload.modelId,
-      customModel: modelPayload.customModel,
+      modelId: usedPayload.modelId,
+      customModel: usedPayload.customModel,
       task: taskRole === 'chat' ? 'chat' : 'drafting',
       rawUsage: data.usage,
-      promptText: `${prompt}\n${context}`,
+      promptText: `${prompt}\n${contextWithMemory}`,
       outputText: outText,
       modelName: data.modelUsed,
       providerLabel: data.provider
@@ -556,25 +733,36 @@ export class AiService {
       return [];
     }
 
-    const modelPayload = this.resolveModelPayload('review');
+    const primaryPayload = this.resolveModelPayload('review');
+    const baseHints = Array.isArray(options?.ruleHints) ? options!.ruleHints!.slice(0, 8) : [];
+    const memoryBlock = this.manuscriptMemory.formatForPrompt(900);
+    const mergedHints = memoryBlock
+      ? [{ title: 'Manuscript Memory Continuity & Voice', rule: memoryBlock }, ...baseHints].slice(0, 10)
+      : baseHints;
+
     try {
-      const data = await this.postJsonApi<{ score?: number; suggestions?: Suggestion[]; modelUsed?: string; usage?: any }>('/api/ai/review', {
-        text,
-        enabledPacks: Array.isArray(options?.enabledPacks) ? options.enabledPacks.slice(0, 20) : undefined,
-        ruleHints: Array.isArray(options?.ruleHints) ? options.ruleHints.slice(0, 10) : undefined,
-        modelId: modelPayload.modelId,
-        customKey: modelPayload.customKey,
-        customBaseUrl: modelPayload.customBaseUrl,
-        customModel: modelPayload.customModel
-      }, 'Prose Review');
+      const { data, usedPayload } = await this.postJsonWithSmartFallback<{ score?: number; suggestions?: Suggestion[]; modelUsed?: string; usage?: any }>(
+        '/api/ai/review',
+        (p) => ({
+          text,
+          enabledPacks: Array.isArray(options?.enabledPacks) ? options.enabledPacks.slice(0, 20) : undefined,
+          ruleHints: mergedHints.length > 0 ? mergedHints : undefined,
+          modelId: p.modelId,
+          customKey: p.customKey,
+          customBaseUrl: p.customBaseUrl,
+          customModel: p.customModel
+        }),
+        primaryPayload,
+        'Prose Review'
+      );
 
       if (typeof data.score === 'number') {
         this.proseScore.set(data.score);
       }
       if (Array.isArray(data.suggestions)) {
         const snap = this.recordTaskUsage({
-          modelId: modelPayload.modelId,
-          customModel: modelPayload.customModel,
+          modelId: usedPayload.modelId,
+          customModel: usedPayload.customModel,
           task: 'review',
           rawUsage: data.usage,
           promptText: text,
@@ -605,23 +793,29 @@ export class AiService {
   // --- Synonyms and Alternatives ---
   async getAlternatives(text: string): Promise<Suggestion[]> {
     if (!text || text.length < 3) return [];
-    const modelPayload = this.resolveModelPayload('paraphrase');
+    const primaryPayload = this.resolveModelPayload('paraphrase');
+    const contextWithMemory = this.withManuscriptMemoryContext(text, 800);
     try {
-      const data = await this.postJsonApi<{ text?: string; modelUsed?: string; usage?: any }>('/api/ai/generate', {
-        prompt: `Identify 1-3 weak or repetitive words in this text and suggest stronger alternatives. Return as JSON array with properties: original, suggestion, type ('Alternative'), explanation.`,
-        context: text,
-        mode: 'fast',
-        modelId: modelPayload.modelId,
-        customKey: modelPayload.customKey,
-        customBaseUrl: modelPayload.customBaseUrl,
-        customModel: modelPayload.customModel
-      }, 'Alternatives');
+      const { data, usedPayload } = await this.postJsonWithSmartFallback<{ text?: string; modelUsed?: string; usage?: any }>(
+        '/api/ai/generate',
+        (p) => ({
+          prompt: `Identify 1-3 weak or repetitive words in this text and suggest stronger alternatives. Return as JSON array with properties: original, suggestion, type ('Alternative'), explanation.`,
+          context: contextWithMemory,
+          mode: 'fast',
+          modelId: p.modelId,
+          customKey: p.customKey,
+          customBaseUrl: p.customBaseUrl,
+          customModel: p.customModel
+        }),
+        primaryPayload,
+        'Alternatives'
+      );
       this.recordTaskUsage({
-        modelId: modelPayload.modelId,
-        customModel: modelPayload.customModel,
+        modelId: usedPayload.modelId,
+        customModel: usedPayload.customModel,
         task: 'paraphrase',
         rawUsage: data.usage,
-        promptText: text,
+        promptText: contextWithMemory,
         outputText: data.text || '',
         modelName: data.modelUsed
       });
@@ -644,26 +838,32 @@ export class AiService {
     mode: 'doc' | 'think' | 'uncensored' | 'unfiltered' = 'doc',
     isDocUncensored: boolean = false
   ): Promise<string> {
-    const modelPayload = this.resolveModelPayload('chat');
-    const data = await this.postJsonApi<{ text?: string; modelUsed?: string; usage?: any }>('/api/ai/chat', {
-      history,
-      message,
-      docContext: context,
-      mode,
-      isUncensored: isDocUncensored || mode === 'uncensored' || mode === 'unfiltered',
-      stream: false,
-      modelId: modelPayload.modelId,
-      customKey: modelPayload.customKey,
-      customBaseUrl: modelPayload.customBaseUrl,
-      customModel: modelPayload.customModel
-    }, 'AI chat');
+    const primaryPayload = this.resolveModelPayload('chat');
+    const contextWithMemory = this.withManuscriptMemoryContext(context);
+    const { data, usedPayload } = await this.postJsonWithSmartFallback<{ text?: string; modelUsed?: string; usage?: any }>(
+      '/api/ai/chat',
+      (p) => ({
+        history,
+        message,
+        docContext: contextWithMemory,
+        mode,
+        isUncensored: isDocUncensored || mode === 'uncensored' || mode === 'unfiltered',
+        stream: false,
+        modelId: p.modelId,
+        customKey: p.customKey,
+        customBaseUrl: p.customBaseUrl,
+        customModel: p.customModel
+      }),
+      primaryPayload,
+      'AI chat'
+    );
     const reply = data.text || '';
     this.recordTaskUsage({
-      modelId: modelPayload.modelId,
-      customModel: modelPayload.customModel,
+      modelId: usedPayload.modelId,
+      customModel: usedPayload.customModel,
       task: 'chat',
       rawUsage: data.usage,
-      promptText: `${context || ''}\n${message}`,
+      promptText: `${contextWithMemory}\n${message}`,
       outputText: reply,
       modelName: data.modelUsed
     });
@@ -816,21 +1016,19 @@ export class AiService {
   }
 
   // --- Streaming Chat ---
-  async *chatStream(
+  private async *executeChatStreamSingleModel(
+    modelPayload: ReturnType<AiService['resolveModelPayload']>,
     history: { role: string, parts: { text: string }[] }[],
     message: string,
-    context?: string,
-    mode: 'doc' | 'think' | 'uncensored' | 'unfiltered' = 'doc',
-    isDocUncensored: boolean = false
+    contextWithMemory: string,
+    mode: 'doc' | 'think' | 'uncensored' | 'unfiltered',
+    isUncensoredEffective: boolean
   ): AsyncGenerator<string> {
-    const isUncensoredEffective = isDocUncensored || mode === 'uncensored' || mode === 'unfiltered';
-    const modelPayload = this.resolveModelPayload('chat');
-
     const isCustomArenaWorkerChat =
       modelPayload.modelId.toLowerCase().startsWith('arena:') &&
       isCustomArenaBaseUrl(modelPayload.customBaseUrl);
     if (this.modelService.backendHealth().state === 'static_spa' || isCustomArenaWorkerChat) {
-      yield* this.streamDirectBrowserChat(modelPayload, history, message, context);
+      yield* this.streamDirectBrowserChat(modelPayload, history, message, contextWithMemory);
       return;
     }
 
@@ -843,7 +1041,7 @@ export class AiService {
         body: JSON.stringify({
           history,
           message,
-          docContext: context,
+          docContext: contextWithMemory,
           mode,
           isUncensored: isUncensoredEffective,
           stream: true,
@@ -882,7 +1080,7 @@ export class AiService {
       if (isHtml) {
         if (htmlKind === 'spa_index') {
           this.modelService.markStaticSpaDetected(resp.status);
-          yield* this.streamDirectBrowserChat(modelPayload, history, message, context);
+          yield* this.streamDirectBrowserChat(modelPayload, history, message, contextWithMemory);
           return;
         }
         if (htmlKind === 'forbidden') {
@@ -947,7 +1145,7 @@ export class AiService {
           customModel: modelPayload.customModel,
           task: 'chat',
           rawUsage: serverStreamUsage,
-          promptText: `${context || ''}\n${message}`,
+          promptText: `${contextWithMemory}\n${message}`,
           outputText: accumulatedOut,
           modelName: reportedModel
         });
@@ -955,32 +1153,119 @@ export class AiService {
     }
   }
 
+  async *chatStream(
+    history: { role: string, parts: { text: string }[] }[],
+    message: string,
+    context?: string,
+    mode: 'doc' | 'think' | 'uncensored' | 'unfiltered' = 'doc',
+    isDocUncensored: boolean = false
+  ): AsyncGenerator<string> {
+    const isUncensoredEffective = isDocUncensored || mode === 'uncensored' || mode === 'unfiltered';
+    const primaryPayload = this.resolveModelPayload('chat');
+    const contextWithMemory = this.withManuscriptMemoryContext(context);
+
+    let yieldedAny = false;
+    try {
+      for await (const chunk of this.executeChatStreamSingleModel(
+        primaryPayload,
+        history,
+        message,
+        contextWithMemory,
+        mode,
+        isUncensoredEffective
+      )) {
+        yieldedAny = true;
+        yield chunk;
+      }
+      return;
+    } catch (primaryErr: any) {
+      const canFallback =
+        !yieldedAny &&
+        this.modelService.autoFallbackEnabled() &&
+        this.isFallbackRecoverableError(primaryErr) &&
+        !isLocalModelHint(primaryPayload.modelId, primaryPayload.customModel?.endpointUrl, primaryPayload.customModel?.providerType);
+
+      if (!canFallback) {
+        throw primaryErr;
+      }
+
+      const candidates = this.modelService.getFallbackModelChain(primaryPayload.modelId);
+      for (const candidateId of candidates) {
+        const nextPayload = { ...this.buildPayloadForModelId(candidateId), rawSelectionId: primaryPayload.rawSelectionId };
+        let candidateYielded = false;
+        try {
+          for await (const chunk of this.executeChatStreamSingleModel(
+            nextPayload,
+            history,
+            message,
+            contextWithMemory,
+            mode,
+            isUncensoredEffective
+          )) {
+            candidateYielded = true;
+            yield chunk;
+          }
+          if (candidateYielded) {
+            this.privacy.logEvent({
+              category: 'ai_inference',
+              action: 'Auto-Fallback Routed',
+              details: `${primaryPayload.modelId} stream failed (${primaryErr?.message || 'transient error'}); succeeded via ${candidateId}.`,
+              userEmail: 'current_user',
+              status: 'processed'
+            });
+            return;
+          }
+        } catch {
+          if (candidateYielded) {
+            throw primaryErr;
+          }
+        }
+      }
+      throw primaryErr;
+    }
+  }
+
   // --- Document-Type & Register Aware Paraphrasing ---
   async paraphraseText(params: ParaphraseRequest): Promise<ParaphraseResponse> {
-    const modelPayload = this.resolveModelPayload('paraphrase');
-    const data = await this.postJsonApi<ParaphraseResponse>('/api/ai/paraphrase', {
-      text: params.text,
-      selectionType: params.selectionType,
-      documentType: params.documentType || 'novel_sfw',
-      style: params.style || 'natural',
-      customInstruction: params.customInstruction,
-      surroundingContext: params.surroundingContext,
-      contextBefore: params.contextBefore,
-      contextAfter: params.contextAfter,
-      useSurroundingContext: params.useSurroundingContext,
-      isDocUncensored: params.isDocUncensored,
-      modelId: modelPayload.modelId,
-      customKey: modelPayload.customKey,
-      customBaseUrl: modelPayload.customBaseUrl,
-      customModel: modelPayload.customModel
-    }, 'Paraphrase');
+    const primaryPayload = this.resolveModelPayload('paraphrase');
+    const surroundingWithMemory = params.useSurroundingContext !== false
+      ? this.withManuscriptMemoryContext(params.surroundingContext, 1200)
+      : (params.surroundingContext || '');
+    const customInstrWithMemory = (() => {
+      const memoryNote = this.manuscriptMemory.formatForPrompt(700);
+      const base = String(params.customInstruction || '').trim();
+      if (!memoryNote || params.useSurroundingContext !== false) return base || undefined;
+      return base ? `${base}\n\n${memoryNote}` : memoryNote;
+    })();
+
+    const { data, usedPayload } = await this.postJsonWithSmartFallback<ParaphraseResponse>(
+      '/api/ai/paraphrase',
+      (p) => ({
+        text: params.text,
+        selectionType: params.selectionType,
+        documentType: params.documentType || 'novel_sfw',
+        style: params.style || 'natural',
+        customInstruction: customInstrWithMemory,
+        surroundingContext: surroundingWithMemory || undefined,
+        contextBefore: params.contextBefore,
+        contextAfter: params.contextAfter,
+        useSurroundingContext: params.useSurroundingContext,
+        isDocUncensored: params.isDocUncensored,
+        modelId: p.modelId,
+        customKey: p.customKey,
+        customBaseUrl: p.customBaseUrl,
+        customModel: p.customModel
+      }),
+      primaryPayload,
+      'Paraphrase'
+    );
 
     if (!data || !Array.isArray(data.alternatives)) {
       throw new Error('Paraphrase service returned an unexpected payload without alternatives.');
     }
     const snap = this.recordTaskUsage({
-      modelId: modelPayload.modelId,
-      customModel: modelPayload.customModel,
+      modelId: usedPayload.modelId,
+      customModel: usedPayload.customModel,
       task: 'paraphrase',
       rawUsage: (data as any).usage,
       promptText: params.text,
@@ -1017,10 +1302,11 @@ export class AiService {
     error?: string;
   }> {
     const taskRole = req.action === 'grammar' ? 'review' : req.action === 'style' ? 'paraphrase' : 'generation';
-    const modelPayload = this.resolveModelPayload(taskRole);
+    const primaryPayload = this.resolveModelPayload(taskRole);
+    const contextBeforeWithMemory = this.withManuscriptMemoryContext(req.contextBefore, 900);
 
     try {
-      const data = await this.postJsonApi<{
+      const { data, usedPayload } = await this.postJsonWithSmartFallback<{
         ok: boolean;
         correctedText?: string;
         suggestions?: Suggestion[];
@@ -1033,23 +1319,28 @@ export class AiService {
         modelUsed?: string;
         usage?: any;
         error?: string;
-      }>('/api/ai/content-assist', {
-        action: req.action,
-        text: req.text,
-        prompt: req.prompt,
-        stylePreset: req.stylePreset || 'vivid',
-        contextBefore: req.contextBefore,
-        contextAfter: req.contextAfter,
-        documentTitle: req.documentTitle,
-        isUncensored: req.isUncensored,
-        modelId: modelPayload.modelId,
-        customKey: modelPayload.customKey,
-        customBaseUrl: modelPayload.customBaseUrl,
-        customModel: modelPayload.customModel
-      }, 'AI Content Assist');
+      }>(
+        '/api/ai/content-assist',
+        (p) => ({
+          action: req.action,
+          text: req.text,
+          prompt: req.prompt,
+          stylePreset: req.stylePreset || 'vivid',
+          contextBefore: contextBeforeWithMemory || req.contextBefore,
+          contextAfter: req.contextAfter,
+          documentTitle: req.documentTitle,
+          isUncensored: req.isUncensored,
+          modelId: p.modelId,
+          customKey: p.customKey,
+          customBaseUrl: p.customBaseUrl,
+          customModel: p.customModel
+        }),
+        primaryPayload,
+        'AI Content Assist'
+      );
       const snap = this.recordTaskUsage({
-        modelId: modelPayload.modelId,
-        customModel: modelPayload.customModel,
+        modelId: usedPayload.modelId,
+        customModel: usedPayload.customModel,
         task: 'assist',
         rawUsage: data.usage,
         promptText: `${req.prompt || ''}\n${req.text || ''}`,
@@ -1067,13 +1358,15 @@ export class AiService {
 
   /**
    * Generates 1 to 4 distinct rewrite variants for the inline word-level diff popover.
-   * Uses the user's selected model (direct browser BYOK or backend proxy) with no silent fallback.
    */
   async generateRewriteVariants(params: {
     action: string;
     text: string;
     tone?: string;
     targetLanguage?: string;
+    documentType?: string;
+    style?: string;
+    useContext?: boolean;
     customInstruction?: string;
     count?: number;
     contextBefore?: string;
@@ -1101,14 +1394,21 @@ export class AiService {
     };
 
     const goal = actionInstructions[params.action] || params.customInstruction?.trim() || actionInstructions['improve'];
-    const contextSnippet = [
-      params.contextBefore ? `Before: ${params.contextBefore.slice(-300)}` : '',
-      params.contextAfter ? `After: ${params.contextAfter.slice(0, 300)}` : ''
-    ].filter(Boolean).join('\n');
+    const registerLine = [
+      params.documentType ? `Register: ${params.documentType}` : '',
+      params.style && params.style !== 'natural' ? `Style: ${params.style}` : ''
+    ].filter(Boolean).join(' · ');
+    const includeSurrounding = params.useContext !== false;
+    const contextSnippet = includeSurrounding
+      ? [
+          params.contextBefore ? `Before: ${params.contextBefore.slice(-300)}` : '',
+          params.contextAfter ? `After: ${params.contextAfter.slice(0, 300)}` : ''
+        ].filter(Boolean).join('\n')
+      : '';
 
     const prompt = desiredCount === 1
-      ? `${goal}\n${params.documentTitle ? `Document: ${params.documentTitle}\n` : ''}${contextSnippet ? `\n${contextSnippet}\n` : ''}\nRewrite this passage. Return ONLY the rewritten text without commentary, quotes, or markdown fences:\n\n${sourceText}`
-      : `${goal}\n${params.documentTitle ? `Document: ${params.documentTitle}\n` : ''}${contextSnippet ? `\n${contextSnippet}\n` : ''}\nProduce exactly ${desiredCount} genuinely distinct rewrite options for the passage below.\nReturn ONLY a valid JSON array of ${desiredCount} plain strings (e.g. ["option 1", "option 2"]). No preamble, no numbering, no markdown.\n\nPassage:\n${sourceText}`;
+      ? `${goal}\n${params.documentTitle ? `Document: ${params.documentTitle}\n` : ''}${registerLine ? `${registerLine}\n` : ''}${contextSnippet ? `\n${contextSnippet}\n` : ''}\nRewrite this passage. Return ONLY the rewritten text without commentary, quotes, or markdown fences:\n\n${sourceText}`
+      : `${goal}\n${params.documentTitle ? `Document: ${params.documentTitle}\n` : ''}${registerLine ? `${registerLine}\n` : ''}${contextSnippet ? `\n${contextSnippet}\n` : ''}\nProduce exactly ${desiredCount} genuinely distinct rewrite options for the passage below.\nReturn ONLY a valid JSON array of ${desiredCount} plain strings (e.g. ["option 1", "option 2"]). No preamble, no numbering, no markdown.\n\nPassage:\n${sourceText}`;
 
     try {
       const raw = await this.generateText(prompt, contextSnippet, 'fast', !!params.isUncensored);
@@ -1122,7 +1422,6 @@ export class AiService {
         return { ok: true, variants: [trimmed.replace(/^["']|["']$/g, '').trim()], usage };
       }
 
-      // Safely parse JSON array (handling optional code fences or surrounding prose)
       const unfenced = trimmed.replace(/```json\s*/gi, '').replace(/```/g, '').trim();
       let variants: string[] = [];
       try {
@@ -1145,7 +1444,6 @@ export class AiService {
       }
 
       if (variants.length === 0) {
-        // Fallback: split numbered paragraphs or return single clean rewrite
         const lines = unfenced
           .split(/\n{2,}/)
           .map(l => l.replace(/^\d+[\.)]\s*/, '').replace(/^[-*]\s*/, '').trim())
@@ -1163,5 +1461,183 @@ export class AiService {
       };
     }
   }
+
+  /**
+   * Extract structured Manuscript Memory (characters, lore, tone, continuity) from chapter text.
+   */
+  async extractManuscriptMemoryFromChapter(chapterText: string, docTitle?: string): Promise<{
+    toneAndVoice?: string;
+    styleRules?: string;
+    continuityNotes?: string;
+    characters: Array<{ name: string; role?: string; traits?: string }>;
+    worldAndLore: Array<{ term: string; details?: string }>;
+  }> {
+    const clean = String(chapterText || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (clean.length < 40) {
+      throw new Error('Write at least a few sentences in the active chapter before extracting memory.');
+    }
+    const sample = clean.slice(0, 7500);
+    const prompt = `Analyze this manuscript excerpt${docTitle ? ` ("${docTitle}")` : ''} and extract key story memory for continuity.
+Return ONLY valid JSON matching this schema (no markdown fences):
+{
+  "toneAndVoice": "1 concise sentence describing narrative POV, tense, and emotional tone",
+  "styleRules": "1 concise sentence describing prose rhythm or stylistic conventions",
+  "continuityNotes": "Key timeline facts, physical states, or unresolved plot threads",
+  "characters": [{"name": "Full/Known Name", "role": "Protagonist / Ally / etc.", "traits": "Key voice, appearance, or motivation"}],
+  "worldAndLore": [{"term": "Location, Organization, or Concept", "details": "Brief canonical fact"}]
 }
+
+Excerpt:
+${sample}`;
+
+    const raw = await this.generateText(prompt, '', 'fast', true);
+    const parsed = this.parseJsonLoose(raw);
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('Could not parse structured memory from model output.');
+    }
+    return {
+      toneAndVoice: typeof parsed.toneAndVoice === 'string' ? parsed.toneAndVoice : '',
+      styleRules: typeof parsed.styleRules === 'string' ? parsed.styleRules : '',
+      continuityNotes: typeof parsed.continuityNotes === 'string' ? parsed.continuityNotes : '',
+      characters: Array.isArray(parsed.characters) ? parsed.characters : [],
+      worldAndLore: Array.isArray(parsed.worldAndLore) ? parsed.worldAndLore : []
+    };
+  }
+
+  /**
+   * Audit one or more chapters against Manuscript Memory for character names, voice consistency,
+   * and timeline/lore continuity. Merges zero-cost offline name-drift checks with AI review.
+   */
+  async auditManuscriptContinuity(
+    chapters: Array<{ id: string; title: string; text: string }>,
+    scopeLabel = 'Manuscript'
+  ): Promise<ContinuityAuditIssue[]> {
+    const cleanChapters = chapters
+      .map(c => ({
+        id: c.id,
+        title: (c.title || 'Untitled Chapter').trim(),
+        text: String(c.text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+      }))
+      .filter(c => c.text.length > 0);
+
+    if (cleanChapters.length === 0) {
+      return [];
+    }
+
+    const mem = this.manuscriptMemory.memory();
+    const canonicalNames = [
+      ...mem.characters.map(c => c.name),
+      ...mem.worldAndLore.map(w => w.term)
+    ];
+    const localIssues = runLocalConsistencyScan(cleanChapters, canonicalNames);
+
+    const perChapterBudget = Math.max(700, Math.floor(9000 / cleanChapters.length));
+    const digest = cleanChapters
+      .map((c, idx) => `### Chapter ${idx + 1}: ${c.title}\n${c.text.slice(0, perChapterBudget)}`)
+      .join('\n\n---\n\n');
+    const memoryBlock = this.manuscriptMemory.formatForPrompt(1600);
+
+    const prompt = `You are a meticulous developmental line editor auditing ${scopeLabel} for continuity, character names, timeline logic, and narrative voice consistency.
+${memoryBlock ? `\n${memoryBlock}\n` : '\n(No explicit Manuscript Memory saved yet — check internal consistency across the chapters below.)\n'}
+Return ONLY a valid JSON array (no markdown fences) of up to 10 concrete issues. Each item must match:
+{
+  "category": "character_name" | "continuity" | "voice" | "timeline",
+  "severity": "critical" | "suggestion",
+  "chapterTitle": "Exact chapter title where the issue appears",
+  "quote": "Exact short phrase (3-12 words) from that chapter",
+  "explanation": "Concise 1-sentence reason referencing canonical fact or cross-chapter drift",
+  "suggestedFix": "Optional exact replacement for quote if a direct fix applies, otherwise empty string"
+}
+If everything is consistent, return [].
+
+Chapters:
+${digest}`;
+
+    try {
+      const raw = await this.generateText(prompt, '', 'fast', true);
+      const parsed = this.parseJsonLoose(raw);
+      const aiList = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.issues)
+          ? parsed.issues
+          : [];
+
+      const mappedAi: ContinuityAuditIssue[] = aiList
+        .filter((x: any) => x && (x.explanation || x.quote))
+        .slice(0, 12)
+        .map((x: any, idx: number) => {
+          const chTitle = String(x.chapterTitle || cleanChapters[0].title).trim();
+          const matchedChapter = cleanChapters.find(
+            c => c.title.toLowerCase() === chTitle.toLowerCase()
+          ) || cleanChapters.find(
+            c => chTitle.toLowerCase().includes(c.title.toLowerCase()) || c.title.toLowerCase().includes(chTitle.toLowerCase())
+          );
+          const rawCat = String(x.category || 'continuity');
+          const category: ContinuityAuditIssue['category'] =
+            rawCat === 'character_name' || rawCat === 'voice' || rawCat === 'timeline'
+              ? rawCat
+              : 'continuity';
+          return {
+            id: `ai-cont-${idx}-${Date.now()}`,
+            category,
+            severity: x.severity === 'critical' ? 'critical' : 'suggestion',
+            source: 'ai',
+            chapterId: matchedChapter?.id || cleanChapters[0].id,
+            chapterTitle: matchedChapter?.title || chTitle,
+            quote: String(x.quote || '').trim(),
+            explanation: String(x.explanation || '').trim(),
+            suggestedFix: typeof x.suggestedFix === 'string' && x.suggestedFix.trim() ? x.suggestedFix.trim() : undefined
+          };
+        });
+
+      const merged = [...localIssues];
+      const seenQuotes = new Set(localIssues.map(i => `${i.chapterId}::${i.quote.toLowerCase()}`));
+      for (const issue of mappedAi) {
+        const key = `${issue.chapterId}::${issue.quote.toLowerCase()}`;
+        if (issue.quote && seenQuotes.has(key)) continue;
+        seenQuotes.add(key);
+        merged.push(issue);
+      }
+      return merged;
+    } catch (err) {
+      if (localIssues.length > 0) return localIssues;
+      throw err;
+    }
+  }
+
+  /**
+   * Expand concise scene beats / outline bullet points into polished draft prose respecting Manuscript Memory.
+   */
+  async expandSceneBeatsToDraft(params: {
+    chapterTitle: string;
+    beatsText: string;
+    synopsis?: string;
+    existingProse?: string;
+    documentType?: string;
+  }): Promise<string> {
+    const beats = String(params.beatsText || '').trim();
+    if (!beats) {
+      throw new Error('Add at least one scene beat before expanding into prose.');
+    }
+    const baseContext = [
+      params.synopsis ? `Chapter Synopsis: ${params.synopsis}` : '',
+      params.existingProse ? `Recent Prose Tail:\n${params.existingProse.slice(-1000)}` : ''
+    ].filter(Boolean).join('\n\n');
+    const contextWithMemory = this.withManuscriptMemoryContext(baseContext, 1200);
+
+    const prompt = `Write rich, publication-ready narrative prose for "${params.chapterTitle || 'Untitled Chapter'}" (${params.documentType || 'novel_sfw'}) by expanding every scene beat below in sequence.
+Match the tone, tense, POV, and character details from Manuscript Memory. Output clean Markdown prose only (paragraphs, dialogue, and optional ### scene breaks) with no commentary or bullet lists.
+
+Scene Beats:
+${beats}`;
+
+    const result = await this.generateText(prompt, contextWithMemory, 'fast', true);
+    const trimmed = String(result || '').trim();
+    if (!trimmed) {
+      throw new Error('The model returned an empty draft.');
+    }
+    return trimmed;
+  }
+}
+
 

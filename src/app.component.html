@@ -43,6 +43,26 @@
             <div class="drawer-section-head">
               <span>Chapters ({{ blockService.chapters().length }})</span>
               <div class="drawer-section-actions">
+                <button
+                  type="button"
+                  (click)="openDocSearchFromApp()"
+                  class="ds-focus-ring drawer-mini-btn"
+                  title="Search & Replace Across All Chapters (Ctrl+Shift+F)"
+                  aria-label="Search All Chapters"
+                >
+                  <mat-icon fontSet="material-symbols-rounded">manage_search</mat-icon>
+                </button>
+                <button
+                  type="button"
+                  (click)="toggleOutlineBoard()"
+                  class="ds-focus-ring drawer-mini-btn"
+                  [class.drawer-mini-btn--active]="showOutlineBoard()"
+                  [title]="showOutlineBoard() ? 'Return to Writing View (Ctrl+Shift+L)' : 'Outline & Storyboard View (Ctrl+Shift+L)'"
+                  [attr.aria-pressed]="showOutlineBoard()"
+                  aria-label="Outline & Storyboard"
+                >
+                  <mat-icon fontSet="material-symbols-rounded">view_kanban</mat-icon>
+                </button>
                 @if (blockService.chapters().length > 0) {
                   <button
                     type="button"
@@ -114,7 +134,18 @@
                     </button>
                   </div>
                 } @else {
-                  <div class="drawer-item" [class.drawer-item--active]="blockService.activeChapterId() === chapter.id">
+                  <div
+                    class="drawer-item"
+                    [class.drawer-item--active]="blockService.activeChapterId() === chapter.id"
+                    [class.drawer-item--dragover]="dragOverChapterIndex() === i"
+                    draggable="true"
+                    (dragstart)="onChapterDragStart(i, $event)"
+                    (dragover)="onChapterDragOver(i, $event)"
+                    (dragleave)="onChapterDragLeave(i)"
+                    (drop)="onChapterDrop(i, $event)"
+                    (dragend)="onChapterDragEnd()"
+                    title="Drag to reorder chapter"
+                  >
                     <button
                       type="button"
                       (click)="selectChapter(chapter.id)"
@@ -122,6 +153,9 @@
                     >
                       <span class="drawer-item-index">{{ i + 1 }}</span>
                       <span class="drawer-item-label">{{ chapter.title || 'Untitled Chapter' }}</span>
+                      @if (chapterStatusShort(chapter); as st) {
+                        <span class="drawer-item-status eloqui-mono" [title]="'Status: ' + chapter.status">{{ st }}</span>
+                      }
                     </button>
                     <button
                       type="button"
@@ -182,63 +216,47 @@
 
           <hr class="m3-divider" />
 
-          <!-- Tools & Settings Quick Access -->
+          <!-- Workspace Hubs Quick Access -->
           <section>
             <div class="drawer-section-head">
-              <span>Workspace & Preferences</span>
+              <span>Workspace Hubs</span>
             </div>
 
             <div class="drawer-list">
               <button
                 type="button"
-                (click)="openModal('design-system')"
+                (click)="openModal('ai-hub')"
                 class="ds-focus-ring drawer-tool-btn drawer-tool-btn--featured"
               >
                 <span class="drawer-tool-left">
+                  <mat-icon fontSet="material-symbols-rounded">hub</mat-icon>
+                  <span>AI Models, Keys &amp; Spend</span>
+                </span>
+                <span class="drawer-tool-meta">Hub</span>
+              </button>
+
+              <button type="button" (click)="openModal('appearance')" class="ds-focus-ring drawer-tool-btn">
+                <span class="drawer-tool-left">
                   <mat-icon fontSet="material-symbols-rounded">palette</mat-icon>
-                  <span>Material 3 Theme</span>
+                  <span>Appearance &amp; Prompts</span>
                 </span>
-                <span class="drawer-tool-meta">Tokens</span>
+                <span class="drawer-tool-meta">M3 · Fonts</span>
               </button>
 
-              <button type="button" (click)="openModal('models')" class="ds-focus-ring drawer-tool-btn">
+              <button type="button" (click)="openModal('document')" class="ds-focus-ring drawer-tool-btn">
                 <span class="drawer-tool-left">
-                  <mat-icon fontSet="material-symbols-rounded">smart_toy</mat-icon>
-                  <span>Language Models</span>
-                </span>
-                <span class="drawer-tool-meta">Curated</span>
-              </button>
-
-              <button type="button" (click)="openModal('byok')" class="ds-focus-ring drawer-tool-btn">
-                <span class="drawer-tool-left">
-                  <mat-icon fontSet="material-symbols-rounded">key</mat-icon>
-                  <span>BYOK & Vault</span>
-                </span>
-                <span class="drawer-tool-meta">AES-256</span>
-              </button>
-
-              <button type="button" (click)="openModal('privacy')" class="ds-focus-ring drawer-tool-btn">
-                <span class="drawer-tool-left">
-                  <mat-icon fontSet="material-symbols-rounded">shield</mat-icon>
-                  <span>Privacy & Audits</span>
-                </span>
-                <span class="drawer-tool-meta">0-Log</span>
-              </button>
-
-              <button type="button" (click)="openModal('backup')" class="ds-focus-ring drawer-tool-btn">
-                <span class="drawer-tool-left">
-                  <mat-icon fontSet="material-symbols-rounded">cloud_upload</mat-icon>
-                  <span>Backup & Remotes</span>
+                  <mat-icon fontSet="material-symbols-rounded">library_books</mat-icon>
+                  <span>Export, History &amp; Backup</span>
                 </span>
                 <span class="drawer-tool-meta">Sync</span>
               </button>
 
-              <button type="button" (click)="openModal('offline')" class="ds-focus-ring drawer-tool-btn">
+              <button type="button" (click)="openModal('safety')" class="ds-focus-ring drawer-tool-btn">
                 <span class="drawer-tool-left">
-                  <mat-icon fontSet="material-symbols-rounded">offline_bolt</mat-icon>
-                  <span>Offline Mode & PWA</span>
+                  <mat-icon fontSet="material-symbols-rounded">shield</mat-icon>
+                  <span>Privacy, Offline &amp; Vault</span>
                 </span>
-                <span class="drawer-tool-meta">{{ offlineService.isOffline() ? 'Offline' : 'Online' }}</span>
+                <span class="drawer-tool-meta">{{ offlineService.isOffline() ? 'Offline' : '0-Log' }}</span>
               </button>
             </div>
           </section>
@@ -324,6 +342,7 @@
         (closeChat)="toggleRightSidebar()"
         (openProseReview)="openProseReviewFromChat()"
         (replaceSelection)="replaceSelectionFromChat($event)"
+        (stageSelectionDiff)="stageSelectionDiffFromChat($event)"
         (openCustomPrompts)="openShortcutsModal('prompts', false)"
       ></app-chat>
     </mat-sidenav>
@@ -524,17 +543,25 @@
         </mat-toolbar>
       }
 
-      <!-- Main Editor Canvas -->
+      <!-- Main Editor Canvas or On-Demand Outline Board -->
       <main class="app-main-canvas custom-scrollbar">
-        <app-editor
-          (focusModeChange)="handleFocusMode($event)"
-          (mobileEditingChange)="handleMobileEditingChange($event)"
-          (selectionTextChange)="selectedTextForChat.set($event)"
-          (requestExport)="openModal('export')"
-          (requestFontPicker)="openModal('font')"
-          (requestMetrics)="openModal('metrics')"
-          (requestShortcuts)="openShortcutsModal($event, $event === 'prompts')"
-        ></app-editor>
+        @if (showOutlineBoard()) {
+          <app-outline-board
+            (closeBoard)="showOutlineBoard.set(false)"
+            (openChapter)="openChapterFromBoard($event)"
+          ></app-outline-board>
+        }
+        <div [style.display]="showOutlineBoard() ? 'none' : 'block'">
+          <app-editor
+            (focusModeChange)="handleFocusMode($event)"
+            (mobileEditingChange)="handleMobileEditingChange($event)"
+            (selectionTextChange)="selectedTextForChat.set($event)"
+            (requestExport)="openModal('export')"
+            (requestFontPicker)="openModal('font')"
+            (requestMetrics)="openModal('metrics')"
+            (requestShortcuts)="openShortcutsModal($event, $event === 'prompts')"
+          ></app-editor>
+        </div>
       </main>
 
       <!-- Single Adaptive Mobile Bottom Bar: Browsing Nav ↔ visualViewport-aware Formatting Dock -->
@@ -762,63 +789,13 @@
   ></app-tools-bottom-sheet>
 }
 
-<!-- Feature Modals -->
-@if (showMetricsModal()) {
-  <app-metrics-modal
-    (close)="showMetricsModal.set(false)"
+<!-- Consolidated Workspace Hub (Models/BYOK/Spend · Appearance/Fonts/Prompts · Export/History/Backup · Privacy/Offline/Account) -->
+@if (activeWorkspaceHub(); as hubRequest) {
+  <app-workspace-hub-modal
+    [request]="hubRequest"
+    (close)="activeWorkspaceHub.set(null)"
     (openProseReview)="openProseReviewFromMetrics()"
-  ></app-metrics-modal>
-}
-
-@if (showModelsModal()) {
-  <app-models-modal (close)="showModelsModal.set(false)"></app-models-modal>
-}
-
-@if (showByokModal()) {
-  <app-byok-modal (close)="showByokModal.set(false)"></app-byok-modal>
-}
-
-@if (showPrivacyModal()) {
-  <app-privacy-modal (close)="showPrivacyModal.set(false)"></app-privacy-modal>
-}
-
-@if (showAuthModal()) {
-  <app-auth-modal
-    (close)="showAuthModal.set(false)"
-    (openBackupHub)="showAuthModal.set(false); openModal('backup')"
-  ></app-auth-modal>
-}
-
-@if (showExportModal()) {
-  <app-export-modal (close)="showExportModal.set(false)"></app-export-modal>
-}
-
-@if (showBackupModal()) {
-  <app-backup-modal (close)="showBackupModal.set(false)"></app-backup-modal>
-}
-
-@if (showFontModal()) {
-  <app-font-picker-modal (close)="showFontModal.set(false)"></app-font-picker-modal>
-}
-
-@if (showOfflineModal()) {
-  <app-offline-modal (close)="showOfflineModal.set(false)"></app-offline-modal>
-}
-
-@if (showHistoryModal()) {
-  <app-version-history-modal (close)="showHistoryModal.set(false)"></app-version-history-modal>
-}
-
-@if (showDesignSystemModal()) {
-  <app-design-system-modal (close)="showDesignSystemModal.set(false)"></app-design-system-modal>
-}
-
-@if (showShortcutsModal()) {
-  <app-shortcuts-modal
-    [initialTab]="shortcutsModalTab()"
-    [openCreateOnInit]="shortcutsOpenCreateOnInit()"
-    (close)="showShortcutsModal.set(false)"
-  ></app-shortcuts-modal>
+  ></app-workspace-hub-modal>
 }
 
 @if (chaptersPendingDelete(); as pendingChapters) {

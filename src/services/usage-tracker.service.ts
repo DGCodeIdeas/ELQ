@@ -134,11 +134,14 @@ export function isFreeModelHint(
 })
 export class UsageTrackerService {
   private readonly STORAGE_BASE = 'eloqui_model_usage_v1';
+  private readonly BUDGET_BASE = 'eloqui_session_budget_v1';
   private vaultContext = inject(VaultContextService);
 
   readonly modelUsageMap = signal<Record<string, ModelUsageAggregate>>({});
   readonly lastReceipt = signal<ModelUsageSnapshot | null>(null);
   readonly taskReceipts = signal<Partial<Record<AiTaskCategory, ModelUsageSnapshot>>>({});
+  readonly sessionBudgetUsd = signal<number | null>(null);
+  readonly autoFallbackOnBudget = signal<boolean>(true);
 
   readonly totalCalls = computed(() =>
     Object.values(this.modelUsageMap()).reduce((sum, m) => sum + (m.calls || 0), 0)
@@ -164,6 +167,17 @@ export class UsageTrackerService {
     Object.values(this.modelUsageMap()).reduce((sum, m) => sum + (m.totalCostUsd || 0), 0)
   );
 
+  readonly isBudgetExceeded = computed(() => {
+    const cap = this.sessionBudgetUsd();
+    return typeof cap === 'number' && cap > 0 && this.totalCostUsd() >= cap;
+  });
+
+  readonly budgetProgressPct = computed(() => {
+    const cap = this.sessionBudgetUsd();
+    if (typeof cap !== 'number' || cap <= 0) return 0;
+    return Math.min(100, Math.round((this.totalCostUsd() / cap) * 100));
+  });
+
   readonly sortedModelUsage = computed<ModelUsageAggregate[]>(() =>
     Object.values(this.modelUsageMap())
       .filter(m => m.calls > 0)
@@ -188,10 +202,29 @@ export class UsageTrackerService {
     return this.vaultContext.scopedKey(resolved, this.STORAGE_BASE);
   }
 
+  private budgetStorageKey(ns?: string): string {
+    const resolved = ns ? this.vaultContext.normalizeNamespace(ns) : this.vaultContext.activeNamespace();
+    return this.vaultContext.scopedKey(resolved, this.BUDGET_BASE);
+  }
+
   reloadForNamespace(ns: string) {
     this.lastNamespace = this.vaultContext.normalizeNamespace(ns);
     this.lastReceipt.set(null);
     this.taskReceipts.set({});
+    try {
+      const rawBudget = localStorage.getItem(this.budgetStorageKey(this.lastNamespace));
+      if (rawBudget) {
+        const parsedB = JSON.parse(rawBudget);
+        this.sessionBudgetUsd.set(typeof parsedB?.cap === 'number' && parsedB.cap > 0 ? parsedB.cap : null);
+        this.autoFallbackOnBudget.set(parsedB?.autoFallback !== false);
+      } else {
+        this.sessionBudgetUsd.set(null);
+        this.autoFallbackOnBudget.set(true);
+      }
+    } catch {
+      this.sessionBudgetUsd.set(null);
+      this.autoFallbackOnBudget.set(true);
+    }
     try {
       const raw = localStorage.getItem(this.storageKey(this.lastNamespace));
       if (raw) {
@@ -203,6 +236,26 @@ export class UsageTrackerService {
       }
     } catch {}
     this.modelUsageMap.set({});
+  }
+
+  private persistBudget() {
+    try {
+      localStorage.setItem(this.budgetStorageKey(), JSON.stringify({
+        cap: this.sessionBudgetUsd(),
+        autoFallback: this.autoFallbackOnBudget()
+      }));
+    } catch {}
+  }
+
+  setSessionBudget(usd: number | null) {
+    const val = typeof usd === 'number' && Number.isFinite(usd) && usd > 0 ? Math.round(usd * 100) / 100 : null;
+    this.sessionBudgetUsd.set(val);
+    this.persistBudget();
+  }
+
+  setAutoFallbackOnBudget(enabled: boolean) {
+    this.autoFallbackOnBudget.set(Boolean(enabled));
+    this.persistBudget();
   }
 
   private persist(map: Record<string, ModelUsageAggregate>) {
